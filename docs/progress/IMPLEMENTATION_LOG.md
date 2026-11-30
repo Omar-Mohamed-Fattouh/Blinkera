@@ -1,5 +1,90 @@
 # IMPLEMENTATION_LOG
 
+## 2026-11-30 — Proposal evaluation + ops shortlist
+
+### Completed
+- Domain: `proposal-scoring.ts` (deterministic_dev, weights sum 100), evaluate/shortlist transition helpers, platform permissions `proposal:evaluate` / `proposal:shortlist`
+- Persistence: migration **0006** `proposal_evaluations` + `proposal_shortlists`; event types `evaluated` / `shortlisted`
+- Database: `evaluateProposalForOps`, `shortlistProposalForOps`, `getProposalForOps`
+- Admin UI: `/admin/proposals/[proposalId]` review, score table, shortlist reason form; list/opportunity links
+- Flash i18n keys for evaluate/shortlist (`FormMessage` resolves `flash.*`)
+
+### Verified
+- Vitest: `proposal-scoring`, `proposals` lifecycle (+ existing auth/opportunity suites)
+- Typecheck: `@blinkera/domain`, `@blinkera/database`, `@blinkera/web`
+
+### Exact next task
+Wire negotiation/agreements after recommendations; persist AI usage records; complete live OpenAI SDK adapter when credentials exist.
+
+## 2026-11-30 — Commission policies + financial ledger
+
+### Completed
+- Domain `commerce.ts`: decimal-safe minor-unit math; 10% of EGP 100000 → 10000 commission / 90000 net
+- Migration **0008** `commission_policies` + `financial_ledger_entries`
+- Ops `/admin/commerce` policy create/list; post ledger from recorded agreement (no payment claim)
+
+### Verified
+- Vitest commerce; migration applied; database typecheck
+
+### Exact next task
+Provider/customer negotiation posts; payment adapter boundary without fake success; Nest incremental modules.
+
+## 2026-11-30 — Negotiation threads + agreement records
+
+### Completed
+- Domain negotiations/agreements + RBAC; migration **0007**
+- Ops: open thread, post messages, draft/record agreements on `/admin/proposals/[id]`
+- Customer `/agreements` (tenant-scoped); honest intermediary disclosure (no e-sign claim)
+
+### Verified
+- Migration applied; vitest negotiations/auth/AI; domain/database/web typecheck
+
+### Exact next task
+Provider/customer negotiation posting; commission/ledger foundation; live OpenAI adapter when keyed.
+
+## 2026-11-30 — Customer projects next-action
+
+### Completed
+- `/projects` attention list for draft/awaiting_review, per-status next-action copy, recommendations banner when shortlists exist
+
+### Exact next task
+Negotiation threads linked to shortlisted proposals; agreement records without e-sign claims.
+
+## 2026-11-30 — AI adapter boundary + flash i18n
+
+### Completed
+- Package `@blinkera/ai`: config, usage recorder, `analyzeProjectRequest` (deterministic default; OpenAI missing-key fallback labeled; refuses fabricated live output when key present but adapter unwired)
+- Project submit analysis routes through `@blinkera/ai`
+- Workspace/admin/proposal action flashes use `flash.*` keys (EN/AR)
+
+### Verified
+- Vitest AI + scoring suites; `@blinkera/ai` / database / web typecheck
+
+## 2026-11-30 — Customer recommendations from shortlist
+
+### Completed
+- `listCustomerRecommendations` (tenant-scoped to active org projects; shortlisted only)
+- `/[locale]/recommendations` comparison table + honesty copy; project detail link; customer nav
+- Migration **0006** applied locally
+
+### Verified
+- Web + database typecheck; scoring/proposal unit tests
+
+## 2026-11-30 — Phase 1 UX: landing + design tokens + project entry
+
+### Completed
+- Design tokens: accent teal, motion reveals, landing section/FAQ primitives
+- Conversion landing (`/[locale]`): clear CTAs, value props, honest analysis disclosure, trust, FAQ
+- Marketing/hub/customer nav: Submit project, Become provider, Describe need → `/intake`
+- New project page: wizard steps, placeholders, intake cross-link (still real `createProjectAction`)
+
+### Verified
+- `@blinkera/web` typecheck pass
+- Browser: `/en` hero + CTAs render
+
+### Exact next task
+Polish customer projects list empty states; then proposal evaluation slice (NEXT_TASKS) / real AI adapter boundary.
+
 ## 2026-11-30 — Full web bilingual UI (AR + EN)
 
 ### Completed

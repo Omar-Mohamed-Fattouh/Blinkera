@@ -27,18 +27,20 @@ Legend: `done` = implemented + verified · `partial` = slice exists · `todo` = 
 | J2 | Attachments / S3 | todo |
 | J3 | Requirements + clarifications | partial (drafts) |
 | J4 | Full project status machine | todo |
-| AI1 | Prompt registry + real model calls | todo |
-| AI2 | Project analysis + approval | todo |
-| AI3 | Proposal evaluation | todo |
+| AI1 | Prompt registry + real model calls | partial (adapter boundary + prompt version; no live model yet) |
+| AI2 | Project analysis + approval | partial (deterministic via AI package; customer approval exists) |
+| AI3 | Proposal evaluation | partial (deterministic only; not live AI) |
 | O1 | Opportunity prep/publish | todo |
 | O2 | Matching + invitations | todo |
 | R1 | Proposals + revisions | todo |
-| R2 | Deterministic scoring | todo |
-| R3 | Human shortlist | todo |
-| R4 | Customer recommendations | todo |
-| $1 | Fee policies + commission calc | todo |
+| R2 | Deterministic scoring | partial (deterministic_dev scoring + persistence) |
+| R3 | Human shortlist | partial (ops shortlist + reason; no auto-award) |
+| R4 | Customer recommendations | partial (shortlisted comparison; no accept/award) |
+| N2 | Negotiation threads | partial (platform-moderated; customer/provider post pending) |
+| N3 | Agreement records | partial (draft/record + disclosure; no e-sign) |
+| $1 | Fee policies + commission calc | partial (policies + calc; category-aware selection) |
 | $2 | Payment adapter + webhooks | todo |
-| $3 | Ledger + reconciliation | todo |
+| $3 | Ledger + reconciliation | partial (immutable ledger entries; no reconciliation UI yet) |
 | X1 | Milestones / disputes / reviews | todo |
 | N1 | Notifications / conversations | todo |
 | U1 | Public marketing site | todo |

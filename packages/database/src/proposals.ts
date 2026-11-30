@@ -1,7 +1,10 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { scoreProposalDeterministic } from '@blinkera/domain/proposal-scoring';
 import {
+  canEvaluateProposal,
+  canShortlistProposal,
   canSubmitProposal,
   canWithdrawProposal,
   isProposalStatus,
@@ -12,9 +15,14 @@ import {
   opportunities,
   opportunityMatches,
   organization,
+  projects,
+  proposalEvaluations,
   proposalEvents,
   proposals,
-  proposalVersions
+  proposalShortlists,
+  proposalVersions,
+  providerProfileCategories,
+  providerProfiles
 } from './schema';
 
 type Database<
@@ -388,6 +396,337 @@ export async function listProposalsForOps<
     .innerJoin(organization, eq(organization.id, proposals.providerOrganizationId))
     .where(input.opportunityId ? eq(proposals.opportunityId, input.opportunityId) : undefined)
     .orderBy(desc(proposals.updatedAt))
+    .limit(input.limit);
+
+  return { status: 'ok' as const, rows };
+}
+
+export async function getProposalForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; proposalId: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'opportunity:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [row] = await db
+    .select({
+      proposal: proposals,
+      opportunityTitle: opportunities.title,
+      opportunityId: opportunities.id,
+      opportunityCategorySlug: opportunities.categorySlug,
+      providerOrganizationId: proposals.providerOrganizationId,
+      providerName: organization.name
+    })
+    .from(proposals)
+    .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+    .innerJoin(organization, eq(organization.id, proposals.providerOrganizationId))
+    .where(eq(proposals.id, input.proposalId))
+    .limit(1);
+  if (!row) {
+    return { status: 'not_found' as const };
+  }
+
+  const versions = await db
+    .select()
+    .from(proposalVersions)
+    .where(eq(proposalVersions.proposalId, row.proposal.id))
+    .orderBy(asc(proposalVersions.versionNumber));
+
+  const evaluations = await db
+    .select()
+    .from(proposalEvaluations)
+    .where(eq(proposalEvaluations.proposalId, row.proposal.id))
+    .orderBy(desc(proposalEvaluations.createdAt))
+    .limit(10);
+
+  const [shortlist] = await db
+    .select()
+    .from(proposalShortlists)
+    .where(eq(proposalShortlists.proposalId, row.proposal.id))
+    .limit(1);
+
+  return {
+    status: 'ok' as const,
+    ...row,
+    versions,
+    evaluations,
+    shortlist: shortlist ?? null
+  };
+}
+
+export async function evaluateProposalForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; proposalId: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'proposal:evaluate'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [row] = await transaction
+      .select({
+        proposal: proposals,
+        opportunityCategorySlug: opportunities.categorySlug
+      })
+      .from(proposals)
+      .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+      .where(eq(proposals.id, input.proposalId))
+      .limit(1);
+    if (!row || !isProposalStatus(row.proposal.status)) {
+      return { status: 'not_found' as const };
+    }
+    if (!canEvaluateProposal(row.proposal.status)) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const [version] = await transaction
+      .select()
+      .from(proposalVersions)
+      .where(and(
+        eq(proposalVersions.proposalId, row.proposal.id),
+        eq(proposalVersions.versionNumber, row.proposal.currentVersion)
+      ))
+      .limit(1);
+    if (!version) {
+      return { status: 'not_found' as const };
+    }
+
+    const peerRows = await transaction
+      .select({
+        priceAmount: proposalVersions.priceAmount,
+        currency: proposalVersions.currency
+      })
+      .from(proposals)
+      .innerJoin(proposalVersions, and(
+        eq(proposalVersions.proposalId, proposals.id),
+        eq(proposalVersions.versionNumber, proposals.currentVersion)
+      ))
+      .where(and(
+        eq(proposals.opportunityId, row.proposal.opportunityId),
+        ne(proposals.id, row.proposal.id),
+        ne(proposals.status, 'draft'),
+        ne(proposals.status, 'withdrawn')
+      ));
+
+    const peerPriceAmounts = peerRows
+      .filter((peer) => peer.currency === version.currency)
+      .map((peer) => peer.priceAmount);
+
+    const [profile] = await transaction
+      .select({ status: providerProfiles.status })
+      .from(providerProfiles)
+      .where(eq(providerProfiles.organizationId, row.proposal.providerOrganizationId))
+      .limit(1);
+
+    const categoryRows = await transaction
+      .select({ categorySlug: providerProfileCategories.categorySlug })
+      .from(providerProfileCategories)
+      .where(eq(providerProfileCategories.organizationId, row.proposal.providerOrganizationId));
+
+    const providerCategoryMatch = Boolean(
+      row.opportunityCategorySlug &&
+      categoryRows.some((entry) => entry.categorySlug === row.opportunityCategorySlug)
+    );
+
+    const score = scoreProposalDeterministic({
+      summary: version.summary,
+      priceAmount: version.priceAmount,
+      currency: version.currency,
+      deliveryTimeline: version.deliveryTimeline,
+      commercialTerms: version.commercialTerms,
+      peerPriceAmounts,
+      providerListed: profile?.status === 'listed',
+      providerCategoryMatch,
+      opportunityCategorySlug: row.opportunityCategorySlug
+    });
+
+    const [evaluation] = await transaction.insert(proposalEvaluations).values({
+      proposalId: row.proposal.id,
+      proposalVersion: row.proposal.currentVersion,
+      adapter: score.adapter,
+      totalScore: score.totalScore,
+      criteriaJson: JSON.stringify(score.criteria),
+      risksJson: JSON.stringify(score.risks),
+      summary: score.summary,
+      createdByUserId: input.userId
+    }).returning();
+
+    if (row.proposal.status === 'submitted') {
+      await transaction
+        .update(proposals)
+        .set({ status: 'under_review', updatedAt: new Date() })
+        .where(eq(proposals.id, row.proposal.id));
+    } else {
+      await transaction
+        .update(proposals)
+        .set({ updatedAt: new Date() })
+        .where(eq(proposals.id, row.proposal.id));
+    }
+
+    await transaction.insert(proposalEvents).values({
+      proposalId: row.proposal.id,
+      actorUserId: input.userId,
+      eventType: 'evaluated'
+    });
+
+    return {
+      status: 'evaluated' as const,
+      evaluationId: evaluation.id,
+      totalScore: score.totalScore,
+      adapter: score.adapter
+    };
+  });
+}
+
+export async function shortlistProposalForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; proposalId: string; reason: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'proposal:shortlist'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const reason = input.reason.trim();
+  if (reason.length < 8 || reason.length > 500) {
+    return { status: 'invalid' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [proposal] = await transaction
+      .select()
+      .from(proposals)
+      .where(eq(proposals.id, input.proposalId))
+      .limit(1);
+    if (!proposal || !isProposalStatus(proposal.status)) {
+      return { status: 'not_found' as const };
+    }
+    if (!canShortlistProposal(proposal.status)) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const [latestEvaluation] = await transaction
+      .select({ id: proposalEvaluations.id })
+      .from(proposalEvaluations)
+      .where(eq(proposalEvaluations.proposalId, proposal.id))
+      .orderBy(desc(proposalEvaluations.createdAt))
+      .limit(1);
+
+    const [updated] = await transaction
+      .update(proposals)
+      .set({ status: 'shortlisted', updatedAt: new Date() })
+      .where(and(eq(proposals.id, proposal.id), eq(proposals.status, 'under_review')))
+      .returning();
+    if (!updated) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    await transaction.insert(proposalShortlists).values({
+      proposalId: proposal.id,
+      evaluationId: latestEvaluation?.id ?? null,
+      reason,
+      decidedByUserId: input.userId
+    }).onConflictDoUpdate({
+      target: proposalShortlists.proposalId,
+      set: {
+        evaluationId: latestEvaluation?.id ?? null,
+        reason,
+        decidedByUserId: input.userId,
+        decidedAt: new Date()
+      }
+    });
+
+    await transaction.insert(proposalEvents).values({
+      proposalId: proposal.id,
+      actorUserId: input.userId,
+      eventType: 'shortlisted'
+    });
+
+    return { status: 'shortlisted' as const };
+  });
+}
+
+/**
+ * Customer-visible shortlisted recommendations for the active organization only.
+ * Does not expose draft/submitted/rejected proposals or other tenants.
+ */
+export async function listCustomerRecommendations<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId: string; projectId?: string; limit: number }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:read'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  const rows = await db
+    .select({
+      proposalId: proposals.id,
+      projectId: projects.id,
+      projectName: projects.name,
+      opportunityId: opportunities.id,
+      opportunityTitle: opportunities.title,
+      providerName: organization.name,
+      priceAmount: proposalVersions.priceAmount,
+      currency: proposalVersions.currency,
+      deliveryTimeline: proposalVersions.deliveryTimeline,
+      commercialTerms: proposalVersions.commercialTerms,
+      summary: proposalVersions.summary,
+      shortlistReason: proposalShortlists.reason,
+      shortlistedAt: proposalShortlists.decidedAt,
+      evaluationAdapter: proposalEvaluations.adapter,
+      evaluationScore: proposalEvaluations.totalScore,
+      evaluationSummary: proposalEvaluations.summary,
+      evaluationRisksJson: proposalEvaluations.risksJson
+    })
+    .from(proposalShortlists)
+    .innerJoin(proposals, eq(proposals.id, proposalShortlists.proposalId))
+    .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+    .innerJoin(projects, eq(projects.id, opportunities.projectId))
+    .innerJoin(organization, eq(organization.id, proposals.providerOrganizationId))
+    .innerJoin(proposalVersions, and(
+      eq(proposalVersions.proposalId, proposals.id),
+      eq(proposalVersions.versionNumber, proposals.currentVersion)
+    ))
+    .leftJoin(proposalEvaluations, eq(proposalEvaluations.id, proposalShortlists.evaluationId))
+    .where(and(
+      eq(projects.organizationId, input.organizationId),
+      eq(proposals.status, 'shortlisted'),
+      input.projectId ? eq(projects.id, input.projectId) : undefined
+    ))
+    .orderBy(desc(proposalShortlists.decidedAt))
     .limit(input.limit);
 
   return { status: 'ok' as const, rows };

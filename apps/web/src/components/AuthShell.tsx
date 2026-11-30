@@ -49,10 +49,10 @@ export async function AuthShell({
         activeOrganizationName={activeOrganizationName}
       />
       <main className="page">
-        {area !== 'auth' && area !== 'marketing' ? (
-          <p className="kicker">{tWorkspace(workspaceLabels[area])}</p>
-        ) : null}
         <section className={`panel form-panel ${wide ? 'workspace-panel' : 'auth-panel'}`}>
+          {area !== 'auth' && area !== 'marketing' ? (
+            <p className="kicker text-accent">{tWorkspace(workspaceLabels[area])}</p>
+          ) : null}
           <h1 className="auth-title">{title}</h1>
           <p className="subhead">{lede}</p>
           {children}
@@ -63,17 +63,37 @@ export async function AuthShell({
   );
 }
 
-export function FormMessage({
+const flashKeyPrefix = 'flash.';
+
+export async function FormMessage({
   error,
   notice
 }: {
   error?: string;
   notice?: string;
 }) {
+  const t = await getTranslations('Flash');
+
+  function resolve(raw?: string): string | undefined {
+    if (!raw) {
+      return undefined;
+    }
+    if (raw.startsWith(flashKeyPrefix)) {
+      const key = raw.slice(flashKeyPrefix.length);
+      if (t.has(key)) {
+        return t(key);
+      }
+    }
+    return raw;
+  }
+
+  const resolvedError = resolve(error);
+  const resolvedNotice = resolve(notice);
+
   return (
     <>
-      {error ? <p className="error" role="alert">{error}</p> : null}
-      {notice ? <p role="status">{notice}</p> : null}
+      {resolvedError ? <p className="error" role="alert">{resolvedError}</p> : null}
+      {resolvedNotice ? <p role="status">{resolvedNotice}</p> : null}
     </>
   );
 }

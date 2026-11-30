@@ -15,7 +15,11 @@ export const organizationPermissions = [
   'project:update',
   'provider:read',
   'provider:manage',
-  'opportunity:respond'
+  'opportunity:respond',
+  'negotiation:read',
+  'negotiation:post',
+  'agreement:read',
+  'agreement:manage'
 ] as const;
 
 export type OrganizationPermission = (typeof organizationPermissions)[number];
@@ -24,7 +28,13 @@ export const platformPermissions = [
   'project:review',
   'opportunity:read',
   'opportunity:prepare',
-  'opportunity:publish'
+  'opportunity:publish',
+  'proposal:evaluate',
+  'proposal:shortlist',
+  'negotiation:moderate',
+  'agreement:record',
+  'commerce:manage',
+  'commerce:read'
 ] as const;
 
 export type PlatformPermission = (typeof platformPermissions)[number];
@@ -43,7 +53,11 @@ const roleGrants: Record<OrganizationRole, readonly OrganizationPermission[]> = 
     'project:update',
     'provider:read',
     'provider:manage',
-    'opportunity:respond'
+    'opportunity:respond',
+    'negotiation:read',
+    'negotiation:post',
+    'agreement:read',
+    'agreement:manage'
   ],
   member: [
     'organization:read',
@@ -53,14 +67,17 @@ const roleGrants: Record<OrganizationRole, readonly OrganizationPermission[]> = 
     'project:read',
     'project:update',
     'provider:read',
-    'opportunity:respond'
+    'opportunity:respond',
+    'negotiation:read',
+    'negotiation:post',
+    'agreement:read'
   ]
 };
 
 const platformRoleGrants: Record<OrganizationRole, readonly PlatformPermission[]> = {
   owner: platformPermissions,
   admin: platformPermissions,
-  member: ['project:review', 'opportunity:read']
+  member: ['project:review', 'opportunity:read', 'proposal:evaluate', 'negotiation:moderate', 'commerce:read']
 };
 
 export function isOrganizationRole(value: string): value is OrganizationRole {

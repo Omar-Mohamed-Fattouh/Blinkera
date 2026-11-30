@@ -215,7 +215,13 @@ export default async function ProjectPage({
           </div>
         </form>
       ) : null}
-      <p><Link href="/projects">{t('backToProjects')}</Link></p>
+      <p className="mt-6">
+        <Link href={`/recommendations?projectId=${view.project.id}`} className="text-link">
+          {t('viewRecommendations')}
+        </Link>
+        {' · '}
+        <Link href="/projects">{t('backToProjects')}</Link>
+      </p>
     </AuthShell>
   );
 }

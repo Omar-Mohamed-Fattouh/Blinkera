@@ -40,6 +40,24 @@ export function canReviseProposal(status: ProposalStatus): boolean {
   return status === 'draft' || status === 'submitted' || status === 'under_review';
 }
 
+/** Ops may score submitted or already under-review proposals. Does not award. */
+export function canEvaluateProposal(status: ProposalStatus): boolean {
+  return status === 'submitted' || status === 'under_review';
+}
+
+/** Shortlist requires prior under_review (typically after evaluation). Does not accept/award. */
+export function canShortlistProposal(status: ProposalStatus): boolean {
+  return status === 'under_review' && canTransitionProposal(status, 'shortlisted');
+}
+
+export function canRejectProposal(status: ProposalStatus): boolean {
+  return (
+    status === 'submitted' ||
+    status === 'under_review' ||
+    status === 'shortlisted'
+  ) && canTransitionProposal(status, 'rejected');
+}
+
 export type ProposalDraftInput = {
   title: string;
   summary: string;

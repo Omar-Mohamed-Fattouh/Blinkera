@@ -30,7 +30,7 @@ async function requireOrganization(path: string) {
     await redirectLocalized('/login');
   }
   if (access.status !== 'ready') {
-    await redirectWithMessage(path, 'error', 'Select a verified account and an active organization before continuing.');
+    await redirectWithMessage(path, 'error', 'flash.orgRequired');
   }
   if (access.status !== 'ready') {
     throw new Error('Expected ready workspace access after redirect.');
@@ -63,10 +63,10 @@ export async function saveProposalDraftAction(formData: FormData) {
       ...parsed.data
     });
     if (result.status === 'forbidden' || result.status === 'not_authorized') {
-      await redirectWithMessage(path, 'error', 'You can only propose on opportunities matched to this organization.');
+      await redirectWithMessage(path, 'error', 'flash.proposalMatchRequired');
     }
     if (result.status === 'invalid' || result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'That proposal cannot be saved in the current status.');
+      await redirectWithMessage(path, 'error', 'flash.proposalSaveInvalid');
     }
     if (result.status === 'saved') {
       await redirectLocalized(`/proposals/${result.proposalId}?notice=${encodeURIComponent('Proposal draft saved.')}`);
@@ -74,7 +74,7 @@ export async function saveProposalDraftAction(formData: FormData) {
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.save_failed', 'proposals', error);
-    await redirectWithMessage(path, 'error', 'The proposal could not be saved.');
+    await redirectWithMessage(path, 'error', 'flash.proposalSaveFailed');
   }
 }
 
@@ -86,7 +86,7 @@ export async function submitProposalAction(formData: FormData) {
   const path = `/proposals/${proposalId}`;
   const access = await requireOrganization(path);
   if (!parsed.success) {
-    await redirectWithMessage(path, 'error', 'Choose a valid proposal.');
+    await redirectWithMessage(path, 'error', 'flash.proposalChoose');
     throw new Error('Invalid form input.');
   }
 
@@ -97,19 +97,19 @@ export async function submitProposalAction(formData: FormData) {
       proposalId: parsed.data.proposalId
     });
     if (result.status === 'forbidden' || result.status === 'not_authorized') {
-      await redirectWithMessage('/opportunities', 'error', 'You cannot submit that proposal.');
+      await redirectWithMessage('/opportunities', 'error', 'flash.proposalSubmitForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalNotFound');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'Only a draft proposal can be submitted.');
+      await redirectWithMessage(path, 'error', 'flash.proposalSubmitInvalid');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Proposal submitted for Blinkera review.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.submit_failed', 'proposals', error);
-    await redirectWithMessage(path, 'error', 'The proposal could not be submitted.');
+    await redirectWithMessage(path, 'error', 'flash.proposalSubmitFailed');
   }
 }
 
@@ -125,18 +125,18 @@ export async function withdrawProposalAction(formData: FormData) {
       proposalId
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/proposals', 'error', 'You cannot withdraw that proposal.');
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalWithdrawForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalNotFound');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'Withdrawal is not available for this proposal status.');
+      await redirectWithMessage(path, 'error', 'flash.proposalWithdrawInvalid');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Proposal withdrawn.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.withdraw_failed', 'proposals', error);
-    await redirectWithMessage(path, 'error', 'The proposal could not be withdrawn.');
+    await redirectWithMessage(path, 'error', 'flash.proposalWithdrawFailed');
   }
 }

@@ -1,0 +1,104 @@
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import { getDatabase } from '@blinkera/database';
+import { listCustomerAgreements } from '@blinkera/database/negotiations';
+import { AuthShell, FormMessage } from '@/components/AuthShell';
+import { WorkspaceNotice } from '@/components/WorkspaceNotice';
+import { Link } from '@/i18n/navigation';
+import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { logServerError } from '@/lib/server/logger';
+import { readActiveOrganization } from '@/lib/server/organization-session';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+export default async function AgreementsPage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('Agreements');
+  const query = await searchParams;
+
+  const access = await readActiveOrganization();
+  if (access.status === 'anonymous') {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated.');
+  }
+  if (access.status !== 'ready') {
+    return <WorkspaceNotice title={t('title')} status={access.status} />;
+  }
+
+  let forbidden = false;
+  let unavailable = false;
+  let rows: Array<{
+    id: string;
+    title: string;
+    status: string;
+    versionNumber: number;
+    providerPartyName: string;
+    customerPartyName: string;
+    intermediaryDisclosure: string;
+    commercialTerms: string;
+    scopeSummary: string;
+    recordedAt: Date | null;
+    projectName: string;
+  }> = [];
+
+  try {
+    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const result = await listCustomerAgreements(database, {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      limit: 50
+    });
+    if (result.status === 'forbidden') {
+      forbidden = true;
+    } else {
+      rows = result.rows;
+    }
+  } catch (error) {
+    logServerError('agreements.list_failed', 'customer', error);
+    unavailable = true;
+  }
+
+  if (forbidden) {
+    return (
+      <AuthShell area="customer" title={t('title')} lede={t('forbidden')}>
+        <p><Link href="/account">{t('openAccount')}</Link></p>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell area="customer" title={t('title')} lede={t('lede')} wide>
+      <FormMessage error={query.error} notice={query.notice} />
+      <p className="notice">{t('honesty')}</p>
+      {unavailable ? <p className="error" role="alert">{t('unavailable')}</p> : null}
+      {rows.length === 0 ? (
+        <p className="notice">{t('empty')}</p>
+      ) : (
+        <ul className="summary-list">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <strong>{row.title}</strong>
+              <span className="muted"> · {row.projectName} · v{row.versionNumber} · {row.status}</span>
+              <div>{row.customerPartyName} ↔ {row.providerPartyName}</div>
+              <div>{row.scopeSummary}</div>
+              <div className="muted">{row.intermediaryDisclosure}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-6">
+        <Link href="/recommendations" className="text-link">{t('backRecs')}</Link>
+        {' · '}
+        <Link href="/projects" className="text-link">{t('backProjects')}</Link>
+      </p>
+    </AuthShell>
+  );
+}

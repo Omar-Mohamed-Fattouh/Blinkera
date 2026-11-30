@@ -23,12 +23,18 @@ export async function SiteHeader({
     newOrganization: tNav('newOrganization'),
     myProjects: tNav('myProjects'),
     newProject: tNav('newProject'),
+    submitProject: tNav('submitProject'),
+    becomeProvider: tNav('becomeProvider'),
+    describeNeed: tNav('describeNeed'),
+    recommendations: tNav('recommendations'),
+    agreements: tNav('agreements'),
     opportunities: tNav('opportunities'),
     myProposals: tNav('myProposals'),
     companyProfile: tNav('companyProfile'),
     operationsHome: tNav('operationsHome'),
     adminOpportunities: tNav('adminOpportunities'),
     adminProposals: tNav('adminProposals'),
+    adminCommerce: tNav('adminCommerce'),
     signIn: tCommon('signIn'),
     createAccount: tCommon('createAccount')
   };

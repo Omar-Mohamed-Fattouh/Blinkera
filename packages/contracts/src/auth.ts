@@ -48,12 +48,15 @@ export function safeWorkspacePath(value: string | undefined): string | null {
   const allowed = [
     '/account',
     '/projects',
+    '/recommendations',
+    '/agreements',
     '/opportunities',
     '/proposals',
     '/provider',
     '/admin',
     '/admin/opportunities',
     '/admin/proposals',
+    '/admin/commerce',
     '/organizations/new'
   ];
   if (allowed.includes(value)) {

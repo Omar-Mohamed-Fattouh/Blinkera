@@ -82,6 +82,7 @@ export default async function AdminProposalsPage({
                 <th>{t('provider')}</th>
                 <th>{t('status')}</th>
                 <th>{t('version')}</th>
+                <th>{t('actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -95,6 +96,11 @@ export default async function AdminProposalsPage({
                   <td>{row.providerName}</td>
                   <td><span className="badge">{row.status}</span></td>
                   <td>v{row.currentVersion}</td>
+                  <td>
+                    <Link href={`/admin/proposals/${row.id}`} className="text-link">
+                      {t('reviewProposal')}
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>

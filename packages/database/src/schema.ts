@@ -24,6 +24,15 @@ import {
 } from '@blinkera/domain/project-analysis';
 import { projectStatuses } from '@blinkera/domain/projects';
 import { proposalStatuses } from '@blinkera/domain/proposals';
+import {
+  agreementStatuses,
+  negotiationParticipantKinds,
+  negotiationThreadStatuses
+} from '@blinkera/domain/negotiations';
+import {
+  commissionPolicyKinds,
+  ledgerEntryKinds
+} from '@blinkera/domain/commerce';
 import { providerProfileStatuses } from '@blinkera/domain/providers';
 import { requestStatuses } from '@blinkera/domain/requirements';
 
@@ -37,6 +46,11 @@ const organizationKindSql = sql.raw(organizationKinds.map((kind) => `'${kind}'`)
 const opportunityStatusSql = sql.raw(opportunityStatuses.map((status) => `'${status}'`).join(', '));
 const opportunityMatchStatusSql = sql.raw(opportunityMatchStatuses.map((status) => `'${status}'`).join(', '));
 const proposalStatusSql = sql.raw(proposalStatuses.map((status) => `'${status}'`).join(', '));
+const negotiationThreadStatusSql = sql.raw(negotiationThreadStatuses.map((status) => `'${status}'`).join(', '));
+const negotiationParticipantKindSql = sql.raw(negotiationParticipantKinds.map((kind) => `'${kind}'`).join(', '));
+const agreementStatusSql = sql.raw(agreementStatuses.map((status) => `'${status}'`).join(', '));
+const commissionPolicyKindSql = sql.raw(commissionPolicyKinds.map((kind) => `'${kind}'`).join(', '));
+const ledgerEntryKindSql = sql.raw(ledgerEntryKinds.map((kind) => `'${kind}'`).join(', '));
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -354,7 +368,121 @@ export const proposalEvents = pgTable('proposal_events', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('proposal_events_proposal_created_idx').on(table.proposalId, table.createdAt),
-  check('proposal_events_type_check', sql`${table.eventType} in ('created', 'revised', 'submitted', 'withdrawn', 'status_changed')`)
+  check('proposal_events_type_check', sql`${table.eventType} in ('created', 'revised', 'submitted', 'withdrawn', 'status_changed', 'evaluated', 'shortlisted')`)
+]);
+
+export const proposalEvaluations = pgTable('proposal_evaluations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  proposalId: uuid('proposal_id').notNull().references(() => proposals.id, { onDelete: 'cascade' }),
+  proposalVersion: integer('proposal_version').notNull(),
+  adapter: varchar('adapter', { length: 40 }).notNull(),
+  totalScore: integer('total_score').notNull(),
+  criteriaJson: text('criteria_json').notNull(),
+  risksJson: text('risks_json').notNull(),
+  summary: varchar('summary', { length: 1000 }).notNull(),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('proposal_evaluations_proposal_created_idx').on(table.proposalId, table.createdAt),
+  check('proposal_evaluations_adapter_check', sql`${table.adapter} in ('deterministic_dev')`),
+  check('proposal_evaluations_score_check', sql`${table.totalScore} >= 0 and ${table.totalScore} <= 100`),
+  check('proposal_evaluations_version_check', sql`${table.proposalVersion} >= 1`)
+]);
+
+export const proposalShortlists = pgTable('proposal_shortlists', {
+  proposalId: uuid('proposal_id').primaryKey().references(() => proposals.id, { onDelete: 'cascade' }),
+  evaluationId: uuid('evaluation_id').references(() => proposalEvaluations.id, { onDelete: 'restrict' }),
+  reason: varchar('reason', { length: 500 }).notNull(),
+  decidedByUserId: text('decided_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  check('proposal_shortlists_reason_check', sql`char_length(trim(${table.reason})) >= 8`)
+]);
+
+export const negotiationThreads = pgTable('negotiation_threads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  proposalId: uuid('proposal_id').notNull().references(() => proposals.id, { onDelete: 'restrict' }),
+  status: varchar('status', { length: 32 }).notNull().default('open'),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('negotiation_threads_proposal_unique').on(table.proposalId),
+  index('negotiation_threads_status_idx').on(table.status),
+  check('negotiation_threads_status_check', sql`${table.status} in (${negotiationThreadStatusSql})`)
+]);
+
+export const negotiationMessages = pgTable('negotiation_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  threadId: uuid('thread_id').notNull().references(() => negotiationThreads.id, { onDelete: 'cascade' }),
+  authorUserId: text('author_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  authorKind: varchar('author_kind', { length: 32 }).notNull(),
+  body: varchar('body', { length: 2000 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('negotiation_messages_thread_created_idx').on(table.threadId, table.createdAt),
+  check('negotiation_messages_author_kind_check', sql`${table.authorKind} in (${negotiationParticipantKindSql})`),
+  check('negotiation_messages_body_check', sql`char_length(trim(${table.body})) >= 1`)
+]);
+
+export const agreements = pgTable('agreements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  proposalId: uuid('proposal_id').notNull().references(() => proposals.id, { onDelete: 'restrict' }),
+  versionNumber: integer('version_number').notNull().default(1),
+  status: varchar('status', { length: 32 }).notNull().default('draft'),
+  title: varchar('title', { length: 160 }).notNull(),
+  scopeSummary: varchar('scope_summary', { length: 2000 }).notNull(),
+  commercialTerms: varchar('commercial_terms', { length: 2000 }).notNull(),
+  customerPartyName: varchar('customer_party_name', { length: 160 }).notNull(),
+  providerPartyName: varchar('provider_party_name', { length: 160 }).notNull(),
+  intermediaryDisclosure: varchar('intermediary_disclosure', { length: 500 }).notNull(),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  recordedByUserId: text('recorded_by_user_id').references(() => user.id, { onDelete: 'restrict' }),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('agreements_proposal_version_unique').on(table.proposalId, table.versionNumber),
+  index('agreements_proposal_status_idx').on(table.proposalId, table.status),
+  check('agreements_status_check', sql`${table.status} in (${agreementStatusSql})`),
+  check('agreements_version_check', sql`${table.versionNumber} >= 1`)
+]);
+
+export const commissionPolicies = pgTable('commission_policies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 120 }).notNull(),
+  kind: varchar('kind', { length: 32 }).notNull(),
+  percentageRate: varchar('percentage_rate', { length: 32 }),
+  fixedAmount: varchar('fixed_amount', { length: 32 }),
+  minimumFee: varchar('minimum_fee', { length: 32 }),
+  maximumFee: varchar('maximum_fee', { length: 32 }),
+  currency: varchar('currency', { length: 3 }).notNull().default('EGP'),
+  categorySlug: varchar('category_slug', { length: 80 }).references(() => categories.slug),
+  effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
+  effectiveTo: timestamp('effective_to', { withTimezone: true }),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('commission_policies_category_effective_idx').on(table.categorySlug, table.effectiveFrom),
+  check('commission_policies_kind_check', sql`${table.kind} in (${commissionPolicyKindSql})`),
+  check('commission_policies_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`)
+]);
+
+export const financialLedgerEntries = pgTable('financial_ledger_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  agreementId: uuid('agreement_id').notNull().references(() => agreements.id, { onDelete: 'restrict' }),
+  policyId: uuid('policy_id').references(() => commissionPolicies.id, { onDelete: 'restrict' }),
+  entryKind: varchar('entry_kind', { length: 40 }).notNull(),
+  amount: varchar('amount', { length: 32 }).notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  memo: varchar('memo', { length: 500 }).notNull().default(''),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('financial_ledger_agreement_created_idx').on(table.agreementId, table.createdAt),
+  check('financial_ledger_kind_check', sql`${table.entryKind} in (${ledgerEntryKindSql})`),
+  check('financial_ledger_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
+  check('financial_ledger_amount_check', sql`${table.amount} ~ '^[0-9]+(\\.[0-9]{2})?$'`)
 ]);
 
 export const providerProfiles = pgTable('provider_profiles', {

@@ -16,6 +16,8 @@ export const workspaceLabels: Record<WorkspaceArea, 'marketing' | 'auth' | 'hub'
 export const workspaceNav: Record<WorkspaceArea, Array<{ href: string; labelKey: string }>> = {
   marketing: [
     { href: '/#how-it-works', labelKey: 'howItWorks' },
+    { href: '/projects/new', labelKey: 'submitProject' },
+    { href: '/organizations/new', labelKey: 'becomeProvider' },
     { href: '/providers', labelKey: 'providerDirectory' },
     { href: '/login', labelKey: 'signIn' }
   ],
@@ -25,11 +27,15 @@ export const workspaceNav: Record<WorkspaceArea, Array<{ href: string; labelKey:
   ],
   hub: [
     { href: '/account', labelKey: 'workspaces' },
-    { href: '/organizations/new', labelKey: 'newOrganization' }
+    { href: '/organizations/new', labelKey: 'newOrganization' },
+    { href: '/projects/new', labelKey: 'submitProject' }
   ],
   customer: [
     { href: '/projects', labelKey: 'myProjects' },
     { href: '/projects/new', labelKey: 'newProject' },
+    { href: '/recommendations', labelKey: 'recommendations' },
+    { href: '/agreements', labelKey: 'agreements' },
+    { href: '/intake', labelKey: 'describeNeed' },
     { href: '/account', labelKey: 'workspaces' }
   ],
   provider: [
@@ -42,6 +48,7 @@ export const workspaceNav: Record<WorkspaceArea, Array<{ href: string; labelKey:
     { href: '/admin', labelKey: 'operationsHome' },
     { href: '/admin/opportunities', labelKey: 'adminOpportunities' },
     { href: '/admin/proposals', labelKey: 'adminProposals' },
+    { href: '/admin/commerce', labelKey: 'adminCommerce' },
     { href: '/account', labelKey: 'workspaces' }
   ]
 };

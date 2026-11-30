@@ -2,19 +2,15 @@
 
 ## Now
 
-1. **Proposal evaluation slice** (next acceptance gap):
-   - Deterministic scoring profiles (category-configurable weights)
-   - Admin shortlist + recorded override reason
-   - Tests for scoring + tenant isolation on proposals
-   - Do not auto-award
-
-2. Wire NestJS modules for projects/opportunities/proposals (business logic currently in Next server actions + database package).
-
-3. Customer recommendation UI only after admin shortlist approval.
+1. Provider/customer negotiation posting (not only platform); close threads.
+2. Live OpenAI SDK adapter behind `@blinkera/ai` (only when `OPENAI_API_KEY` set); persist usage to DB.
+3. Payment adapter boundary (Paymob candidate) with webhook verification — no fake success.
+4. Wire NestJS modules incrementally for opportunities/proposals.
 
 ## Done recently
 
-- Full web AR/EN i18n (`next-intl`, `/en` + `/ar`, RTL) — push when requested.
+- Proposal evaluation/shortlist + customer recommendations + AI boundary.
+- Negotiation/agreements (**0007**); commission policies + ledger (**0008**); `/admin/commerce`.
 
 ## Next
 

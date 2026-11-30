@@ -8,9 +8,11 @@
     "./access": "./src/access.ts",
     "./analysis": "./src/analysis.ts",
     "./catalog": "./src/catalog.ts",
+    "./commerce": "./src/commerce.ts",
     "./opportunities": "./src/opportunities.ts",
     "./projects": "./src/projects.ts",
     "./proposals": "./src/proposals.ts",
+    "./negotiations": "./src/negotiations.ts",
     "./providers": "./src/providers.ts",
     "./schema": "./src/schema.ts"
   },
@@ -22,6 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@blinkera/ai": "workspace:*",
     "@blinkera/config": "workspace:*",
     "@blinkera/domain": "workspace:*",
     "drizzle-orm": "^0.45.4",

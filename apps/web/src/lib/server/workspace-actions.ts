@@ -38,7 +38,7 @@ async function requireOrganization(path: string) {
     await redirectLocalized('/login');
   }
   if (access.status !== 'ready') {
-    await redirectWithMessage(path, 'error', 'Select a verified account and an active organization before continuing.');
+    await redirectWithMessage(path, 'error', 'flash.orgRequired');
   }
   if (access.status !== 'ready') {
     throw new Error('Expected ready workspace access after redirect.');
@@ -66,18 +66,18 @@ export async function createProjectAction(formData: FormData) {
       ...parsed.data
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to create a project in the active organization.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectCreateForbidden');
       throw new Error('Project create forbidden.');
     }
     if (result.status !== 'created') {
-      await redirectWithMessage('/projects/new', 'error', 'The project could not be saved.');
+      await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
       throw new Error('Project create failed.');
     }
     await redirectLocalized(`/projects/${result.project.id}?notice=${encodeURIComponent('Project saved as a private draft.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.create_failed', 'projects', error);
-    await redirectWithMessage('/projects/new', 'error', 'The project could not be saved.');
+    await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
   }
 }
 
@@ -90,7 +90,7 @@ export async function transitionProjectAction(formData: FormData) {
     status: formString(formData, 'status')
   });
   if (!parsed.success) {
-    await redirectWithMessage('/projects', 'error', 'Choose a valid project status.');
+    await redirectWithMessage('/projects', 'error', 'flash.projectStatusInvalid');
     throw new Error('Invalid form input.');
   }
 
@@ -102,19 +102,19 @@ export async function transitionProjectAction(formData: FormData) {
       nextStatus: parsed.data.status
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to update this project.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectUpdateForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage('/projects', 'error', 'That project is not in the active organization.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectNotInOrg');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'That status change is not available.');
+      await redirectWithMessage(path, 'error', 'flash.projectStatusUnavailable');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Project status updated.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.transition_failed', 'projects', error);
-    await redirectWithMessage(path, 'error', 'The project status could not be updated.');
+    await redirectWithMessage(path, 'error', 'flash.projectStatusFailed');
   }
 }
 
@@ -130,19 +130,19 @@ export async function submitProjectAnalysisAction(formData: FormData) {
       projectId
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to submit this project.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectSubmitForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage('/projects', 'error', 'That project is not in the active organization.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectNotInOrg');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'Only a draft project can be submitted for analysis.');
+      await redirectWithMessage(path, 'error', 'flash.projectSubmitInvalid');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Project submitted. Deterministic development analysis is ready for review. This is not a live AI model.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.submit_analysis_failed', 'projects', error);
-    await redirectWithMessage(path, 'error', 'The project could not be submitted for analysis.');
+    await redirectWithMessage(path, 'error', 'flash.projectSubmitFailed');
   }
 }
 
@@ -152,7 +152,7 @@ export async function decideAnalysisItemAction(formData: FormData) {
   const access = await requireOrganization(path);
   const decisionRaw = formString(formData, 'decision');
   if (decisionRaw !== 'accepted' && decisionRaw !== 'rejected') {
-    await redirectWithMessage(path, 'error', 'Choose accept or reject for that analysis item.');
+    await redirectWithMessage(path, 'error', 'flash.analysisDecisionInvalid');
     throw new Error('Invalid analysis decision.');
   }
   const decision = decisionRaw;
@@ -166,19 +166,19 @@ export async function decideAnalysisItemAction(formData: FormData) {
       decision
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to update this analysis.');
+      await redirectWithMessage('/projects', 'error', 'flash.analysisUpdateForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage(path, 'error', 'That analysis item was not found.');
+      await redirectWithMessage(path, 'error', 'flash.analysisItemNotFound');
     }
     if (result.status === 'invalid' || result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'That decision is not available in the current project status.');
+      await redirectWithMessage(path, 'error', 'flash.analysisDecisionUnavailable');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Analysis decision saved.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.analysis_decision_failed', 'projects', error);
-    await redirectWithMessage(path, 'error', 'The analysis decision could not be saved.');
+    await redirectWithMessage(path, 'error', 'flash.analysisDecisionFailed');
   }
 }
 
@@ -194,19 +194,19 @@ export async function approveAnalysisAction(formData: FormData) {
       projectId
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to approve this analysis.');
+      await redirectWithMessage('/projects', 'error', 'flash.analysisApproveForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage(path, 'error', 'No analysis is available to approve.');
+      await redirectWithMessage(path, 'error', 'flash.analysisApproveMissing');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage(path, 'error', 'Approve is only available while the analysis awaits review.');
+      await redirectWithMessage(path, 'error', 'flash.analysisApproveInvalid');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Analysis approved. The project is ready for internal opportunity preparation later. It is still unpublished.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.analysis_approve_failed', 'projects', error);
-    await redirectWithMessage(path, 'error', 'The analysis could not be approved.');
+    await redirectWithMessage(path, 'error', 'flash.analysisApproveFailed');
   }
 }
 
@@ -219,7 +219,7 @@ export async function attachDraftAction(formData: FormData) {
     draftId: formString(formData, 'draftId')
   });
   if (!parsed.success) {
-    await redirectWithMessage(path, 'error', 'Choose a request draft from the active organization.');
+    await redirectWithMessage(path, 'error', 'flash.draftChoose');
     throw new Error('Invalid form input.');
   }
 
@@ -231,19 +231,19 @@ export async function attachDraftAction(formData: FormData) {
       draftId: parsed.data.draftId
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/projects', 'error', 'You do not have permission to update this project.');
+      await redirectWithMessage('/projects', 'error', 'flash.projectUpdateForbidden');
     }
     if (result.status === 'not_found') {
-      await redirectWithMessage(path, 'error', 'The project and request draft must both belong to the active organization.');
+      await redirectWithMessage(path, 'error', 'flash.draftAttachMismatch');
     }
     if (result.status === 'conflict') {
-      await redirectWithMessage(path, 'error', 'That request draft is already attached to another project.');
+      await redirectWithMessage(path, 'error', 'flash.draftAttachConflict');
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Request draft attached. It is still unpublished.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.attach_failed', 'projects', error);
-    await redirectWithMessage(path, 'error', 'The request draft could not be attached.');
+    await redirectWithMessage(path, 'error', 'flash.draftAttachFailed');
   }
 }
 
@@ -271,16 +271,16 @@ export async function saveProviderProfileAction(formData: FormData) {
       ...parsed.data
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/provider', 'error', 'Only an owner or admin can edit the provider profile.');
+      await redirectWithMessage('/provider', 'error', 'flash.providerEditForbidden');
     }
     if (result.status === 'invalid') {
-      await redirectWithMessage('/provider', 'error', 'Choose categories from the supported catalog.');
+      await redirectWithMessage('/provider', 'error', 'flash.providerCategoriesInvalid');
     }
     await redirectLocalized('/provider?notice=' + encodeURIComponent('Provider profile saved as a draft. Listing it is a separate step.'));
   } catch (error) {
     unstable_rethrow(error);
     logServerError('provider.save_failed', 'provider', error);
-    await redirectWithMessage('/provider', 'error', 'The provider profile could not be saved.');
+    await redirectWithMessage('/provider', 'error', 'flash.providerSaveFailed');
   }
 }
 
@@ -290,7 +290,7 @@ export async function transitionProviderProfileAction(formData: FormData) {
     status: formString(formData, 'status')
   });
   if (!parsed.success) {
-    await redirectWithMessage('/provider', 'error', 'Choose a valid directory status.');
+    await redirectWithMessage('/provider', 'error', 'flash.providerStatusInvalid');
     throw new Error('Invalid form input.');
   }
 
@@ -301,13 +301,13 @@ export async function transitionProviderProfileAction(formData: FormData) {
       nextStatus: parsed.data.status
     });
     if (result.status === 'forbidden') {
-      await redirectWithMessage('/provider', 'error', 'Only an owner or admin can change the directory status.');
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusForbidden');
     }
     if (result.status === 'missing' || result.status === 'incomplete') {
-      await redirectWithMessage('/provider', 'error', 'Save a complete profile before listing it.');
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusIncomplete');
     }
     if (result.status === 'invalid_transition') {
-      await redirectWithMessage('/provider', 'error', 'That directory change is not available.');
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusUnavailable');
     }
     const notice = parsed.data.status === 'listed'
       ? 'Profile listed for signed-in users. This is not verification or a match.'
@@ -316,6 +316,6 @@ export async function transitionProviderProfileAction(formData: FormData) {
   } catch (error) {
     unstable_rethrow(error);
     logServerError('provider.transition_failed', 'provider', error);
-    await redirectWithMessage('/provider', 'error', 'The directory status could not be updated.');
+    await redirectWithMessage('/provider', 'error', 'flash.providerStatusFailed');
   }
 }

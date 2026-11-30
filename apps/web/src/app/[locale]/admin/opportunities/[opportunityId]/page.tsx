@@ -142,7 +142,9 @@ export default async function AdminOpportunityDetailPage({
         <ul className="summary-list">
           {proposalRows.map((proposal) => (
             <li key={proposal.id}>
-              <strong>{proposal.providerName}</strong>
+              <Link href={`/admin/proposals/${proposal.id}`} className="font-semibold no-underline">
+                {proposal.providerName}
+              </Link>
               <span className="muted"> · {proposal.status} · v{proposal.currentVersion}</span>
             </li>
           ))}

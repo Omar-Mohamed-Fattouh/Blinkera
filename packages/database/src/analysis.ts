@@ -1,6 +1,7 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { analyzeProjectRequest } from '@blinkera/ai/project-analysis';
 import {
   buildDeterministicProjectAnalysis,
   type AnalysisItemDecision
@@ -86,13 +87,26 @@ export async function submitProjectForAnalysis<
       eventType: 'status_changed'
     });
 
-    const analysisDraft = buildDeterministicProjectAnalysis({
+    const analysisInput = {
       name: project.name,
       objective: project.objective,
       budget: project.budget,
       deadline: project.deadline,
       attachedDraftObjectives: attachedDrafts.map((draft) => draft.customerObjective)
+    };
+    const resolved = await analyzeProjectRequest(analysisInput, {
+      organizationId: input.organizationId,
+      projectId: project.id
     });
+    const analysisDraft = resolved.status === 'ok'
+      ? resolved.analysis
+      : (() => {
+          const fallback = buildDeterministicProjectAnalysis(analysisInput);
+          return {
+            ...fallback,
+            summary: `${fallback.summary} Live AI unavailable: ${resolved.reason}`
+          };
+        })();
 
     const [analysis] = await transaction.insert(projectAnalyses).values({
       projectId: project.id,

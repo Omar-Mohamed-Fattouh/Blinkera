@@ -1,6 +1,7 @@
 'use server';
 
-import { redirect, unstable_rethrow } from 'next/navigation';
+import { unstable_rethrow } from 'next/navigation';
+import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { proposalInputSchema, proposalSubmitSchema } from '@blinkera/contracts/proposals';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -17,10 +18,7 @@ function formString(formData: FormData, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-function redirectWithMessage(path: string, key: 'error' | 'notice', message: string): never {
-  const separator = path.includes('?') ? '&' : '?';
-  redirect(`${path}${separator}${key}=${encodeURIComponent(message.slice(0, 180))}`);
-}
+
 
 function database() {
   return getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
@@ -29,10 +27,13 @@ function database() {
 async function requireOrganization(path: string) {
   const access = await readActiveOrganization();
   if (access.status === 'anonymous') {
-    redirect('/login');
+    await redirectLocalized('/login');
   }
   if (access.status !== 'ready') {
-    redirectWithMessage(path, 'error', 'Select a verified account and an active organization before continuing.');
+    await redirectWithMessage(path, 'error', 'Select a verified account and an active organization before continuing.');
+  }
+  if (access.status !== 'ready') {
+    throw new Error('Expected ready workspace access after redirect.');
   }
   return access;
 }
@@ -51,7 +52,8 @@ export async function saveProposalDraftAction(formData: FormData) {
     commercialTerms: formString(formData, 'commercialTerms')
   });
   if (!parsed.success) {
-    redirectWithMessage(path, 'error', parsed.error.issues[0]?.message ?? 'Check the proposal fields.');
+    await redirectWithMessage(path, 'error', parsed.error.issues[0]?.message ?? 'Check the proposal fields.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -61,18 +63,18 @@ export async function saveProposalDraftAction(formData: FormData) {
       ...parsed.data
     });
     if (result.status === 'forbidden' || result.status === 'not_authorized') {
-      redirectWithMessage(path, 'error', 'You can only propose on opportunities matched to this organization.');
+      await redirectWithMessage(path, 'error', 'You can only propose on opportunities matched to this organization.');
     }
     if (result.status === 'invalid' || result.status === 'invalid_transition') {
-      redirectWithMessage(path, 'error', 'That proposal cannot be saved in the current status.');
+      await redirectWithMessage(path, 'error', 'That proposal cannot be saved in the current status.');
     }
     if (result.status === 'saved') {
-      redirect(`/proposals/${result.proposalId}?notice=${encodeURIComponent('Proposal draft saved.')}`);
+      await redirectLocalized(`/proposals/${result.proposalId}?notice=${encodeURIComponent('Proposal draft saved.')}`);
     }
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.save_failed', 'proposals', error);
-    redirectWithMessage(path, 'error', 'The proposal could not be saved.');
+    await redirectWithMessage(path, 'error', 'The proposal could not be saved.');
   }
 }
 
@@ -84,7 +86,8 @@ export async function submitProposalAction(formData: FormData) {
   const path = `/proposals/${proposalId}`;
   const access = await requireOrganization(path);
   if (!parsed.success) {
-    redirectWithMessage(path, 'error', 'Choose a valid proposal.');
+    await redirectWithMessage(path, 'error', 'Choose a valid proposal.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -94,19 +97,19 @@ export async function submitProposalAction(formData: FormData) {
       proposalId: parsed.data.proposalId
     });
     if (result.status === 'forbidden' || result.status === 'not_authorized') {
-      redirectWithMessage('/opportunities', 'error', 'You cannot submit that proposal.');
+      await redirectWithMessage('/opportunities', 'error', 'You cannot submit that proposal.');
     }
     if (result.status === 'not_found') {
-      redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
+      await redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
     }
     if (result.status === 'invalid_transition') {
-      redirectWithMessage(path, 'error', 'Only a draft proposal can be submitted.');
+      await redirectWithMessage(path, 'error', 'Only a draft proposal can be submitted.');
     }
-    redirect(`${path}?notice=${encodeURIComponent('Proposal submitted for Blinkera review.')}`);
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Proposal submitted for Blinkera review.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.submit_failed', 'proposals', error);
-    redirectWithMessage(path, 'error', 'The proposal could not be submitted.');
+    await redirectWithMessage(path, 'error', 'The proposal could not be submitted.');
   }
 }
 
@@ -122,18 +125,18 @@ export async function withdrawProposalAction(formData: FormData) {
       proposalId
     });
     if (result.status === 'forbidden') {
-      redirectWithMessage('/proposals', 'error', 'You cannot withdraw that proposal.');
+      await redirectWithMessage('/proposals', 'error', 'You cannot withdraw that proposal.');
     }
     if (result.status === 'not_found') {
-      redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
+      await redirectWithMessage('/proposals', 'error', 'That proposal was not found.');
     }
     if (result.status === 'invalid_transition') {
-      redirectWithMessage(path, 'error', 'Withdrawal is not available for this proposal status.');
+      await redirectWithMessage(path, 'error', 'Withdrawal is not available for this proposal status.');
     }
-    redirect(`${path}?notice=${encodeURIComponent('Proposal withdrawn.')}`);
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Proposal withdrawn.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.withdraw_failed', 'proposals', error);
-    redirectWithMessage(path, 'error', 'The proposal could not be withdrawn.');
+    await redirectWithMessage(path, 'error', 'The proposal could not be withdrawn.');
   }
 }

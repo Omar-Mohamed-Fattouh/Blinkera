@@ -12,6 +12,10 @@
 
 3. Customer recommendation UI only after admin shortlist approval.
 
+## Done recently
+
+- Full web AR/EN i18n (`next-intl`, `/en` + `/ar`, RTL) — push when requested.
+
 ## Next
 
 1. Notifications for opportunity matches and proposal submissions  

@@ -23,6 +23,7 @@
 - Browser journey: approved project → prepare opportunity → publish (1 Cairo Cartons match) → provider draft → submit proposal
 - Routes: `/admin`, `/admin/opportunities`, `/admin/proposals`, `/opportunities`, `/proposals`
 - Seed: `packages/database/scripts/seed-ops-demo.ts` (platform + Cairo Cartons)
+- Web UI bilingual: `/en` + `/ar` (RTL), language switcher, translated workspace shells
 
 ## Honest gaps
 

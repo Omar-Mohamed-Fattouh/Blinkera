@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { getTranslations } from 'next-intl/server';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { workspaceLabels, type WorkspaceArea } from '@/components/workspace';
@@ -18,6 +19,7 @@ export async function AuthShell({
   area?: WorkspaceArea;
   wide?: boolean;
 }) {
+  const tWorkspace = await getTranslations('Workspace');
   let signedIn = false;
   let activeOrganizationName: string | null = null;
 
@@ -48,7 +50,7 @@ export async function AuthShell({
       />
       <main className="page">
         {area !== 'auth' && area !== 'marketing' ? (
-          <p className="kicker">{workspaceLabels[area]}</p>
+          <p className="kicker">{tWorkspace(workspaceLabels[area])}</p>
         ) : null}
         <section className={`panel form-panel ${wide ? 'workspace-panel' : 'auth-panel'}`}>
           <h1 className="auth-title">{title}</h1>

@@ -32,6 +32,19 @@
       linear-gradient(180deg, #f7f7f7 0%, var(--color-paper) 36%, #ffffff 100%);
   }
 
+  body.font-arabic {
+    font-family: var(--font-arabic), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .sr-only {
+    @apply absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap border-0;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .language-switcher select {
+    @apply border border-line-strong rounded-[var(--radius-sm)] bg-white text-ink px-2.5 py-1.5 text-[0.85rem] font-medium;
+  }
+
   a {
     @apply text-inherit;
   }

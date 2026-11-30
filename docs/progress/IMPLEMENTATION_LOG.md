@@ -1,5 +1,20 @@
 # IMPLEMENTATION_LOG
 
+## 2026-11-30 — Full web bilingual UI (AR + EN)
+
+### Completed
+- `next-intl` with locale prefix `/en` and `/ar`, RTL for Arabic (`dir=rtl`, Noto Sans Arabic)
+- Message catalogs `apps/web/messages/{en,ar}.json` covering shells, auth, hub, projects, opportunities, proposals, provider, admin
+- All customer/provider/ops/auth pages under `app/[locale]/` use `getTranslations` + locale-aware `Link`
+- Language switcher in header; localized server redirects
+
+### Verified
+- `/ar` Arabic + RTL; `/en` English + LTR; `/ar/login` Arabic form labels
+- `@blinkera/web` typecheck clean
+
+### Exact next task
+Deterministic proposal scoring + admin shortlist (no auto-award). i18n not pushed unless requested.
+
 ## 2026-11-30 — Opportunity publish + proposal submission (browser-verified)
 
 ### Completed

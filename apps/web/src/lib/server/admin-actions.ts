@@ -1,6 +1,7 @@
 'use server';
 
-import { redirect, unstable_rethrow } from 'next/navigation';
+import { unstable_rethrow } from 'next/navigation';
+import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
@@ -15,10 +16,7 @@ function formString(formData: FormData, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-function redirectWithMessage(path: string, key: 'error' | 'notice', message: string): never {
-  const separator = path.includes('?') ? '&' : '?';
-  redirect(`${path}${separator}${key}=${encodeURIComponent(message.slice(0, 180))}`);
-}
+
 
 function database() {
   return getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
@@ -27,10 +25,13 @@ function database() {
 async function requirePlatformUser(path: string) {
   const access = await readVerifiedAccount();
   if (access.status === 'anonymous') {
-    redirect('/login');
+    await redirectLocalized('/login');
   }
   if (access.status !== 'ready') {
-    redirectWithMessage(path, 'error', 'Sign in with a verified account before using administration.');
+    await redirectWithMessage(path, 'error', 'Sign in with a verified account before using administration.');
+  }
+  if (access.status !== 'ready') {
+    throw new Error('Expected verified account access after redirect.');
   }
   return access;
 }
@@ -49,21 +50,21 @@ export async function prepareOpportunityAction(formData: FormData) {
       categorySlug: formString(formData, 'categorySlug') || undefined
     });
     if (result.status === 'forbidden') {
-      redirectWithMessage(path, 'error', 'Platform staff membership is required to prepare opportunities.');
+      await redirectWithMessage(path, 'error', 'Platform staff membership is required to prepare opportunities.');
     }
     if (result.status === 'invalid_project') {
-      redirectWithMessage(path, 'error', 'Only approved projects can become opportunities.');
+      await redirectWithMessage(path, 'error', 'Only approved projects can become opportunities.');
     }
     if (result.status === 'conflict') {
-      redirectWithMessage(path, 'error', 'An opportunity already exists for that project.');
+      await redirectWithMessage(path, 'error', 'An opportunity already exists for that project.');
     }
     if (result.status === 'created') {
-      redirect(`/admin/opportunities/${result.opportunity.id}?notice=${encodeURIComponent('Draft opportunity prepared. It is not published yet.')}`);
+      await redirectLocalized(`/admin/opportunities/${result.opportunity.id}?notice=${encodeURIComponent('Draft opportunity prepared. It is not published yet.')}`);
     }
   } catch (error) {
     unstable_rethrow(error);
     logServerError('opportunity.prepare_failed', 'admin', error);
-    redirectWithMessage(path, 'error', 'The opportunity could not be prepared.');
+    await redirectWithMessage(path, 'error', 'The opportunity could not be prepared.');
   }
 }
 
@@ -78,23 +79,23 @@ export async function publishOpportunityAction(formData: FormData) {
       opportunityId
     });
     if (result.status === 'forbidden') {
-      redirectWithMessage('/admin', 'error', 'Platform staff membership is required to publish opportunities.');
+      await redirectWithMessage('/admin', 'error', 'Platform staff membership is required to publish opportunities.');
     }
     if (result.status === 'not_found') {
-      redirectWithMessage('/admin/opportunities', 'error', 'That opportunity was not found.');
+      await redirectWithMessage('/admin/opportunities', 'error', 'That opportunity was not found.');
     }
     if (result.status === 'missing_category') {
-      redirectWithMessage(path, 'error', 'Set a category before publishing so providers can be matched.');
+      await redirectWithMessage(path, 'error', 'Set a category before publishing so providers can be matched.');
     }
     if (result.status === 'invalid_project' || result.status === 'invalid_transition') {
-      redirectWithMessage(path, 'error', 'Only a draft opportunity on an approved project can be published.');
+      await redirectWithMessage(path, 'error', 'Only a draft opportunity on an approved project can be published.');
     }
     if (result.status === 'published') {
-      redirect(`${path}?notice=${encodeURIComponent(`Opportunity published. ${result.matchCount} eligible provider match(es) stored.`)}`);
+      await redirectLocalized(`${path}?notice=${encodeURIComponent(`Opportunity published. ${result.matchCount} eligible provider match(es) stored.`)}`);
     }
   } catch (error) {
     unstable_rethrow(error);
     logServerError('opportunity.publish_failed', 'admin', error);
-    redirectWithMessage(path, 'error', 'The opportunity could not be published.');
+    await redirectWithMessage(path, 'error', 'The opportunity could not be published.');
   }
 }

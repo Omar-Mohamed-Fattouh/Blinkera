@@ -1,7 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { APIError } from 'better-auth/api';
 import { EmailDeliveryNotConfiguredError } from '@blinkera/auth';
 import {
@@ -28,10 +28,7 @@ function formString(formData: FormData, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-function redirectWithMessage(path: string, key: 'error' | 'notice', message: string): never {
-  const separator = path.includes('?') ? '&' : '?';
-  redirect(`${path}${separator}${key}=${encodeURIComponent(message.slice(0, 180))}`);
-}
+
 
 function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof EmailDeliveryNotConfiguredError) {
@@ -72,7 +69,8 @@ export async function registerAction(formData: FormData) {
     confirmPassword: formString(formData, 'confirmPassword')
   });
   if (!parsed.success) {
-    redirectWithMessage('/register', 'error', parsed.error.issues[0]?.message ?? 'Check the account details and try again.');
+    await redirectWithMessage('/register', 'error', parsed.error.issues[0]?.message ?? 'Check the account details and try again.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -86,11 +84,11 @@ export async function registerAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage('/register', 'error', failureMessage(error, 'The account could not be created.'));
+    await redirectWithMessage('/register', 'error', failureMessage(error, 'The account could not be created.'));
   }
 
   const delivery = devEmailOutboxEnabled(process.env) ? 'outbox' : 'pending';
-  redirect(`/register/check-email?delivery=${delivery}`);
+  await redirectLocalized(`/register/check-email?delivery=${delivery}`);
 }
 
 export async function signInAction(formData: FormData) {
@@ -100,7 +98,8 @@ export async function signInAction(formData: FormData) {
     password: formString(formData, 'password')
   });
   if (!parsed.success) {
-    redirectWithMessage(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login', 'error', 'Check the email and password and try again.');
+    await redirectWithMessage(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login', 'error', 'Check the email and password and try again.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -114,10 +113,10 @@ export async function signInAction(formData: FormData) {
     });
   } catch (error) {
     const loginPath = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
-    redirectWithMessage(loginPath, 'error', failureMessage(error, 'The email or password is incorrect.'));
+    await redirectWithMessage(loginPath, 'error', failureMessage(error, 'The email or password is incorrect.'));
   }
 
-  redirect(nextPath ?? '/account');
+  await redirectLocalized(nextPath ?? '/account');
 }
 
 export async function signOutAction() {
@@ -126,9 +125,9 @@ export async function signOutAction() {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage('/account', 'error', failureMessage(error, 'Sign out could not be completed.'));
+    await redirectWithMessage('/account', 'error', failureMessage(error, 'Sign out could not be completed.'));
   }
-  redirect('/');
+  await redirectLocalized('/');
 }
 
 export async function requestPasswordResetAction(formData: FormData) {
@@ -136,7 +135,8 @@ export async function requestPasswordResetAction(formData: FormData) {
     email: formString(formData, 'email')
   });
   if (!parsed.success) {
-    redirectWithMessage('/account/password', 'error', 'Enter the email address for the account.');
+    await redirectWithMessage('/account/password', 'error', 'Enter the email address for the account.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -148,13 +148,13 @@ export async function requestPasswordResetAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage('/account/password', 'error', failureMessage(
+    await redirectWithMessage('/account/password', 'error', failureMessage(
       error,
       'Password reset is unavailable. Check the email delivery configuration.'
     ));
   }
 
-  redirectWithMessage(
+  await redirectWithMessage(
     '/account/password',
     'notice',
     'If an account exists for that email, a password reset message has been created.'
@@ -168,7 +168,8 @@ export async function resetPasswordAction(formData: FormData) {
     confirmPassword: formString(formData, 'confirmPassword')
   });
   if (!parsed.success) {
-    redirectWithMessage('/account/password/reset', 'error', parsed.error.issues[0]?.message ?? 'Check the new password and try again.');
+    await redirectWithMessage('/account/password/reset', 'error', parsed.error.issues[0]?.message ?? 'Check the new password and try again.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -180,14 +181,14 @@ export async function resetPasswordAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage(
+    await redirectWithMessage(
       `/account/password/reset?token=${encodeURIComponent(parsed.data.token)}`,
       'error',
       failureMessage(error, 'The password could not be reset.')
     );
   }
 
-  redirectWithMessage('/login', 'notice', 'Password updated. Sign in with the new password.');
+  await redirectWithMessage('/login', 'notice', 'Password updated. Sign in with the new password.');
 }
 
 export async function createOrganizationAction(formData: FormData) {
@@ -197,7 +198,8 @@ export async function createOrganizationAction(formData: FormData) {
     kind: formString(formData, 'kind')
   });
   if (!parsed.success) {
-    redirectWithMessage('/organizations/new', 'error', parsed.error.issues[0]?.message ?? 'Check the organization details and try again.');
+    await redirectWithMessage('/organizations/new', 'error', parsed.error.issues[0]?.message ?? 'Check the organization details and try again.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -218,20 +220,20 @@ export async function createOrganizationAction(formData: FormData) {
         body: { organizationId: created.id },
         headers: await headers()
       });
-      redirect(workspaceHomeForKind(parsed.data.kind));
+      await redirectLocalized(workspaceHomeForKind(parsed.data.kind));
     }
   } catch (error) {
-    redirectWithMessage('/organizations/new', 'error', failureMessage(error, 'The organization could not be created.'));
+    await redirectWithMessage('/organizations/new', 'error', failureMessage(error, 'The organization could not be created.'));
   }
 
-  redirect('/account');
+  await redirectLocalized('/account');
 }
 
 export async function setActiveOrganizationAction(formData: FormData) {
   const organizationId = formString(formData, 'organizationId');
   const nextPath = safeWorkspacePath(formString(formData, 'next')) ?? '/account';
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(organizationId)) {
-    redirectWithMessage('/account', 'error', 'Choose a valid organization.');
+    await redirectWithMessage('/account', 'error', 'Choose a valid organization.');
   }
 
   try {
@@ -240,10 +242,10 @@ export async function setActiveOrganizationAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage('/account', 'error', failureMessage(error, 'The active organization could not be changed.'));
+    await redirectWithMessage('/account', 'error', failureMessage(error, 'The active organization could not be changed.'));
   }
 
-  redirect(nextPath);
+  await redirectLocalized(nextPath);
 }
 
 export async function inviteMemberAction(formData: FormData) {
@@ -252,7 +254,8 @@ export async function inviteMemberAction(formData: FormData) {
     role: formString(formData, 'role')
   });
   if (!parsed.success) {
-    redirectWithMessage('/account', 'error', parsed.error.issues[0]?.message ?? 'Check the invitation and try again.');
+    await redirectWithMessage('/account', 'error', parsed.error.issues[0]?.message ?? 'Check the invitation and try again.');
+    throw new Error('Invalid form input.');
   }
 
   try {
@@ -264,16 +267,17 @@ export async function inviteMemberAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage('/account', 'error', failureMessage(error, 'The invitation could not be created.'));
+    await redirectWithMessage('/account', 'error', failureMessage(error, 'The invitation could not be created.'));
   }
 
-  redirectWithMessage('/account', 'notice', 'Invitation created. It is delivered only through the configured email channel.');
+  await redirectWithMessage('/account', 'notice', 'Invitation created. It is delivered only through the configured email channel.');
 }
 
 export async function acceptInvitationAction(formData: FormData) {
   const invitationId = invitationIdSchema.safeParse(formString(formData, 'invitationId'));
   if (!invitationId.success) {
-    redirectWithMessage('/account', 'error', 'This invitation link is not valid.');
+    await redirectWithMessage('/account', 'error', 'This invitation link is not valid.');
+    throw new Error('Invalid invitation id.');
   }
 
   try {
@@ -282,12 +286,12 @@ export async function acceptInvitationAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
-    redirectWithMessage(
+    await redirectWithMessage(
       `/organizations/invitations/${invitationId.data}`,
       'error',
       failureMessage(error, 'The invitation could not be accepted. Sign in with the invited email address.')
     );
   }
 
-  redirect('/account');
+  await redirectLocalized('/account');
 }

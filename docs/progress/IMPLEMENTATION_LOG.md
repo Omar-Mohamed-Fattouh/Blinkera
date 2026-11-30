@@ -1,0 +1,137 @@
+# IMPLEMENTATION_LOG
+
+## 2026-11-30 — Opportunity publish + proposal submission (browser-verified)
+
+### Completed
+- Migration **0005** proposals / proposal_versions / proposal_events
+- Provider proposal draft, submit, withdraw + `/proposals` UI
+- Admin prepare/publish already present; seeded platform org + listed Cairo Cartons provider
+- Admin proposal list `/admin/proposals` and proposals section on opportunity detail
+- Customer UI no longer offers premature `Mark active` (publication sets active)
+
+### Browser verification
+- Prepared and published Export cartons → 1 match (Cairo Cartons)
+- Cairo Cartons saved draft then submitted proposal (`EGP 38000.00`)
+- Admin opportunity shows `Cairo Cartons · submitted · v1`
+
+### Exact next task
+Deterministic proposal scoring + admin shortlist (no auto-award).
+
+## 2026-11-30 — Phase 0 inspection + Phase 1 architecture pack
+
+### Completed
+- Full repository inspection against the managed brokerage directive  
+- Archived prior shorter directive as `docs/prompts/blinkera-master-engineering-directive.v1-marketplace-slice.md`  
+- Published PRD, architecture overview, domain model, ERD, RBAC matrix, API architecture, AI architecture, payment flows, threat model  
+- ADRs 0004–0008 resolving NestJS/Prisma/Tailwind/RBAC/opportunity conflicts  
+- Progress files: PROJECT_STATUS, NEXT_TASKS, REQUIREMENTS_CHECKLIST, REPOSITORY_INSPECTION  
+
+### Files created (documentation)
+- `docs/progress/REPOSITORY_INSPECTION.md`  
+- `docs/progress/PROJECT_STATUS.md`  
+- `docs/progress/NEXT_TASKS.md`  
+- `docs/progress/IMPLEMENTATION_LOG.md`  
+- `docs/progress/REQUIREMENTS_CHECKLIST.md`  
+- `docs/product/PRD.md`  
+- `docs/architecture/ARCHITECTURE_OVERVIEW.md`  
+- `docs/architecture/DOMAIN_MODEL.md`  
+- `docs/architecture/ERD.md`  
+- `docs/architecture/RBAC_MATRIX.md`  
+- `docs/architecture/API_ARCHITECTURE.md`  
+- `docs/architecture/DECISIONS.md`  
+- `docs/architecture/adr/0004-*.md` … `0008-*.md`  
+- `docs/ai/AI_ARCHITECTURE.md`  
+- `docs/payments/PAYMENT_FLOWS.md`  
+- `docs/security/THREAT_MODEL.md`  
+
+### Tests / builds
+- Documentation-only segment: no application behavior change yet in this log entry. Phase 2 scaffold verification recorded in the following entry when executed.
+
+### Decisions
+- NestJS API target; Drizzle retained; Better Auth retained; Tailwind incremental; project/opportunity separation  
+
+### Known issues
+- Docker unavailable  
+- Master directive file replacement may be a structured copy plus archive of v1  
+
+### Exact next task
+- Scaffold NestJS `apps/api` with health check and workspace wiring  
+
+## 2026-11-30 — Phase 2 start: NestJS API scaffold
+
+### Completed
+- Created `apps/api` NestJS application (`@blinkera/api`) with `/health` endpoint  
+- Wired `@blinkera/domain` into the health payload (organization role model)  
+- Added API unit test, `tsc` build, `tsx` start/dev, and `smoke:health` script  
+- Root scripts: `dev:api`, `build:api`, `start:api`; `build` and `test` include API  
+- Documented `API_PORT` in `.env.example`  
+
+### Verification
+- `pnpm --filter @blinkera/api typecheck|test|build|lint` passed  
+- `pnpm --filter @blinkera/api smoke:health` returned `{"status":"ok","service":"blinkera-api",...}`  
+- Root tests: 7 files / 25 tests (tests/) + 1 API test  
+- `pnpm run build:web` passed  
+- `pnpm run typecheck` passed after API addition  
+
+### Limitations
+- API has no business modules, auth guards, or OpenAPI yet  
+- API `start` uses `tsx` so workspace TypeScript packages resolve; compiled `node dist` cutover is later  
+- Docker / Compose / Redis smoke still unverified  
+- Tailwind UI package and `apps/worker` Nest cutover not started  
+
+### Exact next task
+- Add NestJS config module + session auth guard boundary (Better Auth) without migrating all routes yet  
+
+## 2026-11-30 — Customer submit → deterministic analysis → approve
+
+### Completed
+- Domain project statuses expanded through `submitted` / `under_analysis` / `awaiting_review` / `needs_clarification` / `approved`
+- `buildDeterministicProjectAnalysis` labeled `deterministic_dev` (explicitly not live AI)
+- Tables `project_analyses` + `project_analysis_items` (migration `0003_project_analysis.sql`)
+- DB services: `submitProjectForAnalysis`, `decideProjectAnalysisItem`, `approveProjectAnalysis`, `readLatestProjectAnalysis`
+- Web project detail: submit, accept/reject items, approve analysis
+- Integration + unit tests updated for the new flow
+
+### Verification
+- `pnpm test` → 27 root + 3 API tests passed
+- `pnpm run typecheck` / `lint` / `build` passed
+
+### Non-claims
+- Not live AI; adapter is deterministic development only
+- Approving analysis does not publish an opportunity
+
+### Exact next task
+- Opportunity prepare/publish + deterministic provider matching + admin/provider UI
+
+## 2026-11-30 — Opportunity prepare/publish/match slice
+
+### Completed
+- `organization.kind` (`customer|provider|platform`) + platform permission checks
+- Domain: opportunity statuses + deterministic eligibility matching
+- Tables: `opportunities`, `opportunity_matches`, `opportunity_events` (migration `0004`)
+- Services: prepare from approved project, publish, match listed providers by category, provider inbox isolation
+- Web: `/admin`, `/admin/opportunities/[id]`, `/opportunities/[id]`
+- Unit + integration tests for matching and cross-tenant denial
+
+### Verification
+- Root tests 31 + API 3; typecheck/lint/build passed
+
+### Non-claims
+- No proposals yet; no live AI; no notification delivery; admin requires platform org membership
+
+### Exact next task
+- Proposal submission/revision against published matched opportunities
+
+## 2026-11-30 — Fix API smoke after auth/config wiring
+
+### Cause
+- `tsx`/esbuild does not emit Nest decorator metadata, so constructor DI for `ApiConfigService` returned HTTP 500 on `/health`.
+- Smoke created the app without Swagger setup from `main.ts`, so `/docs` returned 404.
+
+### Fix
+- Explicit `@Inject(...)` on Nest constructors used under `tsx`.
+- Shared `createBlinkeraApiApp()` bootstrap registers OpenAPI for both `main` and smoke.
+
+### Verification
+- `pnpm --filter @blinkera/api typecheck|test|smoke:health` passed.
+- Smoke: health `ok`, `/v1/me` → 503 when auth/db unset, `/docs` → 200.

@@ -1,0 +1,24 @@
+{
+  "name": "@blinkera/domain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./authorization": "./src/authorization.ts",
+    "./categories": "./src/categories.ts",
+    "./opportunities": "./src/opportunities.ts",
+    "./organizations": "./src/organizations.ts",
+    "./project-analysis": "./src/project-analysis.ts",
+    "./projects": "./src/projects.ts",
+    "./proposals": "./src/proposals.ts",
+    "./providers": "./src/providers.ts",
+    "./requirements": "./src/requirements.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

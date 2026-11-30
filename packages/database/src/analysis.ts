@@ -1,0 +1,327 @@
+import { and, asc, desc, eq } from 'drizzle-orm';
+import type { TablesRelationalConfig } from 'drizzle-orm/relations';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import {
+  buildDeterministicProjectAnalysis,
+  type AnalysisItemDecision
+} from '@blinkera/domain/project-analysis';
+import { canReviewProjectAnalysis, canSubmitProject, isProjectStatus } from '@blinkera/domain/projects';
+import { authorizeOrganizationAction } from './access';
+import {
+  projectAnalyses,
+  projectAnalysisItems,
+  projectEvents,
+  projects,
+  requestDrafts
+} from './schema';
+
+type Database<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+> = PgDatabase<TQueryResult, TFullSchema, TSchema>;
+
+export async function submitProjectForAnalysis<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId: string; projectId: string }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [project] = await transaction
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, input.projectId),
+        eq(projects.organizationId, input.organizationId)
+      ))
+      .limit(1);
+    if (!project || !isProjectStatus(project.status)) {
+      return { status: 'not_found' as const };
+    }
+    if (!canSubmitProject(project.status)) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const attachedDrafts = await transaction
+      .select({ customerObjective: requestDrafts.customerObjective })
+      .from(requestDrafts)
+      .where(and(
+        eq(requestDrafts.projectId, project.id),
+        eq(requestDrafts.organizationId, input.organizationId)
+      ));
+
+    const [submitted] = await transaction
+      .update(projects)
+      .set({ status: 'submitted', updatedAt: new Date() })
+      .where(and(eq(projects.id, project.id), eq(projects.status, 'draft')))
+      .returning();
+    if (!submitted) {
+      return { status: 'invalid_transition' as const };
+    }
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'submitted'
+    });
+
+    await transaction
+      .update(projects)
+      .set({ status: 'under_analysis', updatedAt: new Date() })
+      .where(eq(projects.id, project.id));
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'status_changed'
+    });
+
+    const analysisDraft = buildDeterministicProjectAnalysis({
+      name: project.name,
+      objective: project.objective,
+      budget: project.budget,
+      deadline: project.deadline,
+      attachedDraftObjectives: attachedDrafts.map((draft) => draft.customerObjective)
+    });
+
+    const [analysis] = await transaction.insert(projectAnalyses).values({
+      projectId: project.id,
+      adapter: analysisDraft.adapter,
+      summary: analysisDraft.summary,
+      suggestedCategorySlug: analysisDraft.suggestedCategorySlug,
+      completenessScore: analysisDraft.completenessScore,
+      createdByUserId: input.userId
+    }).returning();
+
+    await transaction.insert(projectAnalysisItems).values(analysisDraft.items.map((item) => ({
+      analysisId: analysis.id,
+      kind: item.kind,
+      content: item.content,
+      decision: item.decision
+    })));
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'analysis_created'
+    });
+
+    await transaction
+      .update(projects)
+      .set({ status: 'awaiting_review', updatedAt: new Date() })
+      .where(eq(projects.id, project.id));
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'status_changed'
+    });
+
+    const items = await transaction
+      .select()
+      .from(projectAnalysisItems)
+      .where(eq(projectAnalysisItems.analysisId, analysis.id))
+      .orderBy(asc(projectAnalysisItems.createdAt));
+
+    return {
+      status: 'analyzed' as const,
+      projectId: project.id,
+      projectStatus: 'awaiting_review' as const,
+      analysis,
+      items
+    };
+  });
+}
+
+export async function decideProjectAnalysisItem<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId: string;
+    projectId: string;
+    itemId: string;
+    decision: AnalysisItemDecision;
+  }
+) {
+  if (input.decision !== 'accepted' && input.decision !== 'rejected') {
+    return { status: 'invalid' as const };
+  }
+
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [project] = await transaction
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, input.projectId),
+        eq(projects.organizationId, input.organizationId)
+      ))
+      .limit(1);
+    if (!project || !isProjectStatus(project.status) || !canReviewProjectAnalysis(project.status)) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const [analysis] = await transaction
+      .select({ id: projectAnalyses.id })
+      .from(projectAnalyses)
+      .where(eq(projectAnalyses.projectId, project.id))
+      .orderBy(desc(projectAnalyses.createdAt))
+      .limit(1);
+    if (!analysis) {
+      return { status: 'not_found' as const };
+    }
+
+    const [item] = await transaction
+      .select()
+      .from(projectAnalysisItems)
+      .where(and(
+        eq(projectAnalysisItems.id, input.itemId),
+        eq(projectAnalysisItems.analysisId, analysis.id)
+      ))
+      .limit(1);
+    if (!item || item.kind === 'confirmed') {
+      return { status: 'not_found' as const };
+    }
+
+    await transaction
+      .update(projectAnalysisItems)
+      .set({
+        decision: input.decision,
+        decidedByUserId: input.userId,
+        decidedAt: new Date()
+      })
+      .where(eq(projectAnalysisItems.id, item.id));
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'analysis_decision'
+    });
+
+    return { status: 'updated' as const };
+  });
+}
+
+export async function approveProjectAnalysis<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId: string; projectId: string }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [project] = await transaction
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, input.projectId),
+        eq(projects.organizationId, input.organizationId)
+      ))
+      .limit(1);
+    if (!project || !isProjectStatus(project.status) || project.status !== 'awaiting_review') {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const [analysis] = await transaction
+      .select({ id: projectAnalyses.id })
+      .from(projectAnalyses)
+      .where(eq(projectAnalyses.projectId, project.id))
+      .orderBy(desc(projectAnalyses.createdAt))
+      .limit(1);
+    if (!analysis) {
+      return { status: 'not_found' as const };
+    }
+
+    const pendingItems = await transaction
+      .select({ id: projectAnalysisItems.id, kind: projectAnalysisItems.kind })
+      .from(projectAnalysisItems)
+      .where(and(
+        eq(projectAnalysisItems.analysisId, analysis.id),
+        eq(projectAnalysisItems.decision, 'pending')
+      ));
+
+    for (const item of pendingItems) {
+      if (item.kind === 'confirmed') {
+        continue;
+      }
+      await transaction
+        .update(projectAnalysisItems)
+        .set({
+          decision: 'accepted',
+          decidedByUserId: input.userId,
+          decidedAt: new Date()
+        })
+        .where(eq(projectAnalysisItems.id, item.id));
+    }
+
+    const [updated] = await transaction
+      .update(projects)
+      .set({ status: 'approved', updatedAt: new Date() })
+      .where(and(eq(projects.id, project.id), eq(projects.status, 'awaiting_review')))
+      .returning();
+    if (!updated) {
+      return { status: 'invalid_transition' as const };
+    }
+    await transaction.insert(projectEvents).values({
+      projectId: project.id,
+      actorUserId: input.userId,
+      eventType: 'status_changed'
+    });
+
+    return { status: 'approved' as const };
+  });
+}
+
+export async function readLatestProjectAnalysis<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  projectId: string
+) {
+  const [analysis] = await db
+    .select()
+    .from(projectAnalyses)
+    .where(eq(projectAnalyses.projectId, projectId))
+    .orderBy(desc(projectAnalyses.createdAt))
+    .limit(1);
+  if (!analysis) {
+    return null;
+  }
+  const items = await db
+    .select()
+    .from(projectAnalysisItems)
+    .where(eq(projectAnalysisItems.analysisId, analysis.id))
+    .orderBy(asc(projectAnalysisItems.createdAt));
+  return { analysis, items };
+}

@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: blinkera
+          POSTGRES_PASSWORD: blinkera_ci
+          POSTGRES_DB: blinkera
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U blinkera -d blinkera"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://blinkera:blinkera_ci@127.0.0.1:5432/blinkera
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:migrate
+      - run: pnpm run db:seed
+      - run: pnpm run check
+      - run: pnpm run worker:smoke
+        env:
+          REDIS_URL: redis://127.0.0.1:6379/0
+      - run: pnpm audit --audit-level=high

@@ -1,0 +1,33 @@
+{
+  "name": "blinkera",
+  "private": true,
+  "packageManager": "pnpm@10.26.2",
+  "scripts": {
+    "dev": "pnpm --filter @blinkera/web dev",
+    "dev:api": "pnpm --filter @blinkera/api dev",
+    "build": "pnpm --filter @blinkera/web build && pnpm --filter @blinkera/api build",
+    "build:web": "pnpm --filter @blinkera/web build",
+    "build:api": "pnpm --filter @blinkera/api build",
+    "start": "pnpm --filter @blinkera/web start",
+    "start:api": "pnpm --filter @blinkera/api start",
+    "worker": "pnpm --filter @blinkera/worker start",
+    "worker:smoke": "pnpm --filter @blinkera/worker smoke",
+    "lint": "pnpm exec eslint tests && pnpm --recursive --if-present run lint",
+    "typecheck": "pnpm exec tsc --noEmit -p tsconfig.json && pnpm --recursive --if-present run typecheck",
+    "test": "vitest run && pnpm --filter @blinkera/api test",
+    "db:generate": "pnpm --filter @blinkera/database db:generate",
+    "db:migrate": "pnpm --filter @blinkera/database db:migrate",
+    "db:seed": "pnpm --filter @blinkera/database db:seed",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "^5.1.0",
+    "drizzle-orm": "^0.45.4",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

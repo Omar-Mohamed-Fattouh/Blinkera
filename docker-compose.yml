@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-blinkera}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-blinkera_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-blinkera}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - blinkera-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - blinkera-redis:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  blinkera-postgres:
+  blinkera-redis:

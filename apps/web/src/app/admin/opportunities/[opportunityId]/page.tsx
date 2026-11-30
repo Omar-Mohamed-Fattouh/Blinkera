@@ -30,7 +30,7 @@ export default async function AdminOpportunityDetailPage({
   }
   if (access.status !== 'ready') {
     return (
-      <AuthShell title="Opportunity" lede="A verified staff account is required.">
+      <AuthShell area="ops" title="Opportunity" lede="A verified staff account is required.">
         <p className="error" role="alert">Complete email verification first.</p>
       </AuthShell>
     );
@@ -66,14 +66,14 @@ export default async function AdminOpportunityDetailPage({
 
   if (result.status === 'unavailable') {
     return (
-      <AuthShell title="Opportunity" lede="The opportunity could not be loaded.">
+      <AuthShell area="ops" title="Opportunity" lede="The opportunity could not be loaded.">
         <p className="error" role="alert">Check the database connection and try again.</p>
       </AuthShell>
     );
   }
   if (result.status === 'forbidden') {
     return (
-      <AuthShell title="Opportunity" lede="Platform membership is required.">
+      <AuthShell area="ops" title="Opportunity" lede="Platform membership is required.">
         <p className="notice">You do not have access to this opportunity.</p>
       </AuthShell>
     );
@@ -85,7 +85,7 @@ export default async function AdminOpportunityDetailPage({
   const { opportunity, matches } = result;
 
   return (
-    <AuthShell
+    <AuthShell area="ops"
       title={opportunity.title}
       lede="Opportunity records are separate from customer projects. Publishing matches listed providers by category only."
     >

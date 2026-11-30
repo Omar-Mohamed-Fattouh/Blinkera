@@ -47,14 +47,14 @@ export default async function ProposalDetailPage({
 
   if (result.status === 'unavailable') {
     return (
-      <AuthShell title="Proposal" lede="The proposal could not be loaded.">
+      <AuthShell area="provider" title="Proposal" lede="The proposal could not be loaded.">
         <p className="error" role="alert">Check the database connection and try again.</p>
       </AuthShell>
     );
   }
   if (result.status === 'forbidden') {
     return (
-      <AuthShell title="Proposal" lede="You do not have access to this proposal.">
+      <AuthShell area="provider" title="Proposal" lede="You do not have access to this proposal.">
         <p><a href="/account">Open account</a></p>
       </AuthShell>
     );
@@ -67,7 +67,7 @@ export default async function ProposalDetailPage({
     ?? result.versions.at(-1);
 
   return (
-    <AuthShell
+    <AuthShell area="provider"
       title={current?.title ?? 'Proposal'}
       lede={`Opportunity: ${result.opportunityTitle}. Versions are stored for audit; submission does not award the project.`}
     >

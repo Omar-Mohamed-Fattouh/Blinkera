@@ -64,14 +64,14 @@ export default async function ProjectPage({
 
   if (result.status === 'unavailable') {
     return (
-      <AuthShell title="Project" lede="The project could not be loaded.">
+      <AuthShell area="customer" title="Project" lede="The project could not be loaded.">
         <p className="error" role="alert">Check the database connection and try again.</p>
       </AuthShell>
     );
   }
   if (result.status === 'forbidden') {
     return (
-      <AuthShell title="Project" lede="You do not have access to projects in the active organization.">
+      <AuthShell area="customer" title="Project" lede="You do not have access to projects in the active organization.">
         <p><a href="/account">Open account</a></p>
       </AuthShell>
     );
@@ -93,7 +93,7 @@ export default async function ProjectPage({
   const reviewableItems = analysis?.items.filter((item) => item.kind !== 'confirmed') ?? [];
 
   return (
-    <AuthShell
+    <AuthShell area="customer"
       title={view.project.name}
       lede="This project stays inside the active organization. Submission runs a labeled deterministic analysis. It does not publish an opportunity."
     >

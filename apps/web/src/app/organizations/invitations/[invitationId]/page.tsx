@@ -20,7 +20,7 @@ export default async function InvitationPage({
   const parsedId = invitationIdSchema.safeParse(invitationId);
   if (!parsedId.success) {
     return (
-      <AuthShell title="Invitation" lede="This invitation link is not valid.">
+      <AuthShell area="hub" title="Invitation" lede="This invitation link is not valid.">
         <p className="error" role="alert">Check the link and try again.</p>
       </AuthShell>
     );
@@ -29,7 +29,7 @@ export default async function InvitationPage({
   const returnPath = `/organizations/invitations/${parsedId.data}`;
   if (readAuthEnvironment(process.env).status !== 'configured') {
     return (
-      <AuthShell title="Invitation" lede="Account access is not configured in this environment.">
+      <AuthShell area="hub" title="Invitation" lede="Account access is not configured in this environment.">
         <p className="notice">Invitations cannot be accepted until authentication is configured.</p>
       </AuthShell>
     );
@@ -41,14 +41,14 @@ export default async function InvitationPage({
   } catch (error) {
     logServerError('invitation.session_unavailable', parsedId.data, error);
     return (
-      <AuthShell title="Invitation" lede="The account service could not be reached.">
+      <AuthShell area="hub" title="Invitation" lede="The account service could not be reached.">
         <p className="error" role="alert">Check the database connection and try again.</p>
       </AuthShell>
     );
   }
   if (!session) {
     return (
-      <AuthShell
+      <AuthShell area="hub"
         title="Invitation"
         lede="Sign in with the invited email address before accepting. The invitation is not confirmed until you do."
       >
@@ -59,7 +59,7 @@ export default async function InvitationPage({
   }
 
   return (
-    <AuthShell
+    <AuthShell area="hub"
       title="Accept invitation"
       lede="Acceptance checks that your verified email matches the invitation. Another customer's organization is not opened by this link."
     >

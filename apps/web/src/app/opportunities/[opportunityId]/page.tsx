@@ -47,14 +47,14 @@ export default async function ProviderOpportunityDetailPage({
 
   if (result.status === 'unavailable') {
     return (
-      <AuthShell title="Opportunity" lede="The opportunity could not be loaded.">
+      <AuthShell area="provider" title="Opportunity" lede="The opportunity could not be loaded.">
         <p className="error" role="alert">Check the database connection and try again.</p>
       </AuthShell>
     );
   }
   if (result.status === 'forbidden') {
     return (
-      <AuthShell title="Opportunity" lede="You do not have access to opportunities for this organization.">
+      <AuthShell area="provider" title="Opportunity" lede="You do not have access to opportunities for this organization.">
         <p><a href="/account">Open account</a></p>
       </AuthShell>
     );
@@ -67,7 +67,7 @@ export default async function ProviderOpportunityDetailPage({
   const canPropose = opportunity.matchStatus === 'eligible' || opportunity.matchStatus === 'invited';
 
   return (
-    <AuthShell
+    <AuthShell area="provider"
       title={opportunity.title}
       lede="You only see the public brief for opportunities matched to your organization. Save a draft proposal here; submission is a separate step."
     >

@@ -67,8 +67,8 @@ export async function SiteHeader({
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-md">
       <div className="site-header-inner mx-auto flex min-h-16 w-[min(1120px,calc(100%-40px))] items-center justify-between gap-x-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link href="/" className="no-underline">
+        <div className="flex shrink-0 items-center gap-3">
+          <Link href="/" className="site-brand-link no-underline">
             <BrandLogo
               label={tCommon('brand')}
               size="md"

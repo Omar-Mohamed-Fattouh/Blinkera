@@ -190,9 +190,16 @@ export async function prepareOpportunityFromProject<
     const categorySlug = input.categorySlug === undefined
       ? requirement?.categorySlug ?? analysis?.analysis.suggestedCategorySlug ?? null
       : input.categorySlug;
+    const requirementTitle = requirement?.title?.trim() || '';
+    // Prefer short category-led titles; strip legacy "Label: English role" prose if still present.
+    const cleanedRequirementTitle = requirementTitle.includes(': ')
+      ? requirementTitle.slice(0, requirementTitle.indexOf(': ')).trim()
+      : requirementTitle;
     const title = (
       input.title?.trim()
-      || (requirement ? `${requirement.title} — ${project.name}` : project.name)
+      || (cleanedRequirementTitle
+        ? `${cleanedRequirementTitle} — ${project.name}`
+        : project.name)
     ).slice(0, 160);
     const publicBrief = (input.publicBrief?.trim() || buildOpportunityPublicBrief({
       projectName: title,
@@ -358,7 +365,8 @@ export async function publishOpportunity<
             organizationId: match.providerOrganizationId,
             kind: 'opportunity_matched' as const,
             title: 'New matched opportunity',
-            body: `${published.title} matches your listed capabilities.`,
+            // Body stores the subject only; UI localizes the sentence via notification kind.
+            body: published.title,
             href: `/opportunities/${published.id}`
           })));
         }
@@ -375,7 +383,8 @@ export async function publishOpportunity<
         organizationId: project.organizationId,
         kind: 'opportunity_published' as const,
         title: 'Opportunity published',
-        body: `${published.title} is live and eligible providers can respond.`,
+        // Body stores the subject only; UI localizes the sentence via notification kind.
+        body: published.title,
         href: `/projects/${project.id}`
       })));
     }
@@ -611,7 +620,8 @@ export async function syncPublishedMatchesForProvider<
         organizationId: input.providerOrganizationId,
         kind: 'opportunity_matched' as const,
         title: 'New matched opportunity',
-        body: `${match.title} matches your listed capabilities.`,
+        // Body stores the subject only; UI localizes the sentence via notification kind.
+        body: match.title,
         href: `/opportunities/${match.opportunityId}`
       }))));
     }

@@ -18,6 +18,7 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import { categoryLabel } from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -37,6 +38,7 @@ export default async function ProviderOnboardingPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('ProviderOnboarding');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const step: ProviderOnboardingStep = isProviderOnboardingStep(query.step ?? '')
     ? (query.step as ProviderOnboardingStep)
@@ -245,7 +247,14 @@ export default async function ProviderOnboardingPage({
               <li><strong>{t('completeness')}:</strong> {profile?.profileCompleteness ?? 0}%</li>
               <li><strong>{t('type')}:</strong> {profile?.providerTypeSlug ?? t('none')}</li>
               <li><strong>{t('serviceArea')}:</strong> {profile?.serviceArea || t('none')}</li>
-              <li><strong>{t('categories')}:</strong> {(profileResult.status === 'ok' ? profileResult.categories : []).join(', ') || t('none')}</li>
+              <li>
+                <strong>{t('categories')}:</strong>{' '}
+                {(profileResult.status === 'ok' ? profileResult.categories : []).length > 0
+                  ? (profileResult.status === 'ok' ? profileResult.categories : [])
+                      .map((slug) => categoryLabel(tLabels, slug))
+                      .join(' · ')
+                  : t('none')}
+              </li>
             </ul>
             <p className="notice">{t('previewHint')}</p>
             <Link className="button primary" href="/provider">{t('openEditor')}</Link>

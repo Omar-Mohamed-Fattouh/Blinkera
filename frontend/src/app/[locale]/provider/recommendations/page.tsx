@@ -120,19 +120,21 @@ export default async function ProviderRecommendationsPage({
               ) : null}
               <p><strong>{t('nextAction')}:</strong> {item.nextAction}</p>
               {item.embeddingSimilarity != null ? (
-                <p className="muted">Embedding similarity: {item.embeddingSimilarity.toFixed(3)}</p>
+                <p className="muted">
+                  {t('embeddingSimilarity', { value: item.embeddingSimilarity.toFixed(3) })}
+                </p>
               ) : null}
               <form action={submitAiFeedbackAction} className="ops-req-form">
                 <input type="hidden" name="targetKind" value="provider_recommendation" />
                 <input type="hidden" name="targetId" value={item.id} />
                 <input type="hidden" name="returnTo" value="/provider/recommendations" />
                 <label>
-                  <span>Feedback</span>
-                  <input name="comment" maxLength={1000} placeholder="Optional comment" />
+                  <span>{t('feedback')}</span>
+                  <input name="comment" maxLength={1000} placeholder={t('feedbackPlaceholder')} />
                 </label>
                 <div className="dash-action-buttons">
-                  <button className="ghost" type="submit" name="helpful" value="1">Helpful</button>
-                  <button className="ghost" type="submit" name="helpful" value="0">Not helpful</button>
+                  <button className="ghost" type="submit" name="helpful" value="1">{t('helpful')}</button>
+                  <button className="ghost" type="submit" name="helpful" value="0">{t('notHelpful')}</button>
                 </div>
               </form>
             </li>

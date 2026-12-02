@@ -100,7 +100,7 @@ export default async function AdminVerificationPage({
         ))}
       </ul>
       <div className="dash-action-buttons mt-6">
-        <Link href="/admin" className="button ghost">Operations home</Link>
+        <Link href="/admin" className="button ghost">{t('backAdmin')}</Link>
       </div>
     </DashboardShell>
   );

@@ -30,6 +30,7 @@ import {
   updateProjectBrief
 } from '@blinkera/database/projects';
 import { saveProviderProfile, transitionProviderProfile } from '@blinkera/database/providers';
+import { createProjectViaMarketplaceApi } from './marketplace-api';
 import { readActiveOrganization } from './organization-session';
 import { logServerError } from './logger';
 
@@ -144,6 +145,20 @@ export async function createProjectAction(formData: FormData) {
       return;
     }
 
+    const nest = await createProjectViaMarketplaceApi(parsed.data);
+    if (nest.status === 'created') {
+      await redirectWithMessage(`/projects/${nest.projectId}`, 'notice', 'flash.projectDraftSaved');
+      return;
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/projects', 'error', 'flash.projectCreateForbidden');
+      throw new Error('Project create forbidden.');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
+      throw new Error('Project create invalid.');
+    }
+
     const result = await createProject(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
@@ -157,7 +172,7 @@ export async function createProjectAction(formData: FormData) {
       await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
       throw new Error('Project create failed.');
     }
-    await redirectLocalized(`/projects/${result.project.id}?notice=${encodeURIComponent('Project saved as a private draft.')}`);
+    await redirectWithMessage(`/projects/${result.project.id}`, 'notice', 'flash.projectDraftSaved');
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.create_failed', 'projects', error);

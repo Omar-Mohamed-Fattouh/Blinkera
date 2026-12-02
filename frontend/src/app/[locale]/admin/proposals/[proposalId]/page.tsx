@@ -15,6 +15,14 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import {
+  agreementStatusLabel,
+  authorKindLabel,
+  categoryLabel,
+  intermediaryDisclosureLabel,
+  negotiationStatusLabel,
+  proposalStatusLabel
+} from '@/lib/i18n/marketplace-labels';
+import {
   closeNegotiationAction,
   createAgreementDraftAction,
   evaluateProposalAction,
@@ -27,10 +35,67 @@ import {
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import {
+  getOpsProposalNegotiationViaMarketplaceApi,
+  getOpsProposalViaMarketplaceApi
+} from '@/lib/server/marketplace-api';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+type NegotiationView = {
+  status: 'ok';
+  source: 'nest' | 'bff';
+  thread: {
+    id: string;
+    status: string;
+  } | null;
+  messages: Array<{
+    id: string;
+    authorKind: string;
+    body: string;
+    createdAt: Date;
+  }>;
+  agreements: Array<{
+    id: string;
+    title: string;
+    versionNumber: number;
+    status: string;
+    customerPartyName: string;
+    providerPartyName: string;
+    intermediaryDisclosure: string;
+    scopeSummary: string;
+    commercialTerms: string;
+  }>;
+};
+
+type ProposalDetailView = {
+  status: 'ok';
+  source: 'nest' | 'bff';
+  proposal: { id: string; status: string; currentVersion: number };
+  providerName: string;
+  opportunityId: string;
+  opportunityTitle: string;
+  opportunityCategorySlug: string | null;
+  versions: Array<{
+    versionNumber: number;
+    title: string;
+    summary: string;
+    priceAmount: string;
+    currency: string;
+    deliveryTimeline: string;
+    commercialTerms: string;
+  }>;
+  evaluations: Array<{
+    totalScore: number;
+    adapter: string;
+    summary: string | null;
+    criteriaJson: string;
+    risksJson: string;
+  }>;
+  shortlist: { reason: string; decidedAt: Date } | null;
+};
 
 function parseJsonArray(value: string): unknown[] {
   try {
@@ -39,6 +104,64 @@ function parseJsonArray(value: string): unknown[] {
   } catch {
     return [];
   }
+}
+
+function localizeEvaluationCopy(
+  t: (key: string) => string,
+  text: string | null | undefined
+): string {
+  const value = (text ?? '').trim();
+  if (!value) {
+    return '';
+  }
+  if (value.includes('Deterministic development scoring only')) {
+    return t('evalSummaryDeterministic');
+  }
+  if (value.includes('Delivery timeline needs clarification')) {
+    return t('evalRiskTimeline');
+  }
+  return value;
+}
+
+function localizeAdapterLabel(t: (key: string) => string, adapter: string): string {
+  if (adapter === 'deterministic_dev') {
+    return t('evalAdapterDeterministic');
+  }
+  return adapter.replaceAll('_', ' ');
+}
+
+function localizeProposalField(
+  t: (key: string) => string,
+  kind: 'summary' | 'delivery' | 'terms' | 'title',
+  value: string
+): string {
+  const text = value.trim();
+  if (!text) {
+    return text;
+  }
+  if (kind === 'summary') {
+    if (
+      text === 'Labeled synthetic proposal for local ops review.'
+      || text.startsWith('عرض تجريبي محلي للمراجعة التشغيلية')
+    ) {
+      return t('synthProposalSummary');
+    }
+  }
+  if (kind === 'delivery' && (text === '45d' || text === '45 يوماً')) {
+    return t('synthDelivery45d');
+  }
+  if (kind === 'terms' && (text === 'Net 30' || text === 'صافي 30 يوماً')) {
+    return t('synthTermsNet30');
+  }
+  if (kind === 'title') {
+    if (text.startsWith('SYNTH offer — ')) {
+      return `${t('synthOfferTitlePrefix')} ${text.slice('SYNTH offer — '.length)}`;
+    }
+    if (text.startsWith('عرض — ')) {
+      return `${t('synthOfferTitlePrefix')} ${text.slice('عرض — '.length)}`;
+    }
+  }
+  return text;
 }
 
 export default async function AdminProposalDetailPage({
@@ -51,6 +174,7 @@ export default async function AdminProposalDetailPage({
   const [{ locale, proposalId }, query] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
   const t = await getTranslations('Admin');
+  const tLabels = await getTranslations('MarketplaceLabels');
 
   if (!z.uuid().safeParse(proposalId).success) {
     notFound();
@@ -63,20 +187,165 @@ export default async function AdminProposalDetailPage({
     throw new Error('Expected identity.');
   }
 
-  let result: Awaited<ReturnType<typeof getProposalForOps>> | { status: 'unavailable' };
-  let negotiation: Awaited<ReturnType<typeof getNegotiationForProposalOps>> | null = null;
+  let result:
+    | ProposalDetailView
+    | { status: 'unavailable' }
+    | { status: 'forbidden' }
+    | { status: 'not_found' };
+  let negotiation: NegotiationView | null = null;
   const feePreviews = new Map<string, Awaited<ReturnType<typeof previewCommissionForAgreementOps>>>();
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    result = await getProposalForOps(database, {
-      userId: access.userId,
-      proposalId
-    });
-    if (result.status === 'ok') {
-      negotiation = await getNegotiationForProposalOps(database, {
+    const apiResult = await getOpsProposalViaMarketplaceApi(proposalId);
+    if (apiResult.status === 'ok') {
+      result = {
+        status: 'ok',
+        source: 'nest',
+        proposal: {
+          id: apiResult.proposal.id,
+          status: apiResult.proposal.status,
+          currentVersion: apiResult.proposal.currentVersion
+        },
+        providerName: apiResult.proposal.providerName,
+        opportunityId: apiResult.proposal.opportunityId,
+        opportunityTitle: apiResult.proposal.opportunityTitle,
+        opportunityCategorySlug: apiResult.proposal.opportunityCategorySlug,
+        versions: apiResult.currentVersion ? [apiResult.currentVersion] : [],
+        evaluations: apiResult.latestEvaluation
+          ? [{
+              totalScore: apiResult.latestEvaluation.totalScore,
+              adapter: apiResult.latestEvaluation.adapter,
+              summary: apiResult.latestEvaluation.summary,
+              criteriaJson: apiResult.latestEvaluation.criteriaJson,
+              risksJson: apiResult.latestEvaluation.risksJson
+            }]
+          : [],
+        shortlist: apiResult.shortlist
+          ? {
+              reason: apiResult.shortlist.reason,
+              decidedAt: new Date(apiResult.shortlist.decidedAt)
+            }
+          : null
+      };
+    } else if (apiResult.status === 'forbidden') {
+      result = { status: 'forbidden' };
+    } else if (apiResult.status === 'not_found') {
+      result = { status: 'not_found' };
+    } else {
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const bff = await getProposalForOps(database, {
         userId: access.userId,
         proposalId
       });
+      if (bff.status === 'ok') {
+        result = {
+          status: 'ok',
+          source: 'bff',
+          proposal: {
+            id: bff.proposal.id,
+            status: bff.proposal.status,
+            currentVersion: bff.proposal.currentVersion
+          },
+          providerName: bff.providerName,
+          opportunityId: bff.opportunityId,
+          opportunityTitle: bff.opportunityTitle,
+          opportunityCategorySlug: bff.opportunityCategorySlug,
+          versions: bff.versions.map((version) => ({
+            versionNumber: version.versionNumber,
+            title: version.title,
+            summary: version.summary,
+            priceAmount: version.priceAmount,
+            currency: version.currency,
+            deliveryTimeline: version.deliveryTimeline,
+            commercialTerms: version.commercialTerms
+          })),
+          evaluations: bff.evaluations.map((evaluation) => ({
+            totalScore: evaluation.totalScore,
+            adapter: evaluation.adapter,
+            summary: evaluation.summary,
+            criteriaJson: evaluation.criteriaJson,
+            risksJson: evaluation.risksJson
+          })),
+          shortlist: bff.shortlist
+            ? {
+                reason: bff.shortlist.reason,
+                decidedAt: bff.shortlist.decidedAt
+              }
+            : null
+        };
+      } else if (bff.status === 'forbidden') {
+        result = { status: 'forbidden' };
+      } else {
+        result = { status: 'not_found' };
+      }
+    }
+
+    if (result.status === 'ok') {
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const apiNegotiation = await getOpsProposalNegotiationViaMarketplaceApi(proposalId);
+      if (apiNegotiation.status === 'ok') {
+        negotiation = {
+          status: 'ok',
+          source: 'nest',
+          thread: apiNegotiation.thread
+            ? {
+                id: apiNegotiation.thread.id,
+                status: apiNegotiation.thread.status
+              }
+            : null,
+          messages: apiNegotiation.messages.map((message) => ({
+            id: message.id,
+            authorKind: message.authorKind,
+            body: message.body,
+            createdAt: new Date(message.createdAt)
+          })),
+          agreements: apiNegotiation.agreements.map((agreement) => ({
+            id: agreement.id,
+            title: agreement.title,
+            versionNumber: agreement.versionNumber,
+            status: agreement.status,
+            customerPartyName: agreement.customerPartyName,
+            providerPartyName: agreement.providerPartyName,
+            intermediaryDisclosure: agreement.intermediaryDisclosure,
+            scopeSummary: agreement.scopeSummary,
+            commercialTerms: agreement.commercialTerms
+          }))
+        };
+      } else {
+        const bffNegotiation = await getNegotiationForProposalOps(database, {
+          userId: access.userId,
+          proposalId
+        });
+        if (bffNegotiation.status === 'ok') {
+          negotiation = {
+            status: 'ok',
+            source: 'bff',
+            thread: bffNegotiation.thread
+              ? {
+                  id: bffNegotiation.thread.id,
+                  status: bffNegotiation.thread.status
+                }
+              : null,
+            messages: bffNegotiation.messages.map((message) => ({
+              id: message.id,
+              authorKind: message.authorKind,
+              body: message.body,
+              createdAt: message.createdAt
+            })),
+            agreements: bffNegotiation.agreements.map((agreement) => ({
+              id: agreement.id,
+              title: agreement.title,
+              versionNumber: agreement.versionNumber,
+              status: agreement.status,
+              customerPartyName: agreement.customerPartyName,
+              providerPartyName: agreement.providerPartyName,
+              intermediaryDisclosure: agreement.intermediaryDisclosure,
+              scopeSummary: agreement.scopeSummary,
+              commercialTerms: agreement.commercialTerms
+            }))
+          };
+        }
+      }
+
       if (negotiation?.status === 'ok') {
         for (const agreement of negotiation.agreements) {
           if (agreement.status !== 'recorded') {
@@ -141,10 +410,14 @@ export default async function AdminProposalDetailPage({
     ? parseJsonArray(latestEvaluation.risksJson).filter((item): item is string => typeof item === 'string')
     : [];
 
+  const pageTitle = currentVersion
+    ? localizeProposalField(t, 'title', currentVersion.title)
+    : t('proposalDetailTitle');
+
   return (
     <DashboardShell
       area="ops"
-      title={currentVersion?.title ?? t('proposalDetailTitle')}
+      title={pageTitle}
       lede={t('proposalDetailLede')}
       userName={identity.userName}
       userEmail={identity.userEmail}
@@ -153,16 +426,24 @@ export default async function AdminProposalDetailPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       <ul className="summary-list">
-        <li><strong>{t('status')}:</strong> <span className="badge">{proposal.status}</span></li>
+        <li>
+          <strong>{t('status')}:</strong>{' '}
+          <span className="badge">{proposalStatusLabel(tLabels, proposal.status)}</span>
+        </li>
         <li><strong>{t('provider')}:</strong> {result.providerName}</li>
         <li>
           <strong>{t('opportunity')}:</strong>{' '}
           <Link href={`/admin/opportunities/${result.opportunityId}`} className="text-link">
-            {result.opportunityTitle}
+            {result.opportunityCategorySlug
+              ? categoryLabel(tLabels, result.opportunityCategorySlug)
+              : result.opportunityTitle}
           </Link>
         </li>
-        <li><strong>{t('category')}:</strong> {result.opportunityCategorySlug ?? t('notSet')}</li>
-        <li><strong>{t('version')}:</strong> v{proposal.currentVersion}</li>
+        <li>
+          <strong>{t('category')}:</strong>{' '}
+          {categoryLabel(tLabels, result.opportunityCategorySlug, t('notSet'))}
+        </li>
+        <li><strong>{t('version')}:</strong> <span dir="ltr">v{proposal.currentVersion}</span></li>
       </ul>
 
       {currentVersion ? (
@@ -170,10 +451,20 @@ export default async function AdminProposalDetailPage({
           <h2>{t('proposalCurrentVersion')}</h2>
           <ul className="summary-list">
             <li><strong>{t('proposalPrice')}:</strong> {currentVersion.currency} {currentVersion.priceAmount}</li>
-            <li><strong>{t('proposalDelivery')}:</strong> {currentVersion.deliveryTimeline}</li>
-            <li><strong>{t('proposalTerms')}:</strong> {currentVersion.commercialTerms || t('notSet')}</li>
+            <li>
+              <strong>{t('proposalDelivery')}:</strong>{' '}
+              {localizeProposalField(t, 'delivery', currentVersion.deliveryTimeline)}
+            </li>
+            <li>
+              <strong>{t('proposalTerms')}:</strong>{' '}
+              {currentVersion.commercialTerms
+                ? localizeProposalField(t, 'terms', currentVersion.commercialTerms)
+                : t('notSet')}
+            </li>
           </ul>
-          <p className="notice" style={{ whiteSpace: 'pre-wrap' }}>{currentVersion.summary}</p>
+          <p className="notice" style={{ whiteSpace: 'pre-wrap' }}>
+            {localizeProposalField(t, 'summary', currentVersion.summary)}
+          </p>
         </>
       ) : null}
 
@@ -183,9 +474,12 @@ export default async function AdminProposalDetailPage({
         <ul className="summary-list">
           <li>
             <strong>{t('proposalScore')}:</strong> {latestEvaluation.totalScore}/100
-            <span className="muted"> · {latestEvaluation.adapter}</span>
+            <span className="muted"> · {localizeAdapterLabel(t, latestEvaluation.adapter)}</span>
           </li>
-          <li><strong>{t('proposalEvalSummary')}:</strong> {latestEvaluation.summary}</li>
+          <li>
+            <strong>{t('proposalEvalSummary')}:</strong>{' '}
+            {localizeEvaluationCopy(t, latestEvaluation.summary)}
+          </li>
         </ul>
       ) : (
         <p className="notice">{t('proposalNoEvaluation')}</p>
@@ -228,7 +522,9 @@ export default async function AdminProposalDetailPage({
       {risks.length > 0 ? (
         <ul className="summary-list">
           {risks.map((risk) => (
-            <li key={risk}><strong>{t('proposalRisk')}:</strong> {risk}</li>
+            <li key={risk}>
+              <strong>{t('proposalRisk')}:</strong> {localizeEvaluationCopy(t, risk)}
+            </li>
           ))}
         </ul>
       ) : null}
@@ -247,7 +543,15 @@ export default async function AdminProposalDetailPage({
       {shortlist ? (
         <ul className="summary-list">
           <li><strong>{t('proposalShortlistReason')}:</strong> {shortlist.reason}</li>
-          <li><strong>{t('proposalShortlistedAt')}:</strong> {shortlist.decidedAt.toISOString()}</li>
+          <li>
+            <strong>{t('proposalShortlistedAt')}:</strong>{' '}
+            <time dateTime={shortlist.decidedAt.toISOString()} suppressHydrationWarning>
+              {new Intl.DateTimeFormat(locale, {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+              }).format(shortlist.decidedAt)}
+            </time>
+          </li>
         </ul>
       ) : null}
       {status && canShortlistProposal(status) ? (
@@ -268,13 +572,24 @@ export default async function AdminProposalDetailPage({
       {negotiation && negotiation.status === 'ok' && negotiation.thread ? (
         <>
           <ul className="summary-list">
-            <li><strong>{t('status')}:</strong> {negotiation.thread.status}</li>
+            <li>
+              <strong>{t('status')}:</strong>{' '}
+              {negotiationStatusLabel(tLabels, negotiation.thread.status)}
+            </li>
           </ul>
           <ul className="summary-list">
             {negotiation.messages.map((message) => (
               <li key={message.id}>
-                <strong>{message.authorKind}</strong>
-                <span className="muted"> · {message.createdAt.toISOString()}</span>
+                <strong>{authorKindLabel(tLabels, message.authorKind)}</strong>
+                <span className="muted">
+                  {' '}·{' '}
+                  <time dateTime={message.createdAt.toISOString()} suppressHydrationWarning>
+                    {new Intl.DateTimeFormat(locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short'
+                    }).format(message.createdAt)}
+                  </time>
+                </span>
                 <div>{message.body}</div>
               </li>
             ))}
@@ -322,9 +637,13 @@ export default async function AdminProposalDetailPage({
           {negotiation.agreements.map((agreement) => (
             <li key={agreement.id}>
               <strong>{agreement.title}</strong>
-              <span className="muted"> · v{agreement.versionNumber} · {agreement.status}</span>
+              <span className="muted">
+                {' '}· v{agreement.versionNumber} · {agreementStatusLabel(tLabels, agreement.status)}
+              </span>
               <div>{agreement.customerPartyName} ↔ {agreement.providerPartyName}</div>
-              <div className="muted">{agreement.intermediaryDisclosure}</div>
+              <div className="muted">
+                {intermediaryDisclosureLabel(tLabels, agreement.intermediaryDisclosure)}
+              </div>
               {agreement.status === 'draft' || agreement.status === 'pending_review' ? (
                 <form action={recordAgreementAction} className="mt-4">
                   <input type="hidden" name="proposalId" value={proposal.id} />
@@ -399,7 +718,7 @@ export default async function AdminProposalDetailPage({
 
       <div className="dash-action-buttons mt-6">
         <Link href={`/support/new?proposalId=${proposalId}`} className="button ghost">
-          Support ticket
+          {t('supportTicket')}
         </Link>
         <Link href="/admin/proposals" className="button ghost">{t('allProposals')}</Link>
         <Link href={`/admin/opportunities/${result.opportunityId}`} className="button ghost">

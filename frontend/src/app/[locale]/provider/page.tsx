@@ -1,4 +1,8 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import {
+  categoryLabel,
+  providerProfileStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { unstable_rethrow } from 'next/navigation';
 import { roleAllows } from '@blinkera/domain/authorization';
 import { categoryCatalog } from '@blinkera/domain/categories';
@@ -38,6 +42,7 @@ export default async function ProviderProfilePage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Provider');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const access = await readActiveOrganization();
   if (access.status === 'anonymous') {
@@ -137,7 +142,11 @@ export default async function ProviderProfilePage({
         </article>
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('directoryStatus')}</p>
-          <p className="dash-metric-value" style={{ fontSize: '1.1rem' }}>{currentStatus ?? t('notSaved')}</p>
+          <p className="dash-metric-value" style={{ fontSize: '1.1rem' }}>
+            {currentStatus
+              ? providerProfileStatusLabel(tLabels, currentStatus)
+              : t('notSaved')}
+          </p>
           <p className="dash-metric-hint">{t('listingHint')}</p>
         </article>
       </section>
@@ -146,7 +155,12 @@ export default async function ProviderProfilePage({
         <ul className="summary-list">
           <li><strong>{t('businessType')}:</strong> {providerTypeLabel ?? t('none')}</li>
           <li><strong>{t('serviceArea')}:</strong> {profile.serviceArea || t('none')}</li>
-          <li><strong>{t('categories')}:</strong> {categories.join(', ') || t('none')}</li>
+          <li>
+            <strong>{t('categories')}:</strong>{' '}
+            {categories.length > 0
+              ? categories.map((slug) => categoryLabel(tLabels, slug)).join(' · ')
+              : t('none')}
+          </li>
           <li><strong>{t('capabilities')}:</strong> {capabilities.join(', ') || t('none')}</li>
         </ul>
       ) : (
@@ -307,7 +321,7 @@ export default async function ProviderProfilePage({
               maxLength={1600}
               rows={4}
               defaultValue={capabilities.join(', ')}
-              placeholder="Web Development, Mobile App Development, Custom Software"
+              placeholder={t('capabilitiesPlaceholder')}
             />
           </label>
           <button className="primary" type="submit">{t('saveDraft')}</button>

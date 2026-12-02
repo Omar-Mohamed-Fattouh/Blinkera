@@ -52,7 +52,7 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
         {open ? t('closeMenu') : t('menu')}
       </button>
 
-      <nav className={`dash-nav${open ? ' is-open' : ''}`} aria-label="Dashboard">
+      <nav className={`dash-nav${open ? ' is-open' : ''}`} aria-label={t('dashboardNav')}>
         {items.map((item) => {
           const active = Boolean(activePath) && isActive(activePath, item);
           const hasChildren = Boolean(item.children && item.children.length > 0);

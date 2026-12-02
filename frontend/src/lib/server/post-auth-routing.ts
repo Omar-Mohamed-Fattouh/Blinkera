@@ -39,6 +39,19 @@ export async function resolvePostAuthDestination(input: {
     return '/account';
   }
 
+  // Platform staff must not be diverted by a leftover buyer/provider signup intent cookie.
+  const platform = organizations.find((org) => org.kind === 'platform');
+  if (platform) {
+    if (intent) {
+      await clearSignupIntent();
+    }
+    const active = organizations.find((org) => org.id === input.activeOrganizationId) ?? null;
+    if (active?.kind === 'platform') {
+      return workspaceHomeForKind('platform');
+    }
+    return '/admin';
+  }
+
   const active = organizations.find((org) => org.id === input.activeOrganizationId) ?? null;
   if (active) {
     if (intent) {
@@ -54,11 +67,6 @@ export async function resolvePostAuthDestination(input: {
       return workspaceHomeForKind(matching.kind);
     }
     return organizationPathForIntent(intent);
-  }
-
-  const platform = organizations.find((org) => org.kind === 'platform');
-  if (platform) {
-    return '/ops';
   }
 
   return workspaceHomeForKind(organizations[0].kind);

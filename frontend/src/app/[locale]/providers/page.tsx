@@ -5,6 +5,7 @@ import { listListedProviderProfiles } from '@blinkera/database/providers';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import { categoryLabel } from '@/lib/i18n/marketplace-labels';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
@@ -23,6 +24,7 @@ export default async function ProvidersPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Provider');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const access = await readVerifiedAccount();
   if (access.status === 'anonymous') {
@@ -58,10 +60,16 @@ export default async function ProvidersPage({
               </strong>
               <span className="muted"> · {provider.serviceArea}</span>
               {provider.providerTypeSlug ? (
-                <div className="muted">{provider.providerTypeSlug} · {provider.verificationStatus}</div>
+                <div className="muted">
+                  {provider.providerTypeSlug.replaceAll('-', ' ')}
+                  {' · '}
+                  {provider.verificationStatus.replaceAll('_', ' ')}
+                </div>
               ) : null}
               <div>{provider.summary}</div>
-              <div className="muted">{provider.categories.join(', ')}</div>
+              <div className="muted">
+                {provider.categories.map((slug) => categoryLabel(tLabels, slug)).join(' · ')}
+              </div>
               {provider.capabilities.length > 0 ? <div>{provider.capabilities.join(', ')}</div> : null}
             </li>
           ))}

@@ -7,6 +7,7 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import { projectStatusLabel } from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -50,6 +51,7 @@ export default async function ProjectsPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Projects');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const access = await readActiveOrganization();
   if (access.status === 'anonymous') {
@@ -205,7 +207,9 @@ export default async function ProjectsPage({
                       </p>
                     )}
                   </div>
-                  <span className="badge shrink-0">{project.status}</span>
+                  <span className="badge shrink-0">
+                    {projectStatusLabel(tLabels, project.status)}
+                  </span>
                 </div>
               </li>
             ))}

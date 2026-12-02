@@ -250,7 +250,13 @@ export default async function AccountPage({
           <p className="muted">
             {t('inviteActiveOrg', {
               name: activeOrganization.name,
-              role: activeOrganization.role
+              role: activeOrganization.role === 'owner'
+                ? t('roleOwner')
+                : activeOrganization.role === 'admin'
+                  ? t('roleAdmin')
+                  : activeOrganization.role === 'member'
+                    ? t('roleMember')
+                    : activeOrganization.role
             })}
           </p>
           <form action={inviteMemberAction} className="journey-form dash-invite-form mt-4">
@@ -262,7 +268,7 @@ export default async function AccountPage({
                 type="email"
                 required
                 autoComplete="email"
-                placeholder="colleague@company.com"
+                placeholder={t('inviteEmailPlaceholder')}
               />
             </div>
             <div className="field">

@@ -77,10 +77,10 @@ export default async function NewSupportTicketPage({
         <div className="field">
           <label htmlFor="priority">{t('priority')}</label>
           <select id="priority" name="priority" defaultValue="NORMAL">
-            <option value="LOW">LOW</option>
-            <option value="NORMAL">NORMAL</option>
-            <option value="HIGH">HIGH</option>
-            <option value="URGENT">URGENT</option>
+            <option value="LOW">{t('priorityLow')}</option>
+            <option value="NORMAL">{t('priorityNormal')}</option>
+            <option value="HIGH">{t('priorityHigh')}</option>
+            <option value="URGENT">{t('priorityUrgent')}</option>
           </select>
         </div>
         <div className="field">

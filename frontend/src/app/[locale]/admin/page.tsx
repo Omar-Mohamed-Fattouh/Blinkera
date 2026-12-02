@@ -5,11 +5,16 @@ import {
   listOpportunitiesForOps,
   listProjectsWithoutOpportunity
 } from '@blinkera/database/opportunities';
+import { listProposalsForOps } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { OpsAiReviewInline } from '@/components/OpsAiReviewInline';
 import { OpsRequirementPanel } from '@/components/OpsRequirementPanel';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel,
+  opportunityStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { prepareOpportunityAction } from '@/lib/server/admin-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -35,6 +40,7 @@ export default async function AdminPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Admin');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const access = await requirePlatformWorkspace('/admin');
   const identity = await readDashboardIdentity();
@@ -44,6 +50,7 @@ export default async function AdminPage({
   }
 
   let unavailable = false;
+  let proposalInboxCount = 0;
   let readyProjects: Array<{
     id: string;
     name: string;
@@ -83,15 +90,19 @@ export default async function AdminPage({
 
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [projectsResult, opportunitiesResult] = await Promise.all([
+    const [projectsResult, opportunitiesResult, proposalsResult] = await Promise.all([
       listProjectsWithoutOpportunity(database, { userId: access.userId, limit: 50 }),
-      listOpportunitiesForOps(database, { userId: access.userId, limit: 20 })
+      listOpportunitiesForOps(database, { userId: access.userId, limit: 20 }),
+      listProposalsForOps(database, { userId: access.userId, limit: 1 })
     ]);
     if (projectsResult.status === 'ok') {
       readyProjects = projectsResult.rows;
     }
     if (opportunitiesResult.status === 'ok') {
       recentOpportunities = opportunitiesResult.rows;
+    }
+    if (proposalsResult.status === 'ok') {
+      proposalInboxCount = proposalsResult.total;
     }
   } catch (error) {
     logServerError('admin.overview_failed', 'admin', error);
@@ -133,7 +144,7 @@ export default async function AdminPage({
           requirementId: null as string | null,
           cta: t('openAndPublish')
         }
-      : publishedOpportunities[0]
+      : proposalInboxCount > 0
         ? {
             kicker: t('nextReviewKicker'),
             title: t('nextReviewTitle'),
@@ -143,15 +154,25 @@ export default async function AdminPage({
             requirementId: null as string | null,
             cta: t('reviewProposals')
           }
-        : {
-            kicker: t('nextWaitKicker'),
-            title: t('nextWaitTitle'),
-            copy: t('nextWaitCopy'),
-            href: null as string | null,
-            projectId: null as string | null,
-            requirementId: null as string | null,
-            cta: null as string | null
-          };
+        : publishedOpportunities[0]
+          ? {
+              kicker: t('nextAwaitOffersKicker'),
+              title: t('nextAwaitOffersTitle'),
+              copy: t('nextAwaitOffersCopy'),
+              href: '/admin/opportunities?status=published',
+              projectId: null as string | null,
+              requirementId: null as string | null,
+              cta: t('openPublishedOpportunities')
+            }
+          : {
+              kicker: t('nextWaitKicker'),
+              title: t('nextWaitTitle'),
+              copy: t('nextWaitCopy'),
+              href: null as string | null,
+              projectId: null as string | null,
+              requirementId: null as string | null,
+              cta: null as string | null
+            };
 
   return (
     <DashboardShell
@@ -272,7 +293,7 @@ export default async function AdminPage({
                         <span>{t('completeness')}: {project.completenessScore}%</span>
                       ) : null}
                       {project.suggestedCategorySlug ? (
-                        <span>{t('category')}: {project.suggestedCategorySlug}</span>
+                        <span>{t('category')}: {categoryLabel(tLabels, project.suggestedCategorySlug)}</span>
                       ) : null}
                     </div>
                   </div>
@@ -378,11 +399,19 @@ export default async function AdminPage({
                 <li key={opportunity.id} className="ops-work-card">
                   <div className="ops-work-card-head">
                     <div>
-                      <p className={`ops-status-pill is-${tone}`}>{opportunity.status}</p>
-                      <h3>{opportunity.title}</h3>
+                      <p className={`ops-status-pill is-${tone}`}>
+                        {opportunityStatusLabel(tLabels, opportunity.status)}
+                      </p>
+                      <h3>
+                        {opportunity.categorySlug
+                          ? `${categoryLabel(tLabels, opportunity.categorySlug)} — ${opportunity.projectName}`
+                          : opportunity.title}
+                      </h3>
                       <p className="ops-work-meta">
                         {t('customer')}: {opportunity.customerOrganizationName}
-                        {opportunity.categorySlug ? ` · ${t('category')}: ${opportunity.categorySlug}` : ''}
+                        {opportunity.categorySlug
+                          ? ` · ${t('category')}: ${categoryLabel(tLabels, opportunity.categorySlug)}`
+                          : ''}
                       </p>
                     </div>
                     <Link className="button primary" href={`/admin/opportunities/${opportunity.id}`}>

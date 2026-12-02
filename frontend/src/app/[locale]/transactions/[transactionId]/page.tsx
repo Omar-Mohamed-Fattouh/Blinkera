@@ -97,10 +97,10 @@ export default async function TransactionDetailPage({
                   <input type="hidden" name="transactionId" value={transactionId} />
                   <input type="hidden" name="milestoneId" value={milestone.id} />
                   <select name="newStatus" defaultValue="submitted">
-                    <option value="submitted">submitted</option>
-                    <option value="approved">approved</option>
-                    <option value="rejected">rejected</option>
-                    <option value="paid">paid</option>
+                    <option value="submitted">{t('milestoneSubmitted')}</option>
+                    <option value="approved">{t('milestoneApproved')}</option>
+                    <option value="rejected">{t('milestoneRejected')}</option>
+                    <option value="paid">{t('milestonePaid')}</option>
                   </select>
                   <button type="submit" className="button ghost">{t('updateMilestone')}</button>
                 </form>
@@ -157,12 +157,12 @@ export default async function TransactionDetailPage({
           <form action={transitionTransactionAction}>
             <input type="hidden" name="transactionId" value={transactionId} />
             <select name="newStatus" defaultValue="ACTIVE">
-              <option value="AWAITING_INITIAL_PAYMENT">AWAITING_INITIAL_PAYMENT</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="IN_PROGRESS">IN_PROGRESS</option>
-              <option value="COMPLETED">COMPLETED</option>
-              <option value="ON_HOLD">ON_HOLD</option>
-              <option value="DISPUTED">DISPUTED</option>
+              <option value="AWAITING_INITIAL_PAYMENT">{t('txAwaitingInitialPayment')}</option>
+              <option value="ACTIVE">{t('txActive')}</option>
+              <option value="IN_PROGRESS">{t('txInProgress')}</option>
+              <option value="COMPLETED">{t('txCompleted')}</option>
+              <option value="ON_HOLD">{t('txOnHold')}</option>
+              <option value="DISPUTED">{t('txDisputed')}</option>
             </select>
             <button type="submit" className="button ghost">{t('updateStatus')}</button>
           </form>

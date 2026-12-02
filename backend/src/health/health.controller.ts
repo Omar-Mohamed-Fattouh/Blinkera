@@ -45,7 +45,22 @@ export class HealthController {
         // CIP-5 / RT-19: projects + provider opportunities lists are Nest-owned; writes remain on Next BFF.
         marketplaceApi: {
           status: 'partial' as const,
-          migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'] as const,
+          migrated: [
+            'projects',
+            'opportunities',
+            'proposals',
+            'ops-opportunities',
+            'ops-proposals',
+            'ops-proposal-evaluate',
+            'ops-proposal-shortlist',
+            'ops-proposal-detail',
+            'ops-opportunity-detail',
+            'ops-proposal-negotiation',
+            'ops-negotiation-open',
+            'ops-agreement-draft',
+            'ops-agreement-record',
+            'proposal-withdraw'
+          ] as const,
           remaining: 'next_bff' as const
         }
       }

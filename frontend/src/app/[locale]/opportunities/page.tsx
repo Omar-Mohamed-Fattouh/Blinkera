@@ -1,5 +1,4 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getCategorySourcingRole } from '@blinkera/domain/categories';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listMatchedOpportunitiesForProvider } from '@blinkera/database/opportunities';
@@ -8,6 +7,11 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel,
+  categoryRoleLabel,
+  providerProfileStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -27,6 +31,7 @@ export default async function ProviderOpportunitiesPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Opportunities');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   const access = await readActiveOrganization();
   if (access.status === 'anonymous') {
@@ -134,9 +139,15 @@ export default async function ProviderOpportunitiesPage({
         </article>
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('metricProfile')}</p>
-          <p className="dash-metric-value">{profileStatus ?? t('profileMissing')}</p>
+          <p className="dash-metric-value">
+            {profileStatus
+              ? providerProfileStatusLabel(tLabels, profileStatus)
+              : t('profileMissing')}
+          </p>
           <p className="dash-metric-hint">
-            {categoryLabels.length > 0 ? categoryLabels.join(' · ') : t('noCategoriesYet')}
+            {categoryLabels.length > 0
+              ? categoryLabels.map((slug) => categoryLabel(tLabels, slug)).join(' · ')
+              : t('noCategoriesYet')}
           </p>
         </article>
       </section>
@@ -166,13 +177,25 @@ export default async function ProviderOpportunitiesPage({
             <li key={row.id} className="ops-work-card">
               <div className="ops-work-card-head">
                 <div>
-                  <p className="ops-status-pill is-ok">{row.matchStatus}</p>
-                  <h3>{row.title}</h3>
+                  <p className="ops-status-pill is-ok">
+                    {t.has(`match.${row.matchStatus}`)
+                      ? t(`match.${row.matchStatus}`)
+                      : row.matchStatus.replaceAll('_', ' ')}
+                  </p>
+                  <h3>
+                    {row.categorySlug
+                      ? categoryLabel(tLabels, row.categorySlug)
+                      : row.title}
+                  </h3>
                   <p className="ops-work-meta">
-                    {row.categorySlug ?? t('notSet')}
-                    {' · '}
-                    {getCategorySourcingRole(row.categorySlug)}
-                    {row.publishedAt ? ` · ${row.publishedAt.toISOString().slice(0, 10)}` : ''}
+                    {categoryRoleLabel(tLabels, row.categorySlug)}
+                    {row.publishedAt
+                      ? ` · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
+                          row.publishedAt instanceof Date
+                            ? row.publishedAt
+                            : new Date(row.publishedAt)
+                        )}`
+                      : ''}
                   </p>
                 </div>
                 <Link className="button primary" href={`/opportunities/${row.id}`}>

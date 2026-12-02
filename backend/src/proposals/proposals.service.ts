@@ -1,11 +1,28 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException
+} from '@nestjs/common';
 import { isProposalStatus, type ProposalStatus } from '@blinkera/domain/proposals';
 import {
+  evaluateProposalForOps,
+  getProposalForOps,
   listProviderProposals,
   listProposalsForOps,
+  shortlistProposalForOps,
   submitProposal,
-  upsertProposalDraft
+  upsertProposalDraft,
+  withdrawProposal
 } from '@blinkera/database/proposals';
+import {
+  createAgreementDraftForOps,
+  getNegotiationForProposalOps,
+  openNegotiationThreadForOps,
+  recordAgreementForOps
+} from '@blinkera/database/negotiations';
 import { DatabaseService } from '../database/database.service.js';
 
 @Injectable()
@@ -83,6 +100,122 @@ export class ProposalsService {
         projectId: row.projectId,
         projectName: row.projectName,
         providerName: row.providerName
+      }))
+    };
+  }
+
+  async getForOps(input: { userId: string; proposalId: string }) {
+    const proposalId = input.proposalId.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+
+    const result = await getProposalForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:read is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+
+    const currentVersion = result.versions.find(
+      (version) => version.versionNumber === result.proposal.currentVersion
+    ) ?? result.versions[result.versions.length - 1] ?? null;
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      proposal: {
+        id: result.proposal.id,
+        status: result.proposal.status,
+        currentVersion: result.proposal.currentVersion,
+        opportunityId: result.opportunityId,
+        opportunityTitle: result.opportunityTitle,
+        opportunityCategorySlug: result.opportunityCategorySlug,
+        providerOrganizationId: result.providerOrganizationId,
+        providerName: result.providerName,
+        createdAt: result.proposal.createdAt.toISOString(),
+        updatedAt: result.proposal.updatedAt.toISOString()
+      },
+      currentVersion: currentVersion
+        ? {
+            versionNumber: currentVersion.versionNumber,
+            title: currentVersion.title,
+            summary: currentVersion.summary,
+            priceAmount: currentVersion.priceAmount,
+            currency: currentVersion.currency,
+            deliveryTimeline: currentVersion.deliveryTimeline,
+            commercialTerms: currentVersion.commercialTerms
+          }
+        : null,
+      latestEvaluation: result.evaluations[0]
+        ? {
+            id: result.evaluations[0].id,
+            totalScore: result.evaluations[0].totalScore,
+            adapter: result.evaluations[0].adapter,
+            summary: result.evaluations[0].summary,
+            criteriaJson: result.evaluations[0].criteriaJson,
+            risksJson: result.evaluations[0].risksJson,
+            createdAt: result.evaluations[0].createdAt.toISOString()
+          }
+        : null,
+      shortlist: result.shortlist
+        ? {
+            reason: result.shortlist.reason,
+            decidedAt: result.shortlist.decidedAt.toISOString()
+          }
+        : null
+    };
+  }
+
+  async getNegotiationForOps(input: { userId: string; proposalId: string }) {
+    const proposalId = input.proposalId.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+
+    const result = await getNegotiationForProposalOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:read is required.');
+    }
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      proposalId,
+      thread: result.thread
+        ? {
+            id: result.thread.id,
+            status: result.thread.status,
+            createdAt: result.thread.createdAt.toISOString(),
+            updatedAt: result.thread.updatedAt.toISOString()
+          }
+        : null,
+      messages: result.messages.map((message) => ({
+        id: message.id,
+        authorKind: message.authorKind,
+        body: message.body,
+        createdAt: message.createdAt.toISOString()
+      })),
+      agreements: result.agreements.map((agreement) => ({
+        id: agreement.id,
+        title: agreement.title,
+        versionNumber: agreement.versionNumber,
+        status: agreement.status,
+        customerPartyName: agreement.customerPartyName,
+        providerPartyName: agreement.providerPartyName,
+        intermediaryDisclosure: agreement.intermediaryDisclosure,
+        scopeSummary: agreement.scopeSummary,
+        commercialTerms: agreement.commercialTerms,
+        createdAt: agreement.createdAt.toISOString()
       }))
     };
   }
@@ -200,6 +333,249 @@ export class ProposalsService {
       source: 'nest' as const,
       organizationId: input.organizationId,
       proposalId
+    };
+  }
+
+  async withdrawForActiveProvider(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    proposalId: string;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active provider organization first.');
+    }
+    const proposalId = input.proposalId.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+
+    const result = await withdrawProposal(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      proposalId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('This organization cannot withdraw that proposal.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Proposal cannot be withdrawn from its current status.');
+    }
+    if (result.status !== 'withdrawn') {
+      throw new BadRequestException('Proposal could not be withdrawn.');
+    }
+
+    return {
+      status: 'withdrawn' as const,
+      source: 'nest' as const,
+      organizationId: input.organizationId,
+      proposalId
+    };
+  }
+
+  async evaluateForOps(input: { userId: string; proposalId: string }) {
+    const proposalId = input.proposalId.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+
+    const result = await evaluateProposalForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId,
+      evaluationDraft: null
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform proposal:evaluate is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Proposal cannot be evaluated from its current status.');
+    }
+    if (result.status !== 'evaluated') {
+      throw new BadRequestException('Proposal could not be evaluated.');
+    }
+
+    return {
+      status: 'evaluated' as const,
+      source: 'nest' as const,
+      proposalId,
+      evaluationId: result.evaluationId,
+      totalScore: result.totalScore,
+      adapter: result.adapter
+    };
+  }
+
+  async shortlistForOps(input: { userId: string; proposalId: string; reason: string }) {
+    const proposalId = input.proposalId.trim();
+    const reason = input.reason.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+    if (reason.length < 8 || reason.length > 500) {
+      throw new BadRequestException('Shortlist reason must be between 8 and 500 characters.');
+    }
+
+    const result = await shortlistProposalForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId,
+      reason
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform proposal:shortlist is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Shortlist reason is invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Proposal cannot be shortlisted from its current status.');
+    }
+    if (result.status !== 'shortlisted') {
+      throw new BadRequestException('Proposal could not be shortlisted.');
+    }
+
+    return {
+      status: 'shortlisted' as const,
+      source: 'nest' as const,
+      proposalId
+    };
+  }
+
+  async openNegotiationForOps(input: {
+    userId: string;
+    proposalId: string;
+    openingMessage: string;
+  }) {
+    const proposalId = input.proposalId.trim();
+    const openingMessage = input.openingMessage.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+    if (openingMessage.length < 1 || openingMessage.length > 2000) {
+      throw new BadRequestException('Opening message must be between 1 and 2000 characters.');
+    }
+
+    const result = await openNegotiationThreadForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId,
+      openingMessage
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform negotiation:moderate is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Opening message is invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Negotiation cannot be opened from the proposal status.');
+    }
+    if (result.status === 'conflict') {
+      throw new ConflictException('A negotiation thread already exists for this proposal.');
+    }
+    if (result.status !== 'opened') {
+      throw new BadRequestException('Negotiation could not be opened.');
+    }
+
+    return {
+      status: 'opened' as const,
+      source: 'nest' as const,
+      proposalId,
+      threadId: result.threadId
+    };
+  }
+
+  async createAgreementDraftForOps(input: {
+    userId: string;
+    proposalId: string;
+    title: string;
+    scopeSummary: string;
+    commercialTerms: string;
+  }) {
+    const proposalId = input.proposalId.trim();
+    const title = input.title.trim();
+    const scopeSummary = input.scopeSummary.trim();
+    const commercialTerms = input.commercialTerms.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+    if (title.length < 3 || scopeSummary.length < 8 || commercialTerms.length < 8) {
+      throw new BadRequestException('Agreement draft fields are invalid.');
+    }
+
+    const result = await createAgreementDraftForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId,
+      title,
+      scopeSummary,
+      commercialTerms
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform agreement:record is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Agreement draft fields are invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Agreement cannot be drafted from the proposal status.');
+    }
+    if (result.status !== 'created') {
+      throw new BadRequestException('Agreement draft could not be created.');
+    }
+
+    return {
+      status: 'created' as const,
+      source: 'nest' as const,
+      proposalId,
+      agreementId: result.agreementId,
+      versionNumber: result.versionNumber
+    };
+  }
+
+  async recordAgreementForOps(input: { userId: string; agreementId: string }) {
+    const agreementId = input.agreementId.trim();
+    if (!agreementId) {
+      throw new BadRequestException('agreementId is required.');
+    }
+
+    const result = await recordAgreementForOps(this.database.getDb(), {
+      userId: input.userId,
+      agreementId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform agreement:record is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Agreement not found.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Agreement cannot be recorded from its current status.');
+    }
+    if (result.status !== 'recorded') {
+      throw new BadRequestException('Agreement could not be recorded.');
+    }
+
+    return {
+      status: 'recorded' as const,
+      source: 'nest' as const,
+      agreementId
     };
   }
 }

@@ -148,8 +148,8 @@ export default async function AdminCommercePage({
           <label>
             <span>{t('commerceKind')}</span>
             <select name="kind" defaultValue="percentage">
-              <option value="percentage">percentage</option>
-              <option value="fixed">fixed</option>
+              <option value="percentage">{t('commerceKindPercentage')}</option>
+              <option value="fixed">{t('commerceKindFixed')}</option>
             </select>
           </label>
           <label>
@@ -166,7 +166,7 @@ export default async function AdminCommercePage({
           </label>
           <label>
             <span>{t('category')}</span>
-            <input name="categorySlug" placeholder="software-development" />
+            <input name="categorySlug" placeholder={t('commerceCategoryPlaceholder')} />
           </label>
           <button className="primary" type="submit">{t('commerceSave')}</button>
         </form>

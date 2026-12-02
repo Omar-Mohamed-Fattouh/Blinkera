@@ -341,7 +341,12 @@ export default async function BlinkeraCeoPage({
         <section className="dash-panel mt-6">
           <h2>{t('insightsTitle')}</h2>
           <p className="notice">{t('insightsHonesty')}</p>
-          <p className="muted">{t('adapter')}: {snapshot.insights.adapter}</p>
+          <p className="muted">
+            {t('adapter')}:{' '}
+            {snapshot.insights.adapter === 'deterministic_dev'
+              ? t('adapterDeterministic')
+              : snapshot.insights.adapter.replaceAll('_', ' ')}
+          </p>
           <p>{t('insightsNarrative')}</p>
           <h3>{t('observations')}</h3>
           <ul className="summary-list">

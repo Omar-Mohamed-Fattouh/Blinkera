@@ -180,11 +180,13 @@ async function requireWorkspaceKind(kind: Exclude<OrgKind, 'platform'>, path: st
 
   const fallback = memberships[0];
   if (fallback) {
-    await redirectWithMessage(
-      workspaceHomeForKind(fallback.kind),
-      'error',
-      kind === 'customer' ? 'flash.customerWorkspaceRequired' : 'flash.providerWorkspaceRequired'
-    );
+    const flash =
+      fallback.kind === 'platform'
+        ? 'flash.opsWorkspaceOnly'
+        : kind === 'customer'
+          ? 'flash.customerWorkspaceRequired'
+          : 'flash.providerWorkspaceRequired';
+    await redirectWithMessage(workspaceHomeForKind(fallback.kind), 'error', flash);
   }
   await redirectLocalized('/account');
   throw new Error('Wrong workspace kind.');

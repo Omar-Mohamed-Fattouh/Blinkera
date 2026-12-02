@@ -272,7 +272,8 @@ export async function submitProposal<
           organizationId: platformOrganization.id,
           kind: 'proposal_submitted',
           title: 'New proposal submitted',
-          body: `${opportunity?.title ?? 'An opportunity'} received a new proposal.`,
+          // Body stores the subject only; UI localizes the sentence via notification kind.
+          body: opportunity?.title ?? 'Opportunity',
           href: `/admin/proposals/${proposal.id}`
         })));
       }

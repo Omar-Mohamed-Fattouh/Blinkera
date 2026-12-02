@@ -5,14 +5,17 @@ import { listUserNotifications } from '@blinkera/database/notifications';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import { notificationBody, notificationTitle } from '@/lib/i18n/notification-copy';
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction
 } from '@/lib/server/notification-actions';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
+import { listUserOrganizations } from '@blinkera/database/access';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -56,9 +59,30 @@ export default async function NotificationsPage({
     unavailable = true;
   }
 
+  let shellArea: 'hub' | 'ops' | 'customer' | 'provider' = 'hub';
+  let staffMode: 'ops' | 'ceo' | 'finance' | 'support' | undefined;
+  try {
+    const orgs = await listUserOrganizations(
+      getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
+      { userId: access.userId }
+    );
+    const platform = orgs.find((org) => org.kind === 'platform');
+    if (platform) {
+      shellArea = 'ops';
+      staffMode = resolvePlatformStaffNavMode(platform.role);
+    } else if (orgs.some((org) => org.kind === 'provider')) {
+      shellArea = 'provider';
+    } else if (orgs.some((org) => org.kind === 'customer')) {
+      shellArea = 'customer';
+    }
+  } catch {
+    shellArea = 'hub';
+  }
+
   return (
     <DashboardShell
-      area="hub"
+      area={shellArea}
+      staffMode={staffMode}
       title={t('title')}
       lede={t('lede')}
       userName={identity.userName}
@@ -82,9 +106,11 @@ export default async function NotificationsPage({
           <ul className="dash-member-list">
             {rows.map((notification) => (
               <li key={notification.id}>
-                <strong>{notification.title}</strong>
+                <strong>{notificationTitle(t, notification.kind, notification.title)}</strong>
                 <span>{notification.readAt ? t('read') : t('unread')}</span>
-                <div className="mt-1">{notification.body}</div>
+                <div className="mt-1">
+                  {notificationBody(t, notification.kind, notification.body)}
+                </div>
                 <div className="actions mt-2">
                   <Link href={notification.href} className="button ghost">{t('open')}</Link>
                   {!notification.readAt ? (

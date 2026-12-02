@@ -53,11 +53,11 @@ export default async function CommercialAuditPage({
       <FormMessage error={query.error} notice={query.notice} />
       <form method="get" className="journey-form dash-panel mb-6">
         <div className="field">
-          <label htmlFor="agreementId">Agreement ID</label>
+          <label htmlFor="agreementId">{t('agreementIdLabel')}</label>
           <input id="agreementId" name="agreementId" defaultValue={query.agreementId ?? ''} />
         </div>
         <div className="field">
-          <label htmlFor="commerceTransactionId">Transaction ID</label>
+          <label htmlFor="commerceTransactionId">{t('transactionIdLabel')}</label>
           <input
             id="commerceTransactionId"
             name="commerceTransactionId"

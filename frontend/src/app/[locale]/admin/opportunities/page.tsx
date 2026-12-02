@@ -1,5 +1,4 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getCategorySourcingRole } from '@blinkera/domain/categories';
 import { isOpportunityStatus, opportunityStatuses } from '@blinkera/domain/opportunities';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -7,6 +6,11 @@ import { listOpportunitiesForOps } from '@blinkera/database/opportunities';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel,
+  categoryRoleLabel,
+  opportunityStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -37,6 +41,7 @@ export default async function AdminOpportunitiesPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Admin');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   await requirePlatformWorkspace('/admin/opportunities');
   const identity = await readDashboardIdentity();
@@ -129,7 +134,7 @@ export default async function AdminOpportunitiesPage({
           <select name="status" defaultValue={statusFilter ?? ''}>
             <option value="">{t('filterAllStatuses')}</option>
             {opportunityStatuses.map((status) => (
-              <option key={status} value={status}>{status}</option>
+              <option key={status} value={status}>{opportunityStatusLabel(tLabels, status)}</option>
             ))}
           </select>
         </label>
@@ -175,7 +180,9 @@ export default async function AdminOpportunitiesPage({
           <h2>{statusFilter ? t('opportunitiesEmptyFilteredTitle') : t('opportunitiesEmptyTitle')}</h2>
           <p className="notice">
             {statusFilter
-              ? t('opportunitiesEmptyFiltered', { status: statusFilter })
+              ? t('opportunitiesEmptyFiltered', {
+                status: opportunityStatusLabel(tLabels, statusFilter)
+              })
               : t('opportunitiesEmpty')}
           </p>
           <div className="dash-action-buttons">
@@ -207,13 +214,15 @@ export default async function AdminOpportunitiesPage({
                     <div className="ops-work-card-head">
                       <div>
                         <p className={`ops-status-pill is-${opportunity.status === 'draft' ? 'warn' : 'ok'}`}>
-                          {opportunity.status}
+                          {opportunityStatusLabel(tLabels, opportunity.status)}
                         </p>
-                        <strong>{opportunity.title}</strong>
+                        <strong>
+                          {opportunity.categorySlug
+                            ? categoryLabel(tLabels, opportunity.categorySlug)
+                            : opportunity.title}
+                        </strong>
                         <p className="ops-work-meta">
-                          {opportunity.categorySlug ?? t('notSet')}
-                          {' · '}
-                          {getCategorySourcingRole(opportunity.categorySlug)}
+                          {categoryRoleLabel(tLabels, opportunity.categorySlug)}
                         </p>
                       </div>
                       <Link className="button primary" href={`/admin/opportunities/${opportunity.id}`}>

@@ -4,6 +4,7 @@ import {
   type OpportunityStatus
 } from '@blinkera/domain/opportunities';
 import {
+  getOpportunityForOps,
   listMatchedOpportunitiesForProvider,
   listOpportunitiesForOps,
   prepareOpportunityFromProject,
@@ -89,6 +90,64 @@ export class OpportunitiesService {
         publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         createdAt: row.createdAt.toISOString()
       }))
+    };
+  }
+
+  async getForOps(input: { userId: string; opportunityId: string }) {
+    const opportunityId = input.opportunityId.trim();
+    if (!opportunityId) {
+      throw new BadRequestException('opportunityId is required.');
+    }
+
+    const result = await getOpportunityForOps(this.database.getDb(), {
+      userId: input.userId,
+      opportunityId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:read is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Opportunity not found.');
+    }
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      opportunity: {
+        id: result.opportunity.id,
+        title: result.opportunity.title,
+        publicBrief: result.opportunity.publicBrief,
+        status: result.opportunity.status,
+        categorySlug: result.opportunity.categorySlug,
+        projectId: result.opportunity.projectId,
+        publishedAt: result.opportunity.publishedAt
+          ? result.opportunity.publishedAt.toISOString()
+          : null,
+        createdAt: result.opportunity.createdAt.toISOString(),
+        updatedAt: result.opportunity.updatedAt.toISOString()
+      },
+      projectName: result.projectName,
+      projectStatus: result.projectStatus,
+      customerOrganizationId: result.customerOrganizationId,
+      customerOrganizationName: result.customerOrganizationName,
+      matches: result.matches.map((match) => ({
+        id: match.id,
+        providerOrganizationId: match.providerOrganizationId,
+        providerName: match.providerName,
+        eligibilityReason: match.eligibilityReason,
+        status: match.status,
+        createdAt: match.createdAt.toISOString()
+      })),
+      analysis: result.analysis
+        ? {
+            summary: result.analysis.summary,
+            adapter: result.analysis.adapter,
+            completenessScore: result.analysis.completenessScore,
+            suggestedCategorySlug: result.analysis.suggestedCategorySlug,
+            items: result.analysis.items
+          }
+        : null
     };
   }
 

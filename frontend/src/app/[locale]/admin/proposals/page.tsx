@@ -1,5 +1,4 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getCategorySourcingRole } from '@blinkera/domain/categories';
 import { isProposalStatus, proposalStatuses } from '@blinkera/domain/proposals';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -7,6 +6,11 @@ import { listProposalsForOps } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel,
+  categoryRoleLabel,
+  proposalStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -39,6 +43,7 @@ export default async function AdminProposalsPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Admin');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   await requirePlatformWorkspace('/admin/proposals');
   const identity = await readDashboardIdentity();
@@ -121,7 +126,7 @@ export default async function AdminProposalsPage({
           <select name="status" defaultValue={statusFilter ?? ''}>
             <option value="">{t('filterAllStatuses')}</option>
             {proposalStatuses.map((status) => (
-              <option key={status} value={status}>{status}</option>
+              <option key={status} value={status}>{proposalStatusLabel(tLabels, status)}</option>
             ))}
           </select>
         </label>
@@ -157,7 +162,9 @@ export default async function AdminProposalsPage({
           <h2>{statusFilter ? t('proposalsEmptyFilteredTitle') : t('proposalsEmptyTitle')}</h2>
           <p className="notice">
             {statusFilter
-              ? t('proposalsEmptyFiltered', { status: statusFilter })
+              ? t('proposalsEmptyFiltered', {
+                status: proposalStatusLabel(tLabels, statusFilter)
+              })
               : t('proposalsEmpty')}
           </p>
           <div className="dash-action-buttons">
@@ -194,16 +201,18 @@ export default async function AdminProposalsPage({
                 {[...byCategory.entries()].map(([categoryKey, offers]) => (
                   <div key={categoryKey} className="pack-category-block">
                     <p className="ops-analysis-kicker">
-                      {categoryKey === 'uncategorized' ? t('notSet') : categoryKey}
+                      {categoryKey === 'uncategorized'
+                        ? t('notSet')
+                        : categoryLabel(tLabels, categoryKey, t('notSet'))}
                       {' · '}
-                      {getCategorySourcingRole(categoryKey === 'uncategorized' ? null : categoryKey)}
+                      {categoryRoleLabel(tLabels, categoryKey === 'uncategorized' ? null : categoryKey)}
                     </p>
                     <ul className="ops-card-list">
                       {offers.map((row) => (
                         <li key={row.id} className="ops-mini-card">
                           <div className="ops-work-card-head">
                             <div>
-                              <p className="ops-status-pill is-warn">{row.status}</p>
+                              <p className="ops-status-pill is-warn">{proposalStatusLabel(tLabels, row.status)}</p>
                               <strong>{row.providerName}</strong>
                               <p className="ops-work-meta">
                                 {row.opportunityTitle} · v{row.currentVersion}

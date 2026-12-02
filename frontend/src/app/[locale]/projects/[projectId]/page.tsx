@@ -5,7 +5,6 @@ import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listAiMemoryItems } from '@blinkera/database/ai-platform';
 import { getProject } from '@blinkera/database/projects';
-import { categoryCatalog, getCategorySourcingRole } from '@blinkera/domain/categories';
 import {
   canEditProjectBrief,
   canSubmitProject,
@@ -18,6 +17,12 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel as localizeCategory,
+  opportunityStatusLabel,
+  projectStatusLabel,
+  requirementStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { generateBuyerAssistAction } from '@/lib/server/ai-platform-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -68,13 +73,6 @@ function isAnalysisItemKind(value: string): value is AnalysisItemKind {
     || value === 'risk';
 }
 
-function categoryLabel(slug: string | null): string | null {
-  if (!slug) {
-    return null;
-  }
-  return categoryCatalog.find((entry) => entry.slug === slug)?.label ?? slug;
-}
-
 export default async function ProjectPage({
   params,
   searchParams
@@ -85,6 +83,7 @@ export default async function ProjectPage({
   const { locale, projectId } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Projects');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   if (!z.uuid().safeParse(projectId).success) {
     notFound();
@@ -167,7 +166,9 @@ export default async function ProjectPage({
   const pendingCount = reviewItems.filter((item) => item.decision === 'pending').length;
   const canSubmit = canSubmitProject(view.statusLabel);
   const canEdit = canEditProjectBrief(view.statusLabel);
-  const suggestedCategory = categoryLabel(analysis?.analysis.suggestedCategorySlug ?? null);
+  const suggestedCategory = analysis?.analysis.suggestedCategorySlug
+    ? localizeCategory(tLabels, analysis.analysis.suggestedCategorySlug)
+    : null;
   const requirements = view.requirements ?? [];
 
   type BuyerAssistSnapshot = {
@@ -204,15 +205,15 @@ export default async function ProjectPage({
       <FormMessage error={query.error} notice={query.notice} />
 
       <section className="dash-panel">
-        <h2>Buyer AI assistant</h2>
-        <p className="notice">Advisory guidance from project state on file — not awards or fabricated rankings.</p>
+        <h2>{t('buyerAssistTitle')}</h2>
+        <p className="notice">{t('buyerAssistNotice')}</p>
         <form action={generateBuyerAssistAction}>
           <input type="hidden" name="projectId" value={view.project.id} />
-          <button className="ghost" type="submit">Refresh buyer guidance</button>
+          <button className="ghost" type="submit">{t('buyerAssistRefresh')}</button>
         </form>
         {buyerAssist ? (
           <>
-            <p className="muted">Adapter: {buyerAssist.adapter}</p>
+            <p className="muted">{t('buyerAssistAdapter', { adapter: buyerAssist.adapter ?? 'deterministic_dev' })}</p>
             <h3>{buyerAssist.headline}</h3>
             <p className="notice">{buyerAssist.honesty}</p>
             <ul className="summary-list">
@@ -235,7 +236,7 @@ export default async function ProjectPage({
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('status')}</p>
           <p className={`dash-metric-pill ${view.statusLabel === 'draft' ? 'is-warn' : 'is-ok'}`}>
-            {view.statusLabel}
+            {projectStatusLabel(tLabels, view.statusLabel)}
           </p>
           <p className="dash-metric-hint">{t(nextHintKey(view.statusLabel))}</p>
         </article>
@@ -313,17 +314,21 @@ export default async function ProjectPage({
               <li key={requirement.id} className="ops-mini-card">
                 <div className="ops-work-card-head">
                   <div>
-                    <strong>{requirement.title}</strong>
+                    <strong>
+                      {requirement.categorySlug
+                        ? localizeCategory(tLabels, requirement.categorySlug)
+                        : requirement.title}
+                    </strong>
                     <p className="ops-work-meta">
-                      {requirement.status}
-                      {requirement.categorySlug ? ` · ${requirement.categorySlug}` : ''}
-                      {' · '}
-                      {getCategorySourcingRole(requirement.categorySlug)}
+                      {requirementStatusLabel(tLabels, requirement.status)}
+                      {requirement.categorySlug
+                        ? ` · ${localizeCategory(tLabels, requirement.categorySlug)}`
+                        : ''}
                     </p>
                   </div>
                   {requirement.opportunityStatus ? (
                     <span className={`ops-status-pill is-${requirement.opportunityStatus === 'published' ? 'ok' : 'warn'}`}>
-                      {requirement.opportunityStatus}
+                      {opportunityStatusLabel(tLabels, requirement.opportunityStatus)}
                     </span>
                   ) : null}
                 </div>
@@ -447,7 +452,9 @@ export default async function ProjectPage({
                 <form key={status} action={transitionProjectAction}>
                   <input type="hidden" name="projectId" value={view.project.id} />
                   <input type="hidden" name="status" value={status} />
-                  <button className="ghost" type="submit">{t('markStatus', { status })}</button>
+                  <button className="ghost" type="submit">
+                    {t('markStatus', { status: projectStatusLabel(tLabels, status) })}
+                  </button>
                 </form>
               ))}
             </div>
@@ -492,7 +499,7 @@ export default async function ProjectPage({
           {t('viewRecommendations')}
         </Link>
         <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
-          Support ticket
+          {t('supportTicket')}
         </Link>
         <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
       </div>

@@ -67,13 +67,13 @@ export default async function DisputeDetailPage({
           <div className="field">
             <label htmlFor="newStatus">{t('status')}</label>
             <select id="newStatus" name="newStatus" defaultValue="UNDER_REVIEW">
-              <option value="UNDER_REVIEW">UNDER_REVIEW</option>
-              <option value="EVIDENCE_REQUESTED">EVIDENCE_REQUESTED</option>
-              <option value="MEDIATION">MEDIATION</option>
-              <option value="DECISION_PENDING">DECISION_PENDING</option>
-              <option value="RESOLVED">RESOLVED</option>
-              <option value="REJECTED">REJECTED</option>
-              <option value="CLOSED">CLOSED</option>
+              <option value="UNDER_REVIEW">{t('disputeStatusUnderReview')}</option>
+              <option value="EVIDENCE_REQUESTED">{t('disputeStatusEvidenceRequested')}</option>
+              <option value="MEDIATION">{t('disputeStatusMediation')}</option>
+              <option value="DECISION_PENDING">{t('disputeStatusDecisionPending')}</option>
+              <option value="RESOLVED">{t('disputeStatusResolved')}</option>
+              <option value="REJECTED">{t('disputeStatusRejected')}</option>
+              <option value="CLOSED">{t('disputeStatusClosed')}</option>
             </select>
           </div>
           <div className="field">

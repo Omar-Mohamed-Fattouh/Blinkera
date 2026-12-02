@@ -165,17 +165,29 @@ export default async function FinanceWorkspacePage({
           <p className="muted">{t('unavailable')}</p>
         ) : (
           <ul className="stack-list">
-            {policies.rows.map((policy) => (
+            {policies.rows.map((policy) => {
+              const localizedName = policy.name === 'Default buyer managed-service 1.5%'
+                ? t('policyNameDefaultBuyer')
+                : policy.name === 'Default provider commission 5%'
+                  ? t('policyNameDefaultProvider')
+                  : policy.name;
+              const localizedKind = policy.kind === 'percentage'
+                ? t('policyKindPercentage')
+                : policy.kind === 'progressive'
+                  ? t('policyKindProgressive')
+                  : policy.kind;
+              return (
               <li key={policy.id}>
                 <Link href={`/finance/policies/${policy.id}`} className="text-link">
-                  {policy.name}
+                  {localizedName}
                 </Link>
                 <span className="muted">
                   {' '}
-                  · {policy.kind} · {policy.party === 'provider' ? t('partyProvider') : t('partyCustomer')} · {policy.currency}
+                  · {localizedKind} · {policy.party === 'provider' ? t('partyProvider') : t('partyCustomer')} · {policy.currency}
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
@@ -226,7 +238,12 @@ export default async function FinanceWorkspacePage({
         <form action={createReconciliationExceptionAction} className="journey-form dash-panel mb-4">
           <div className="field">
             <label htmlFor="source">{t('reconSource')}</label>
-            <input id="source" name="source" required defaultValue="manual" />
+            <select id="source" name="source" required defaultValue="manual">
+              <option value="manual">{t('reconSourceManual')}</option>
+              <option value="bank_statement">{t('reconSourceBank')}</option>
+              <option value="provider_report">{t('reconSourceProvider')}</option>
+              <option value="other">{t('reconSourceOther')}</option>
+            </select>
           </div>
           <div className="field">
             <label htmlFor="externalReference">{t('externalReference')}</label>
@@ -254,11 +271,11 @@ export default async function FinanceWorkspacePage({
                   <form action={resolveReconciliationRecordAction} className="inline-form mt-2">
                     <input type="hidden" name="recordId" value={row.id} />
                     <select name="status" defaultValue="matched">
-                      <option value="matched">matched</option>
-                      <option value="resolved">resolved</option>
-                      <option value="written_off">written_off</option>
+                      <option value="matched">{t('reconMatched')}</option>
+                      <option value="resolved">{t('reconResolved')}</option>
+                      <option value="written_off">{t('reconWrittenOff')}</option>
                     </select>
-                    <input name="internalPaymentIntentId" placeholder="Payment intent ID" />
+                    <input name="internalPaymentIntentId" placeholder={t('paymentIntentIdPlaceholder')} />
                     <button type="submit" className="button ghost">{t('resolveReconciliation')}</button>
                   </form>
                 ) : null}
@@ -288,11 +305,16 @@ export default async function FinanceWorkspacePage({
           </form>
           {unlockPolicies.status === 'ok' ? (
             <ul className="stack-list">
-              {unlockPolicies.rows.map((policy) => (
+              {unlockPolicies.rows.map((policy) => {
+                const unlockName = policy.name === 'Default CFM unlock policy'
+                  ? t('policyNameDefaultUnlock')
+                  : policy.name;
+                return (
                 <li key={policy.id}>
-                  {policy.active ? t('statusActive') : t('statusInactive')} · {policy.name} · {policy.version}
+                  {policy.active ? t('statusActive') : t('statusInactive')} · {unlockName} · {policy.version}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : null}
         </section>

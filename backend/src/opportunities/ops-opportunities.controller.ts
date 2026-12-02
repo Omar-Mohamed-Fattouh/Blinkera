@@ -45,6 +45,25 @@ export class OpsOpportunitiesController {
     });
   }
 
+  @Get(':opportunityId')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Get one opportunity for platform ops (Nest read detail).'
+  })
+  @ApiNotFoundResponse({ description: 'Opportunity not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Platform opportunity:read denied.' })
+  getForOps(
+    @Req() request: AuthenticatedRequest,
+    @Param('opportunityId') opportunityId: string
+  ) {
+    return this.opportunities.getForOps({
+      userId: request.blinkeraUser!.id,
+      opportunityId
+    });
+  }
+
   @Post('prepare')
   @UseGuards(SessionAuthGuard)
   @ApiCookieAuth()

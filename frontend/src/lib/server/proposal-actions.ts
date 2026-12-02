@@ -11,6 +11,11 @@ import {
   withdrawProposal
 } from '@blinkera/database/proposals';
 import { postProviderNegotiationMessage } from '@blinkera/database/negotiations';
+import {
+  submitProposalViaMarketplaceApi,
+  upsertProposalDraftViaMarketplaceApi,
+  withdrawProposalViaMarketplaceApi
+} from './marketplace-api';
 import { readActiveOrganization } from './organization-session';
 import { logServerError } from './logger';
 
@@ -58,6 +63,17 @@ export async function saveProposalDraftAction(formData: FormData) {
   }
 
   try {
+    const nest = await upsertProposalDraftViaMarketplaceApi(parsed.data);
+    if (nest.status === 'saved') {
+      await redirectWithMessage(`/proposals/${nest.proposalId}`, 'notice', 'flash.proposalDraftSaved');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.proposalMatchRequired');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.proposalSaveInvalid');
+    }
+
     const result = await upsertProposalDraft(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
@@ -70,7 +86,7 @@ export async function saveProposalDraftAction(formData: FormData) {
       await redirectWithMessage(path, 'error', 'flash.proposalSaveInvalid');
     }
     if (result.status === 'saved') {
-      await redirectLocalized(`/proposals/${result.proposalId}?notice=${encodeURIComponent('Proposal draft saved.')}`);
+      await redirectWithMessage(`/proposals/${result.proposalId}`, 'notice', 'flash.proposalDraftSaved');
     }
   } catch (error) {
     unstable_rethrow(error);
@@ -92,6 +108,20 @@ export async function submitProposalAction(formData: FormData) {
   }
 
   try {
+    const nest = await submitProposalViaMarketplaceApi({ proposalId: parsed.data.proposalId });
+    if (nest.status === 'submitted') {
+      await redirectWithMessage(path, 'notice', 'flash.proposalSubmitted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/opportunities', 'error', 'flash.proposalSubmitForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.proposalSubmitInvalid');
+    }
+
     const result = await submitProposal(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
@@ -106,7 +136,7 @@ export async function submitProposalAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.proposalSubmitInvalid');
     }
-    await redirectLocalized(`${path}?notice=${encodeURIComponent('Proposal submitted for Blinkera review.')}`);
+    await redirectWithMessage(path, 'notice', 'flash.proposalSubmitted');
   } catch (error) {
     unstable_rethrow(error);
     logServerError('proposal.submit_failed', 'proposals', error);
@@ -120,6 +150,20 @@ export async function withdrawProposalAction(formData: FormData) {
   const access = await requireOrganization(path);
 
   try {
+    const nest = await withdrawProposalViaMarketplaceApi({ proposalId });
+    if (nest.status === 'withdrawn') {
+      await redirectWithMessage(path, 'notice', 'flash.proposalWithdrawn');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalWithdrawForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.proposalWithdrawInvalid');
+    }
+
     const result = await withdrawProposal(database(), {
       userId: access.userId,
       organizationId: access.organizationId,

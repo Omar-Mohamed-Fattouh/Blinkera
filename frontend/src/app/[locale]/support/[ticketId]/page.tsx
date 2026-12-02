@@ -18,6 +18,37 @@ import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organi
 
 export const dynamic = 'force-dynamic';
 
+type CfmTranslate = {
+  (key: string): string;
+  has: (key: string) => boolean;
+};
+
+function ticketStatusLabel(t: CfmTranslate, status: string): string {
+  const map: Record<string, string> = {
+    OPEN: 'statusOpen',
+    ASSIGNED: 'statusAssigned',
+    IN_PROGRESS: 'statusInProgress',
+    WAITING_FOR_CUSTOMER: 'statusWaitingForCustomer',
+    ESCALATED: 'statusEscalated',
+    RESOLVED: 'statusResolved',
+    CLOSED: 'statusClosed',
+    REOPENED: 'statusReopened'
+  };
+  const key = map[status];
+  return key && t.has(key) ? t(key) : status;
+}
+
+function ticketPriorityLabel(t: CfmTranslate, priority: string): string {
+  const map: Record<string, string> = {
+    LOW: 'priorityLow',
+    NORMAL: 'priorityNormal',
+    HIGH: 'priorityHigh',
+    URGENT: 'priorityUrgent'
+  };
+  const key = map[priority];
+  return key && t.has(key) ? t(key) : priority;
+}
+
 export default async function SupportTicketDetailPage({
   params,
   searchParams
@@ -73,7 +104,10 @@ export default async function SupportTicketDetailPage({
       staffMode={detail.isStaff ? staffMode ?? 'support' : undefined}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      <p><strong>{t('status')}:</strong> {detail.ticket.status} · {detail.ticket.priority}</p>
+      <p>
+        <strong>{t('status')}:</strong>{' '}
+        {ticketStatusLabel(t, detail.ticket.status)} · {ticketPriorityLabel(t, detail.ticket.priority)}
+      </p>
       <p className="muted">{detail.ticket.description}</p>
       <section className="mt-6">
         <h2>{t('sla')}</h2>
@@ -134,35 +168,35 @@ export default async function SupportTicketDetailPage({
           <div className="field">
             <label htmlFor="newStatus">{t('status')}</label>
             <select id="newStatus" name="newStatus" defaultValue={detail.ticket.status}>
-              <option value="OPEN">OPEN</option>
-              <option value="ASSIGNED">ASSIGNED</option>
-              <option value="IN_PROGRESS">IN_PROGRESS</option>
-              <option value="WAITING_FOR_CUSTOMER">WAITING_FOR_CUSTOMER</option>
-              <option value="ESCALATED">ESCALATED</option>
-              <option value="RESOLVED">RESOLVED</option>
-              <option value="CLOSED">CLOSED</option>
-              <option value="REOPENED">REOPENED</option>
+              <option value="OPEN">{t('statusOpen')}</option>
+              <option value="ASSIGNED">{t('statusAssigned')}</option>
+              <option value="IN_PROGRESS">{t('statusInProgress')}</option>
+              <option value="WAITING_FOR_CUSTOMER">{t('statusWaitingForCustomer')}</option>
+              <option value="ESCALATED">{t('statusEscalated')}</option>
+              <option value="RESOLVED">{t('statusResolved')}</option>
+              <option value="CLOSED">{t('statusClosed')}</option>
+              <option value="REOPENED">{t('statusReopened')}</option>
             </select>
           </div>
           <div className="field">
             <label htmlFor="priority">{t('priority')}</label>
             <select id="priority" name="priority" defaultValue={detail.ticket.priority}>
-              <option value="LOW">LOW</option>
-              <option value="NORMAL">NORMAL</option>
-              <option value="HIGH">HIGH</option>
-              <option value="URGENT">URGENT</option>
+              <option value="LOW">{t('priorityLow')}</option>
+              <option value="NORMAL">{t('priorityNormal')}</option>
+              <option value="HIGH">{t('priorityHigh')}</option>
+              <option value="URGENT">{t('priorityUrgent')}</option>
             </select>
           </div>
           <div className="field">
             <label htmlFor="team">{t('team')}</label>
             <select id="team" name="team" defaultValue={detail.ticket.team ?? ''}>
               <option value="">—</option>
-              <option value="customer_support">customer_support</option>
-              <option value="provider_support">provider_support</option>
-              <option value="technical_support">technical_support</option>
-              <option value="finance_support">finance_support</option>
-              <option value="operations">operations</option>
-              <option value="dispute_resolution">dispute_resolution</option>
+              <option value="customer_support">{t('teamCustomerSupport')}</option>
+              <option value="provider_support">{t('teamProviderSupport')}</option>
+              <option value="technical_support">{t('teamTechnicalSupport')}</option>
+              <option value="finance_support">{t('teamFinanceSupport')}</option>
+              <option value="operations">{t('teamOperations')}</option>
+              <option value="dispute_resolution">{t('teamDisputeResolution')}</option>
             </select>
           </div>
           <div className="field">

@@ -200,8 +200,8 @@ export default async function RecommendationsPage({
                                   <input type="hidden" name="targetId" value={row.proposalId} />
                                   <input type="hidden" name="returnTo" value="/recommendations" />
                                   <div className="dash-action-buttons">
-                                    <button className="ghost" type="submit" name="helpful" value="1">Helpful</button>
-                                    <button className="ghost" type="submit" name="helpful" value="0">Not helpful</button>
+                                    <button className="ghost" type="submit" name="helpful" value="1">{t('helpful')}</button>
+                                    <button className="ghost" type="submit" name="helpful" value="0">{t('notHelpful')}</button>
                                   </div>
                                 </form>
                               </li>

@@ -36,7 +36,8 @@
     "openHub": "Open workspace hub",
     "switchWorkspace": "Switch workspace",
     "menu": "Menu",
-    "closeMenu": "Close"
+    "closeMenu": "Close",
+    "dashboardNav": "Dashboard navigation"
   },
   "Nav": {
     "howItWorks": "How it works",
@@ -206,10 +207,13 @@
     "howHeading": "How the brokerage works",
     "howLede": "Project → Opportunity → Proposal. Three different records on purpose.",
     "step1Title": "Customer submits a project",
+    "step1Alt": "Manufacturing facility floor",
     "step1Body": "Inside a customer organization, describe need, budget, and timeline. Drafts stay private.",
     "step2Title": "Blinkera reviews and publishes an opportunity",
+    "step2Alt": "Industrial logistics warehouse",
     "step2Body": "Ops prepares a public brief and matches listed providers. Private customer fields stay protected.",
     "step3Title": "Providers send proposals",
+    "step3Alt": "Engineering and construction site",
     "step3Body": "Only matched providers see the opportunity and submit structured commercial proposals.",
     "step4Title": "Human review, then the customer decides",
     "step4Body": "Shortlists and recommendations need Blinkera approval. Work is never auto-awarded.",
@@ -482,6 +486,10 @@
     "inviteTenantCopy": "Invite an owner-approved teammate into the active buyer or provider organization.",
     "invitePlatformCopy": "Invite platform seats: ops admin, CEO (member), finance, or support.",
     "inviteActiveOrg": "Active organization: {name} · your role: {role}",
+    "inviteEmailPlaceholder": "colleague@company.com",
+    "roleOwner": "Owner",
+    "roleAdmin": "Admin",
+    "roleMember": "Member",
     "inviteDeliveryHint": "Invitations are emailed only when an email channel is configured. Locally they appear in the development outbox.",
     "inviteRole": {
       "admin": "Admin",
@@ -638,7 +646,8 @@
     "deadlineFull": "Timeline notes",
     "attachedDrafts": "Attached request drafts",
     "noDrafts": "No request drafts are attached.",
-    "markStatus": "Mark {status}",
+    "markStatus": "Mark as {status}",
+    "supportTicket": "Support ticket",
     "loadFailed": "The project could not be loaded.",
     "listUnavailable": "Projects could not be loaded.",
     "loadedViaApi": "Project list served by the Blinkera API (Nest).",
@@ -683,7 +692,11 @@
     "nextCancelled": "This project was cancelled.",
     "nextDefault": "Open the project for the next step.",
     "recsReady": "{count} shortlisted recommendation(s) are ready to compare.",
-    "viewRecs": "View recommendations"
+    "viewRecs": "View recommendations",
+    "buyerAssistTitle": "Buyer AI assistant",
+    "buyerAssistNotice": "Advisory guidance from project state on file — not awards or fabricated rankings.",
+    "buyerAssistRefresh": "Refresh buyer guidance",
+    "buyerAssistAdapter": "Adapter: {adapter}"
   },
   "Opportunities": {
     "title": "Opportunities",
@@ -704,6 +717,11 @@
     "openOpportunity": "Open opportunity",
     "detailLede": "You only see the public brief for opportunities matched to your organization. Save a draft proposal here; submission is a separate step.",
     "matchStatus": "Match status",
+    "match": {
+      "eligible": "Eligible",
+      "invited": "Invited",
+      "withdrawn": "Withdrawn"
+    },
     "category": "Category",
     "publishedAt": "Published at",
     "eligibility": "Eligibility",
@@ -715,6 +733,24 @@
     "matchGaps": "Blocking gaps",
     "matchWeightedScore": "signal {score}/100 · weight {weight}%",
     "matchNotWinRate": "This score ranks fit among eligible matches. It is not a predicted win rate.",
+    "matchHonestyBase": "Match score is a ranking aid from structured profile signals — not predicted win rate.",
+    "matchHonestyNoEmbedding": "Match score is a ranking aid from structured profile signals — not predicted win rate. Embedding similarity was not available for this rank.",
+    "matchHonestyWithEmbedding": "Match score blends hard eligibility, structured soft signals, and labeled embedding similarity — not predicted win rate.",
+    "matchEvidenceVerification": "Verification status: {status}",
+    "verificationStatus": {
+      "unverified": "Unverified",
+      "documents_submitted": "Documents submitted",
+      "under_review": "Under review",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "unknown": "Unknown"
+    },
+    "matchEvidenceCompleteness": "Profile completeness {value}%",
+    "matchEvidencePortfolio": "Published/portfolio items counted: {count}",
+    "matchEvidenceCapabilities": "Capability overlap signals: {count}",
+    "matchEvidenceLocation": "Provider area \"{area}\" vs hint \"{hint}\"",
+    "matchEvidenceEmbedding": "Labeled embedding cosine similarity {value}",
+    "supportTicket": "Support ticket",
     "matchSignal": {
       "categoryFit": "Category fit",
       "verification": "Verification",
@@ -725,12 +761,17 @@
       "embeddingSimilarity": "Embedding similarity"
     },
     "publicBrief": "Public brief",
+    "generateAiDraft": "Generate AI proposal draft",
+    "aiDraftTitle": "AI draft (review before submit)",
+    "aiDraftAdapter": "Adapter: {adapter}",
     "draftProposal": "Draft proposal",
     "proposalTitle": "Title",
     "summary": "Summary",
     "priceAmount": "Price amount",
     "currency": "Currency",
     "deliveryTimeline": "Delivery timeline",
+    "deliveryTimelinePlaceholder": "6–8 weeks after deposit",
+    "commercialTermsPlaceholder": "Payment schedule, MOQ, warranty, exclusions.",
     "commercialTerms": "Commercial terms",
     "saveDraft": "Save draft proposal",
     "viewProposals": "View my proposals",
@@ -837,6 +878,7 @@
     "unlistDirectory": "Remove from the directory",
     "summary": "About the company",
     "capabilitiesHint": "comma-separated, optional, up to 20",
+    "capabilitiesPlaceholder": "e.g. CNC machining, food-grade packaging, cold-chain logistics",
     "saveDraft": "Save draft profile",
     "membersHint": "Members can read this profile. An owner or admin saves and lists it."
   },
@@ -894,6 +936,9 @@
     "nextReviewKicker": "Do this next",
     "nextReviewTitle": "Review provider offers",
     "nextReviewCopy": "Posts are live. Open proposals to score and shortlist.",
+    "nextAwaitOffersKicker": "Do this next",
+    "nextAwaitOffersTitle": "Wait for provider offers",
+    "nextAwaitOffersCopy": "Posts are live, but no proposals have arrived yet. Keep published posts open and check the proposals inbox when providers submit.",
     "nextWaitKicker": "Waiting",
     "nextWaitTitle": "Nothing needs action right now",
     "nextWaitCopy": "When a buyer approves a project analysis, it will show up here to prepare.",
@@ -1031,7 +1076,7 @@
     "proposalDelivery": "Delivery",
     "proposalTerms": "Commercial terms",
     "proposalEvaluation": "Evaluation",
-    "proposalEvaluationHint": "Scores use labeled deterministic_dev rules. They are explainable development scores, not a live AI model.",
+    "proposalEvaluationHint": "Scores use labeled deterministic development rules. They are explainable development scores, not a live AI model.",
     "proposalScore": "Score",
     "proposalEvalSummary": "Summary",
     "proposalNoEvaluation": "No evaluation recorded yet.",
@@ -1039,6 +1084,13 @@
     "proposalWeight": "Weight",
     "proposalExplanation": "Explanation",
     "proposalRisk": "Risk",
+    "evalSummaryDeterministic": "Deterministic development scoring only. This is not a live AI model result and does not award the project.",
+    "evalRiskTimeline": "Delivery timeline needs clarification.",
+    "evalAdapterDeterministic": "Deterministic (dev)",
+    "synthProposalSummary": "Local synthetic proposal for operations review. Not a real commercial offer.",
+    "synthDelivery45d": "45 days",
+    "synthTermsNet30": "Net 30 days",
+    "synthOfferTitlePrefix": "Offer —",
     "runEvaluation": "Run deterministic evaluation",
     "proposalShortlist": "Shortlist",
     "proposalShortlistHint": "Shortlisting requires under_review status and a human reason. It does not accept or award the proposal.",
@@ -1047,6 +1099,7 @@
     "proposalShortlistReasonLabel": "Shortlist reason",
     "shortlistProposal": "Shortlist proposal",
     "backToOpportunity": "Back to opportunity",
+    "supportTicket": "Support ticket",
     "negotiationHeading": "Negotiation",
     "negotiationHint": "Platform-moderated negotiation record for this proposal, shared with the customer and provider.",
     "negotiationOpenLabel": "Opening message",
@@ -1077,11 +1130,14 @@
     "commerceEmpty": "No commission policies yet.",
     "commerceName": "Policy name",
     "commerceKind": "Kind",
+    "commerceKindPercentage": "Percentage",
+    "commerceKindFixed": "Fixed",
     "commerceRate": "Rate / fee",
     "commerceCreate": "Create policy",
     "commercePercentage": "Percentage rate (e.g. 10.00)",
     "commerceFixed": "Fixed amount",
     "commerceCurrency": "Currency",
+    "commerceCategoryPlaceholder": "software-development",
     "commerceSave": "Save policy",
     "postCommissionLedger": "Post commission ledger",
     "feePreviewHeading": "Fee preview (ledger only)",
@@ -1202,18 +1258,24 @@
     "opsAdminRequired": "Ops Admin access is required for marketplace tools. CEO seats use the Intelligence Center instead.",
     "customerWorkspaceRequired": "That screen belongs to a buyer workspace. Enter a buyer company first.",
     "providerWorkspaceRequired": "That screen belongs to a provider workspace. Enter a provider company first.",
+    "opsWorkspaceOnly": "This account is platform operations. Buyer and provider workspaces are not available here.",
+    "opsWorkspaceOnly": "This account is platform operations. Buyer and provider workspaces are not available here.",
     "adminPrepareForbidden": "Platform staff membership is required to prepare opportunities.",
     "adminPrepareInvalidProject": "Only approved projects can become opportunities.",
     "adminPrepareConflict": "An opportunity already exists for that project.",
     "adminPrepareFailed": "The opportunity could not be prepared.",
+    "adminPrepareCreated": "Draft opportunity prepared. It is not published yet.",
     "adminPublishForbidden": "Platform staff membership is required to publish opportunities.",
     "adminOpportunityNotFound": "That opportunity was not found.",
     "adminPublishMissingCategory": "Set a category before publishing so providers can be matched.",
     "adminPublishInvalid": "Only a draft opportunity on an approved project can be published.",
     "adminPublishFailed": "The opportunity could not be published.",
+    "adminPublishSuccess": "Opportunity published. Eligible provider matches were stored.",
+    "adminPublishSuccessWithCount": "Opportunity published. {count} eligible provider match(es) stored.",
     "orgRequired": "Select a verified account and an active organization before continuing.",
     "projectCreateForbidden": "You do not have permission to create a project in the active organization.",
     "projectSaveFailed": "The project could not be saved.",
+    "projectDraftSaved": "Project saved as a private draft.",
     "projectEditUnavailable": "This project can only be edited before ops approval.",
     "projectStatusInvalid": "Choose a valid project status.",
     "projectUpdateForbidden": "You do not have permission to update this project.",
@@ -1247,6 +1309,8 @@
     "proposalMatchRequired": "You can only propose on opportunities matched to this organization.",
     "proposalSaveInvalid": "That proposal cannot be saved in the current status.",
     "proposalSaveFailed": "The proposal could not be saved.",
+    "proposalDraftSaved": "Proposal draft saved.",
+    "proposalSubmitted": "Proposal submitted for Blinkera review.",
     "proposalChoose": "Choose a valid proposal.",
     "proposalSubmitForbidden": "You cannot submit that proposal.",
     "proposalSubmitInvalid": "Only a draft proposal can be submitted.",
@@ -1370,7 +1434,9 @@
     "blinkeraNote": "Blinkera note",
     "noScore": "No score recorded",
     "risks": "Risks",
-    "backProjects": "Back to projects"
+    "backProjects": "Back to projects",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful"
   },
   "Agreements": {
     "title": "Agreements",
@@ -1385,7 +1451,14 @@
     "reviewHint": "After an agreement is recorded you may publish one review. Stars are never invented for unfinished deals.",
     "rating": "Rating",
     "reviewBody": "Review",
-    "submitReview": "Publish review"
+    "submitReview": "Publish review",
+    "supportTicket": "Support ticket",
+    "feeSummary": "Fee summary",
+    "feeSummaryDefault": "Progressive / policy fees acknowledged — not legal advice.",
+    "acceptFeeTerms": "Accept fee terms",
+    "quality": "Quality",
+    "communication": "Communication",
+    "timeliness": "Timeliness"
   },
   "Notifications": {
     "title": "Notifications",
@@ -1396,7 +1469,32 @@
     "markRead": "Mark read",
     "read": "Read",
     "unread": "Unread",
-    "open": "Open"
+    "open": "Open",
+    "kinds": {
+      "opportunity_matched": "New matched opportunity",
+      "opportunity_published": "Opportunity published",
+      "proposal_submitted": "New proposal submitted",
+      "proposal_shortlisted": "New recommendation available",
+      "negotiation_message": "New negotiation message",
+      "negotiation_closed": "Negotiation closed",
+      "requirement_clarification": "Requirement clarification",
+      "conversation_message": "New conversation message",
+      "support_ticket_created": "Support ticket created",
+      "support_ticket_assigned": "Support ticket assigned",
+      "support_ticket_updated": "Support ticket updated",
+      "chat_unlocked": "Chat unlocked",
+      "payment_updated": "Payment updated",
+      "payout_updated": "Payout updated",
+      "dispute_updated": "Dispute updated",
+      "transaction_updated": "Transaction updated"
+    },
+    "bodies": {
+      "proposal_submitted": "A provider submitted a proposal on “{subject}”.",
+      "opportunity_matched": "“{subject}” matches your listed capabilities.",
+      "opportunity_published": "“{subject}” is live and eligible providers can respond.",
+      "proposal_shortlisted": "A shortlisted proposal is ready for “{subject}”.",
+      "fallback": "{detail}"
+    }
   },
   "Negotiations": {
     "title": "Negotiations",
@@ -1530,7 +1628,12 @@
     "uncategorized": "Uncategorized",
     "missing": "Gaps",
     "nextAction": "Suggested next action",
-    "openInbox": "Open opportunity inbox"
+    "openInbox": "Open opportunity inbox",
+    "embeddingSimilarity": "Embedding similarity: {value}",
+    "feedback": "Feedback",
+    "feedbackPlaceholder": "Optional comment",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful"
   },
   "ProviderPublic": {
     "title": "Provider profile",
@@ -1625,6 +1728,7 @@
     "openVerification": "Provider verification",
     "insightsTitle": "AI interpretive insights",
     "adapter": "Adapter",
+    "adapterDeterministic": "Deterministic (dev)",
     "observations": "Observations from live counts",
     "attention": "Attention items",
     "activityTitle": "Recent creation activity",
@@ -1698,7 +1802,134 @@
     "fileName": "File name",
     "mimeType": "MIME type",
     "documentContent": "Document content",
-    "storeDocument": "Store for review"
+    "storeDocument": "Store for review",
+    "stages": {
+      "EARLY_IDEA": "Early idea",
+      "DISCOVERY_IN_PROGRESS": "Discovery in progress",
+      "NEEDS_CLARIFICATION": "Needs clarification",
+      "BLUEPRINT_READY_FOR_REVIEW": "Blueprint ready for review",
+      "APPROVED_BY_BUYER": "Approved by buyer",
+      "SUBMITTED_FOR_OPERATIONS_REVIEW": "Submitted for operations review"
+    },
+    "dimensions": {
+      "goal": "Goal",
+      "situation": "Situation",
+      "financial": "Budget",
+      "experience": "Experience",
+      "location": "Location",
+      "time": "Timing",
+      "scope": "Scope",
+      "constraints": "Constraints",
+      "risk": "Risk"
+    },
+    "questions": {
+      "goal_outcome": {
+        "prompt": "In plain words, what do you want to achieve?",
+        "why": "Everything else depends on the outcome you care about."
+      },
+      "situation_new_or_existing": {
+        "prompt": "Is this a brand-new business, or an existing one you want to improve?",
+        "why": "New vs existing changes legal, facilities, and supplier needs.",
+        "options": {
+          "brand_new": "Brand new",
+          "existing_business": "Existing business",
+          "not_sure": "Not sure"
+        }
+      },
+      "financial_budget": {
+        "prompt": "Roughly how much money can you put into this now (currency + amount, or “not sure”)?",
+        "why": "Budget shapes feasible models and prevents over-scoping."
+      },
+      "experience_level": {
+        "prompt": "How much experience do you have in this industry?",
+        "why": "Guides how much explanation and professional services you may need.",
+        "options": {
+          "none": "None",
+          "some": "Some",
+          "experienced": "Experienced",
+          "not_sure": "Not sure"
+        }
+      },
+      "location_ops": {
+        "prompt": "Where do you want to operate (country / city), and do you prefer local or import sourcing?",
+        "why": "Location affects suppliers, logistics, and regulations."
+      },
+      "time_deadline": {
+        "prompt": "Do you have a target launch date, or is timing flexible?",
+        "why": "Deadlines change sequencing and provider capacity needs."
+      },
+      "scope_offer": {
+        "prompt": "What will you sell or deliver first (product, service, software, or something else)?",
+        "why": "Scope drives which provider categories are required."
+      },
+      "scope_make_or_buy": {
+        "prompt": "Will you manufacture, buy ready-made, import, or hire others to build it?",
+        "why": "Make vs buy changes factories, traders, and software vendors.",
+        "options": {
+          "manufacture": "Manufacture",
+          "buy_ready_made": "Buy ready-made",
+          "import": "Import",
+          "hire_builders_providers": "Hire builders/providers",
+          "not_sure": "Not sure"
+        }
+      },
+      "constraints_musts": {
+        "prompt": "Any hard constraints (licenses, quality, space, certifications, language)?",
+        "why": "Hard constraints become matching filters — not optional tips."
+      },
+      "risk_preference": {
+        "prompt": "Do you prefer lower risk / slower growth, or higher risk / faster growth?",
+        "why": "Risk preference changes phased execution advice.",
+        "options": {
+          "lower_risk": "Lower risk",
+          "balanced": "Balanced",
+          "higher_risk": "Higher risk",
+          "not_sure": "Not sure"
+        }
+      },
+      "scope_software_stack": {
+        "prompt": "For software work: do you already have a product idea, wireframes, or an existing app to improve?",
+        "why": "Avoids asking every founder the same generic build questions.",
+        "options": {
+          "idea_only": "Idea only",
+          "wireframes_mockups": "Wireframes / mockups",
+          "existing_app": "Existing app",
+          "not_sure": "Not sure"
+        }
+      },
+      "scope_apparel_moq": {
+        "prompt": "For clothing/products: do you need sampling first, and do you have a minimum order quantity in mind?",
+        "why": "Factories need MOQ and sampling clarity before quoting.",
+        "options": {
+          "need_samples_first": "Need samples first",
+          "have_moq_in_mind": "Have MOQ in mind",
+          "ready_made_wholesale": "Ready-made wholesale",
+          "not_sure": "Not sure"
+        }
+      },
+      "scope_construction_permits": {
+        "prompt": "For construction/fit-out: do you already have drawings, permits, or a site address?",
+        "why": "Engineering and contractor needs change if permits/drawings are missing.",
+        "options": {
+          "have_drawings": "Have drawings",
+          "have_permits": "Have permits",
+          "have_site_only": "Have site only",
+          "none_yet": "None yet",
+          "not_sure": "Not sure"
+        }
+      },
+      "scope_logistics_lanes": {
+        "prompt": "For logistics/shipping: which lanes matter most (local delivery, domestic freight, import/export)?",
+        "why": "Matching carriers without inventing routes or prices.",
+        "options": {
+          "local_delivery": "Local delivery",
+          "domestic_freight": "Domestic freight",
+          "import_export": "Import/export",
+          "warehousing": "Warehousing",
+          "not_sure": "Not sure"
+        }
+      }
+    }
   },
   "AiBlueprint": {
     "title": "Business Blueprint",
@@ -1751,7 +1982,8 @@
     "accept": "Accept",
     "reject": "Reject",
     "notes": "Review notes",
-    "honesty": "Verified badges require an accepted review. Listing remains a separate provider action."
+    "honesty": "Verified badges require an accepted review. Listing remains a separate provider action.",
+    "backAdmin": "Operations home"
   },
   "Cfm": {
     "supportTitle": "Support Center",
@@ -1807,10 +2039,14 @@
     "emptyDisputes": "No disputes.",
     "filterAll": "All",
     "statusNew": "New",
+    "statusOpen": "Open",
     "statusAssigned": "Assigned",
     "statusInProgress": "In progress",
+    "statusWaitingForCustomer": "Waiting for customer",
     "statusEscalated": "Escalated",
     "statusResolved": "Resolved",
+    "statusClosed": "Closed",
+    "statusReopened": "Reopened",
     "priorityLow": "Low",
     "priorityNormal": "Normal",
     "priorityHigh": "High",
@@ -1842,6 +2078,27 @@
     "resolution": "Resolution",
     "financialImpact": "Financial impact amount",
     "updateDispute": "Update dispute",
+    "agreementIdLabel": "Agreement ID",
+    "transactionIdLabel": "Transaction ID",
+    "disputeStatusUnderReview": "Under review",
+    "disputeStatusEvidenceRequested": "Evidence requested",
+    "disputeStatusMediation": "Mediation",
+    "disputeStatusDecisionPending": "Decision pending",
+    "disputeStatusResolved": "Resolved",
+    "disputeStatusRejected": "Rejected",
+    "disputeStatusClosed": "Closed",
+    "milestoneSubmitted": "Submitted",
+    "milestoneApproved": "Approved",
+    "milestoneRejected": "Rejected",
+    "milestonePaid": "Paid",
+    "txAwaitingInitialPayment": "Awaiting initial payment",
+    "txActive": "Active",
+    "txInProgress": "In progress",
+    "txCompleted": "Completed",
+    "txOnHold": "On hold",
+    "txDisputed": "Disputed",
+    "commerceKindPercentage": "Percentage",
+    "commerceKindFixed": "Fixed",
     "buyerProfileTitle": "Buyer profile",
     "buyerProfileLede": "Organization-facing profile details. Sensitive identity fields stay protected.",
     "displayName": "Display name",
@@ -1880,6 +2137,10 @@
     "rejectOverride": "Reject",
     "reconciliationTitle": "Reconciliation exceptions",
     "reconSource": "Source",
+    "reconSourceManual": "Manual",
+    "reconSourceBank": "Bank statement",
+    "reconSourceProvider": "Provider report",
+    "reconSourceOther": "Other",
     "externalReference": "External reference",
     "notes": "Notes",
     "createReconciliation": "Record exception",
@@ -1899,6 +2160,9 @@
     "methodLabel": "Label",
     "methodType": "Method type",
     "detailsMasked": "Masked details",
+    "methodLabelDefault": "Sandbox card",
+    "methodTypeDefault": "sandbox_card",
+    "detailsMaskedDefault": "**** 4242",
     "setDefault": "Default method",
     "savePaymentMethod": "Save payment method",
     "emptyPaymentMethods": "No saved payment methods.",
@@ -1909,6 +2173,10 @@
     "reason": "Reason",
     "updateTicket": "Update ticket",
     "resolveReconciliation": "Resolve exception",
+    "reconMatched": "Matched",
+    "reconResolved": "Resolved",
+    "reconWrittenOff": "Written off",
+    "paymentIntentIdPlaceholder": "Payment intent ID",
     "auditTitle": "Commercial audit log",
     "auditLede": "Immutable commercial events separate from chat messages. No fabricated settlements.",
     "emptyAudit": "No commercial audit events yet.",
@@ -1921,6 +2189,11 @@
     "enableShortlist": "Enable shortlist clarification",
     "archiveConversation": "Archive",
     "policiesHeading": "Policies",
+    "policyNameDefaultBuyer": "Default buyer managed-service 1.5%",
+    "policyNameDefaultProvider": "Default provider commission 5%",
+    "policyNameDefaultUnlock": "Default CFM unlock policy",
+    "policyKindPercentage": "percentage",
+    "policyKindProgressive": "progressive",
     "createProgressivePolicy": "Create progressive policy",
     "progressiveTitle": "Progressive commission schedules",
     "tiersFormatHint": "Enter JSON tiers or lines like 10000.00|8.00 — final open band uses *|rate or inf|rate.",
@@ -1941,6 +2214,9 @@
     "statusActive": "Active",
     "statusInactive": "Inactive",
     "emptyTransactions": "No commerce transactions.",
+    "payoutsProviderOnly": "Payouts appear for provider organizations only.",
+    "methodIsDefault": "default",
+    "payoutLine": "{grossLabel} {gross} · {commissionLabel} {commission} · {netLabel} {net} {currency}",
     "agreementId": "Agreement ID",
     "grossAmount": "Gross",
     "netAmount": "Net",
@@ -1956,5 +2232,159 @@
     "tierRate": "Rate",
     "newVersionTitle": "Publish new progressive version",
     "savePolicyVersion": "Save immutable version"
+  },
+  "RequirementStudio": {
+    "intakeTitle": "Request intake",
+    "category": "Industry category",
+    "customerObjective": "Customer objective",
+    "customerObjectivePlaceholder": "For example: source recyclable packaging for a new product line.",
+    "businessContext": "Business context",
+    "businessContextPlaceholder": "Share relevant constraints, background, or intended users.",
+    "budgetRange": "Budget range",
+    "timeline": "Timeline",
+    "optional": "Optional",
+    "requiredCapabilities": "Required capabilities",
+    "capabilitiesPlaceholder": "Optional; separate capabilities with commas.",
+    "clearForm": "Clear form",
+    "reviewDraft": "Review draft",
+    "checking": "Checking…",
+    "previewTitle": "Draft preview",
+    "previewNotice": "This preview uses input validation only. AI generation, provider matching, and offers are not connected. Saving stores an unpublished draft. A signed-in organization draft is kept with that organization. Without an account, the draft stays in this browser.",
+    "unpublishedBadge": "Unpublished draft",
+    "budgetLabel": "Budget:",
+    "timelineLabel": "Timeline:",
+    "capabilitiesHeading": "Capabilities you entered",
+    "detailsHeading": "Details to consider",
+    "noMissingDetails": "No missing details were detected by the current validation rules.",
+    "saveDraft": "Save as draft",
+    "saving": "Saving…",
+    "completeFormHint": "Complete the form to inspect a draft before anything is shared.",
+    "savedTitle": "Saved request drafts",
+    "savedOrgScope": "Showing unpublished drafts for the active organization. They are not visible to other organizations or providers.",
+    "savedBrowserScope": "Showing temporary drafts for this browser. Sign in and select an organization to save drafts there instead.",
+    "loadingDrafts": "Loading your drafts…",
+    "emptyDrafts": "You have no saved drafts yet.",
+    "draftSaved": "Draft saved. It has not been shared with providers.",
+    "loadDraftsFailed": "Your saved drafts could not be loaded.",
+    "invalidDraftsResponse": "The saved drafts response was not valid.",
+    "saveFailed": "The request draft could not be saved.",
+    "invalidSavedResponse": "The saved draft response was not valid.",
+    "chooseCategory": "Choose a supported industry category.",
+    "unknownError": "Unknown error"
+  },
+  "MarketplaceLabels": {
+    "opportunity": {
+      "draft": "Draft",
+      "published": "Published",
+      "closed": "Closed",
+      "cancelled": "Cancelled"
+    },
+    "proposal": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "under_review": "Under review",
+      "shortlisted": "Shortlisted",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "accepted": "Accepted"
+    },
+    "negotiation": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "agreement": {
+      "draft": "Draft",
+      "pending_review": "Pending review",
+      "recorded": "Recorded",
+      "cancelled": "Cancelled"
+    },
+    "intermediaryDisclosure": "Blinkera records this agreement as an intermediary marketplace record. Contracting parties and legal effect must be confirmed separately; this record is not an electronic signature product.",
+    "author": {
+      "staff": "Blinkera ops",
+      "platform": "Blinkera ops",
+      "provider": "Provider",
+      "customer": "Customer",
+      "system": "System"
+    },
+    "match": {
+      "eligible": "Eligible",
+      "matched": "Matched",
+      "withdrawn": "Withdrawn",
+      "excluded": "Excluded"
+    },
+    "providerProfile": {
+      "listed": "Listed",
+      "draft": "Draft",
+      "suspended": "Suspended",
+      "unlisted": "Unlisted"
+    },
+    "project": {
+      "draft": "Draft",
+      "active": "Active",
+      "approved": "Approved",
+      "submitted": "Submitted",
+      "under_analysis": "Under analysis",
+      "awaiting_review": "Awaiting review",
+      "completed": "Completed",
+      "archived": "Archived",
+      "cancelled": "Cancelled"
+    },
+    "requirement": {
+      "suggested": "Suggested",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "published": "Published",
+      "clarifying": "Clarifying"
+    },
+    "eligibility": {
+      "listedMatch": "Listed provider with a matching category.",
+      "selfMatch": "A customer organization cannot match itself as a provider.",
+      "notListed": "Provider profile is not listed.",
+      "noCategory": "Opportunity has no category for matching.",
+      "categoryMiss": "Provider categories do not include the opportunity category."
+    },
+    "category": {
+      "manufacturing": "Manufacturing",
+      "raw-materials": "Raw materials",
+      "suppliers": "Suppliers",
+      "logistics": "Logistics",
+      "technology": "Technology",
+      "software-development": "Software development",
+      "ui-ux-design": "UI/UX design",
+      "digital-marketing": "Digital marketing",
+      "packaging-and-printing": "Packaging and printing",
+      "construction": "Construction",
+      "engineering": "Engineering",
+      "accounting": "Accounting",
+      "legal-services": "Legal services",
+      "consulting": "Consulting",
+      "recruitment": "Recruitment",
+      "equipment": "Equipment",
+      "maintenance": "Maintenance",
+      "professional-services": "Professional services",
+      "other": "Other"
+    },
+    "role": {
+      "manufacturing": "Manufactures or assembles the product",
+      "raw-materials": "Supplies materials or ingredients",
+      "suppliers": "Wholesales or distributes finished goods",
+      "logistics": "Moves, stores, or fulfills shipments",
+      "technology": "Provides hardware / IoT / technical systems",
+      "software-development": "Builds software or digital platforms",
+      "ui-ux-design": "Designs product UX/UI",
+      "digital-marketing": "Runs acquisition and launch marketing",
+      "packaging-and-printing": "Produces packaging and print",
+      "construction": "Builds or fits out physical spaces",
+      "engineering": "Engineers processes, tooling, or systems",
+      "accounting": "Handles books, tax, or audit",
+      "legal-services": "Provides legal / compliance counsel",
+      "consulting": "Advises on strategy or operations",
+      "recruitment": "Sources talent and staffing",
+      "equipment": "Supplies machinery or equipment",
+      "maintenance": "Maintains facilities or equipment",
+      "professional-services": "Delivers managed professional services",
+      "other": "Covers a specialized need outside the core catalog",
+      "fallback": "Fulfills a specialized project need"
+    }
   }
 }

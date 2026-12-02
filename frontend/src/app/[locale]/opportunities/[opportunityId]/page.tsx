@@ -11,6 +11,11 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import {
+  categoryLabel,
+  eligibilityReasonLabel,
+  matchStatusLabel
+} from '@/lib/i18n/marketplace-labels';
 import { generateProviderProposalDraftAction } from '@/lib/server/ai-platform-actions';
 import { saveProposalDraftAction } from '@/lib/server/proposal-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -31,6 +36,7 @@ export default async function ProviderOpportunityDetailPage({
   const { locale, opportunityId } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Opportunities');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
   if (!z.uuid().safeParse(opportunityId).success) {
     notFound();
@@ -176,39 +182,91 @@ export default async function ProviderOpportunityDetailPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       <ul className="summary-list">
-        <li><strong>{t('matchStatus')}:</strong> {opportunity.matchStatus}</li>
-        <li><strong>{t('category')}:</strong> {opportunity.categorySlug ?? t('notSet')}</li>
+        <li>
+          <strong>{t('matchStatus')}:</strong>{' '}
+          {matchStatusLabel(tLabels, opportunity.matchStatus)}
+        </li>
+        <li>
+          <strong>{t('category')}:</strong>{' '}
+          {categoryLabel(tLabels, opportunity.categorySlug, t('notSet'))}
+        </li>
         {opportunity.publishedAt ? (
-          <li><strong>{t('publishedAt')}:</strong> {opportunity.publishedAt.toISOString()}</li>
+          <li>
+            <strong>{t('publishedAt')}:</strong>{' '}
+            {new Intl.DateTimeFormat(locale, {
+              dateStyle: 'medium',
+              timeStyle: 'short'
+            }).format(opportunity.publishedAt)}
+          </li>
         ) : null}
-        <li><strong>{t('eligibility')}:</strong> {opportunity.eligibilityReason}</li>
+        <li>
+          <strong>{t('eligibility')}:</strong>{' '}
+          {eligibilityReasonLabel(tLabels, opportunity.eligibilityReason)}
+        </li>
       </ul>
       {matchExplanation ? (
         <section className="dash-panel mt-4" aria-labelledby="match-explain-heading">
           <h2 id="match-explain-heading">{t('matchExplainTitle')}</h2>
-          <p className="notice">{matchExplanation.honesty}</p>
+          <p className="notice">
+            {matchExplanation.honesty.includes('Embedding similarity was not available')
+              ? t('matchHonestyNoEmbedding')
+              : matchExplanation.honesty.includes('embedding similarity')
+                ? t('matchHonestyWithEmbedding')
+                : t('matchHonestyBase')}
+          </p>
           <p>
             <strong>{t('matchScore')}:</strong> {matchExplanation.totalScore}
             {' · '}
             <strong>{t('matchHardGate')}:</strong>{' '}
             {matchExplanation.eligible ? t('matchEligible') : t('matchIneligible')}
           </p>
-          <p className="muted">{matchExplanation.hardReason}</p>
+          <p className="muted">
+            {eligibilityReasonLabel(tLabels, matchExplanation.hardReason)}
+          </p>
           {matchExplanation.missingMandatory.length > 0 ? (
             <p className="notice" role="status">
               <strong>{t('matchGaps')}:</strong> {matchExplanation.missingMandatory.join(' · ')}
             </p>
           ) : null}
           <ul className="summary-list">
-            {matchExplanation.breakdown.map((part) => (
-              <li key={part.key}>
-                <strong>{matchSignalLabels[part.key] ?? part.key}</strong>
-                {': '}
-                {part.evidence}
-                {' '}
-                ({t('matchWeightedScore', { score: part.score, weight: part.weight })})
-              </li>
-            ))}
+            {matchExplanation.breakdown.map((part) => {
+              let evidence = part.evidence;
+              const verification = /^Verification status: (.+)$/.exec(part.evidence);
+              const completeness = /^Profile completeness (\d+)%$/.exec(part.evidence);
+              const portfolio = /^Published\/portfolio items counted: (\d+)$/.exec(part.evidence);
+              const capabilities = /^Capability overlap signals: (\d+)$/.exec(part.evidence);
+              const location = /^Provider area "([\s\S]*)" vs hint "([\s\S]*)"$/.exec(part.evidence);
+              const embedding = /^Labeled embedding cosine similarity (.+)$/.exec(part.evidence);
+              if (verification) {
+                const statusKey = `verificationStatus.${verification[1]}`;
+                const statusLabel = t.has(statusKey) ? t(statusKey) : verification[1];
+                evidence = t('matchEvidenceVerification', { status: statusLabel });
+              } else if (completeness) {
+                evidence = t('matchEvidenceCompleteness', { value: completeness[1] });
+              } else if (portfolio) {
+                evidence = t('matchEvidencePortfolio', { count: portfolio[1] });
+              } else if (capabilities) {
+                evidence = t('matchEvidenceCapabilities', { count: capabilities[1] });
+              } else if (location) {
+                evidence = t('matchEvidenceLocation', {
+                  area: location[1],
+                  hint: location[2]
+                });
+              } else if (embedding) {
+                evidence = t('matchEvidenceEmbedding', { value: embedding[1] });
+              } else {
+                evidence = eligibilityReasonLabel(tLabels, part.evidence);
+              }
+              return (
+                <li key={part.key}>
+                  <strong>{matchSignalLabels[part.key] ?? part.key}</strong>
+                  {': '}
+                  {evidence}
+                  {' '}
+                  ({t('matchWeightedScore', { score: part.score, weight: part.weight })})
+                </li>
+              );
+            })}
           </ul>
           <p className="muted">{t('matchNotWinRate')}</p>
         </section>
@@ -220,13 +278,13 @@ export default async function ProviderOpportunityDetailPage({
         <>
           <form action={generateProviderProposalDraftAction} className="mt-4">
             <input type="hidden" name="opportunityId" value={opportunity.id} />
-            <button className="ghost" type="submit">Generate AI proposal draft</button>
+            <button className="ghost" type="submit">{t('generateAiDraft')}</button>
           </form>
           {aiDraft ? (
             <section className="dash-panel mt-4">
-              <h2>AI draft (review before submit)</h2>
+              <h2>{t('aiDraftTitle')}</h2>
               <p className="notice">{aiDraft.honesty}</p>
-              <p className="muted">Adapter: {aiDraft.adapter}</p>
+              <p className="muted">{t('aiDraftAdapter', { adapter: aiDraft.adapter ?? 'deterministic_dev' })}</p>
               <p style={{ whiteSpace: 'pre-wrap' }}>{aiDraft.summary}</p>
               <p style={{ whiteSpace: 'pre-wrap' }}>{aiDraft.approach}</p>
               {(aiDraft.clarifyingQuestions ?? []).length > 0 ? (
@@ -276,7 +334,7 @@ export default async function ProviderOpportunityDetailPage({
                 name="deliveryTimeline"
                 required
                 maxLength={200}
-                placeholder="6–8 weeks after deposit"
+                placeholder={t('deliveryTimelinePlaceholder')}
                 defaultValue={aiDraft?.deliveryTimelineDraft ?? ''}
               />
             </label>
@@ -285,7 +343,7 @@ export default async function ProviderOpportunityDetailPage({
               <textarea
                 name="commercialTerms"
                 rows={3}
-                placeholder="Payment schedule, MOQ, warranty, exclusions."
+                placeholder={t('commercialTermsPlaceholder')}
                 defaultValue={aiDraft?.commercialTermsDraft ?? ''}
               />
             </label>
@@ -301,7 +359,7 @@ export default async function ProviderOpportunityDetailPage({
 
       <div className="dash-action-buttons">
         <Link className="button ghost" href={`/support/new?opportunityId=${opportunityId}`}>
-          Support ticket
+          {t('supportTicket')}
         </Link>
         <Link className="button ghost" href="/opportunities">{t('back')}</Link>
       </div>

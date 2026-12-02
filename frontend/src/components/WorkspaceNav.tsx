@@ -29,12 +29,16 @@ export function WorkspaceNav({
   const tWorkspace = useTranslations('Workspace');
   const [open, setOpen] = useState(false);
 
-  // Unsigned auth/ops login shells must not dump desk links (or raw label keys).
-  const sourceLinks = !signedIn
-    ? (area === 'marketing' ? workspaceNav.marketing : [])
-    : area === 'marketing'
-      ? marketingSignedInNav
-      : workspaceNav[area];
+  // AuthShell + /ops gate pages use SiteHeader. Desk links belong in DashboardShell only.
+  // Never dump ops/customer/provider desk nav (or raw keys) into login/gate headers.
+  const sourceLinks =
+    area === 'auth' || area === 'ops'
+      ? []
+      : !signedIn
+        ? (area === 'marketing' ? workspaceNav.marketing : [])
+        : area === 'marketing'
+          ? marketingSignedInNav
+          : workspaceNav[area];
   const links = sourceLinks
     .filter((link) => {
       if (signedIn && (link.href === '/login' || link.href === '/register' || link.href === '/join')) {
@@ -47,55 +51,73 @@ export function WorkspaceNav({
       label: labels[link.labelKey] ?? link.labelKey
     }));
 
+  const authTools = signedIn ? (
+    <AccountMenu organizationName={activeOrganizationName} />
+  ) : area === 'ops' ? (
+    <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
+      {tCommon('signIn')}
+    </Link>
+  ) : (
+    <>
+      <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
+        {tCommon('signIn')}
+      </Link>
+      <Link href="/join" className="button primary" onClick={() => setOpen(false)}>
+        {tCommon('createAccount')}
+      </Link>
+    </>
+  );
+
   return (
     <div className="workspace-nav">
-      <button
-        type="button"
-        className="nav-toggle button ghost"
-        aria-expanded={open}
-        aria-controls="workspace-nav-panel"
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? tCommon('closeMenu') : tCommon('menu')}
-      </button>
-
-      <nav
-        id="workspace-nav-panel"
-        className={`workspace-nav-panel${open ? ' is-open' : ''}`}
-        aria-label={tWorkspace(workspaceLabels[area])}
-      >
-        {links.map((link) => (
-          <Link
-            key={`${link.href}-${link.labelKey}`}
-            href={link.href}
-            className="workspace-nav-link"
-            onClick={() => setOpen(false)}
-          >
-            {link.label}
-            {link.href === '/notifications' && unreadNotificationCount > 0 ? (
-              <span className="nav-unread-count" aria-label={`${unreadNotificationCount} unread`}>
-                {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-              </span>
-            ) : null}
-          </Link>
-        ))}
-
-        <div className="workspace-nav-tools">
-          <LanguageSwitcher />
-          {signedIn ? (
-            <AccountMenu organizationName={activeOrganizationName} />
-          ) : (
-            <>
-              <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
-                {tCommon('signIn')}
-              </Link>
-              <Link href="/join" className="button primary" onClick={() => setOpen(false)}>
-                {tCommon('createAccount')}
-              </Link>
-            </>
-          )}
+      <div className="workspace-nav-always">
+        <LanguageSwitcher />
+        <div
+          className={`workspace-nav-always-auth${links.length === 0 ? ' is-visible' : ''}`}
+        >
+          {authTools}
         </div>
-      </nav>
+      </div>
+
+      {links.length > 0 ? (
+        <button
+          type="button"
+          className="nav-toggle button ghost"
+          aria-expanded={open}
+          aria-controls="workspace-nav-panel"
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? tCommon('closeMenu') : tCommon('menu')}
+        </button>
+      ) : null}
+
+      {links.length > 0 ? (
+        <nav
+          id="workspace-nav-panel"
+          className={`workspace-nav-panel${open ? ' is-open' : ''}`}
+          aria-label={tWorkspace(workspaceLabels[area])}
+        >
+          {links.map((link) => (
+            <Link
+              key={`${link.href}-${link.labelKey}`}
+              href={link.href}
+              className="workspace-nav-link"
+              onClick={() => setOpen(false)}
+            >
+              {link.label}
+              {link.href === '/notifications' && unreadNotificationCount > 0 ? (
+                <span className="nav-unread-count" aria-label={`${unreadNotificationCount} unread`}>
+                  {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+
+          <div className="workspace-nav-tools workspace-nav-tools-mobile">
+            {authTools}
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
 }

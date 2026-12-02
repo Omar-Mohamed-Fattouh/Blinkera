@@ -420,11 +420,11 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | Field | Value |
 |---|---|
 | Branch | `exec/master-product-ai-discovery` |
-| Just finished | UI i18n cleanup (nav keys, dispute/SLA/CEO/finance EN↔AR); local wipe + 10k SYNTH users (5k buyer + 5k provider) + 1 CEO + staff; Tailwind @apply migration of `globals.css` (complex brand gradients only remaining); screen-verified AR CEO counts 5000/5000; pushed `exec/master-product-ai-discovery` |
-| Current task | Residual finance seed-label i18n; Nest shortlist/score write next |
-| Remaining unblocked | Nest shortlist/score; optional taxonomy editor product decision; residual EN seed-content labels in finance |
-| Last verified state | 2026-12-02: API **26/26**; Nest writes projects/prepare/publish/proposal draft+submit; CEO RTL activity bars fixed; local 10k SYNTH; branch pushed |
-| Failures | None open from this cycle |
+| Just finished | Nest negotiation GET/open + agreement draft/record Nest-first (API **36/36**); notification AR scrub |
+| Current task | Restart verify agreement Nest writes; residual seed EN org names; analysis EN templates |
+| Remaining unblocked | Residual analysis EN templates; taxonomy optional; Nest post/close negotiation writes |
+| Last verified state | 2026-12-02: API **36/36**; AR notifications/proposal/commerce/finance browser-checked |
+| Failures | Seed org display names still EN (`Blinkera Platform`); Paymob/email BLOCKED |
 | Blockers | Paymob credentials; production email; S3 optional; synthetic prod wipe forbidden |
 
 ## Acceptance criteria for “done” work

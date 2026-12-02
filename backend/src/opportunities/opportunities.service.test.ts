@@ -4,12 +4,14 @@ import { OpportunitiesService } from './opportunities.service.js';
 
 const listMatchedOpportunitiesForProvider = vi.hoisted(() => vi.fn());
 const listOpportunitiesForOps = vi.hoisted(() => vi.fn());
+const getOpportunityForOps = vi.hoisted(() => vi.fn());
 const prepareOpportunityFromProject = vi.hoisted(() => vi.fn());
 const publishOpportunity = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/opportunities', () => ({
   listMatchedOpportunitiesForProvider,
   listOpportunitiesForOps,
+  getOpportunityForOps,
   prepareOpportunityFromProject,
   publishOpportunity
 }));
@@ -30,6 +32,7 @@ describe('OpportunitiesService', () => {
   beforeEach(() => {
     listMatchedOpportunitiesForProvider.mockReset();
     listOpportunitiesForOps.mockReset();
+    getOpportunityForOps.mockReset();
     prepareOpportunityFromProject.mockReset();
     publishOpportunity.mockReset();
     service = new OpportunitiesService(database as never);
@@ -127,6 +130,64 @@ describe('OpportunitiesService', () => {
         status: 'draft',
         createdAt: createdAt.toISOString()
       }]
+    });
+  });
+
+  it('returns ops opportunity detail with matches and analysis', async () => {
+    const createdAt = new Date('2026-03-01T00:00:00.000Z');
+    getOpportunityForOps.mockResolvedValue({
+      status: 'ok',
+      opportunity: {
+        id: 'opp-1',
+        title: 'Need CNC',
+        publicBrief: 'Public brief text',
+        status: 'published',
+        categorySlug: 'manufacturing',
+        projectId: 'proj-1',
+        publishedAt: createdAt,
+        createdAt,
+        updatedAt: createdAt
+      },
+      projectName: 'Buyer project',
+      projectStatus: 'approved',
+      customerOrganizationId: 'org_buyer',
+      customerOrganizationName: 'Buyer Co',
+      matches: [{
+        id: 'match-1',
+        providerOrganizationId: 'org_provider',
+        providerName: 'Factory Co',
+        eligibilityReason: 'category match',
+        status: 'matched',
+        createdAt
+      }],
+      analysis: {
+        summary: 'Ready enough',
+        adapter: 'deterministic_dev',
+        completenessScore: 72,
+        suggestedCategorySlug: 'manufacturing',
+        items: [{
+          id: 'item-1',
+          kind: 'gap',
+          content: 'Clarify volume',
+          decision: 'pending'
+        }]
+      }
+    });
+
+    await expect(service.getForOps({
+      userId: 'ops-1',
+      opportunityId: 'opp-1'
+    })).resolves.toMatchObject({
+      status: 'ok',
+      source: 'nest',
+      opportunity: {
+        id: 'opp-1',
+        status: 'published',
+        publishedAt: createdAt.toISOString()
+      },
+      customerOrganizationName: 'Buyer Co',
+      matches: [{ providerName: 'Factory Co' }],
+      analysis: { adapter: 'deterministic_dev', completenessScore: 72 }
     });
   });
 

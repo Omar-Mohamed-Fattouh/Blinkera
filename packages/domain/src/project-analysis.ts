@@ -404,7 +404,9 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
             : 'optional' as const;
     const role = getCategorySourcingRole(entry.slug);
     return {
-      title: clip(`${entry.label}: ${role}`, 160),
+      // Keep titles short and category-led so locales can label the slug in UI
+      // without embedding English role prose into marketplace listings.
+      title: clip(entry.label, 160),
       description: clip(
         `For “${focus}”, Blinkera suggests a separate opportunity so providers who ${role.toLowerCase()} can compete without mixing other categories.`
       ),

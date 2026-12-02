@@ -96,4 +96,25 @@ export class ProposalsController {
       proposalId
     });
   }
+
+  @Post(':proposalId/withdraw')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Withdraw a provider proposal that is still editable (Nest write domain).'
+  })
+  @ApiBadRequestResponse({ description: 'Invalid transition or payload.' })
+  @ApiNotFoundResponse({ description: 'Proposal not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or opportunity:respond denied.' })
+  withdrawProposal(
+    @Req() request: AuthenticatedRequest,
+    @Param('proposalId') proposalId: string
+  ) {
+    return this.proposals.withdrawForActiveProvider({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      proposalId
+    });
+  }
 }

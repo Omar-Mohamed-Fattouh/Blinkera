@@ -67,11 +67,27 @@
   }
 
   .language-switcher {
-    @apply inline-flex items-center min-h-8 px-1.5 py-0.5 border-0 rounded-md bg-transparent text-muted text-[0.84rem] font-semibold cursor-pointer;
+    @apply inline-flex items-center gap-0.5 rounded-full border border-line bg-white p-0.5;
   }
 
-  .language-switcher:hover {
+  .language-switcher-option {
+    @apply inline-flex min-h-8 items-center gap-1.5 rounded-full border-0 bg-transparent px-2.5 py-1 text-[0.8rem] font-semibold text-muted cursor-pointer;
+  }
+
+  .language-switcher-option:hover:not(:disabled) {
     @apply text-ink bg-paper-deep;
+  }
+
+  .language-switcher-option.is-active {
+    @apply bg-accent text-white cursor-default;
+  }
+
+  .language-switcher-flag {
+    @apply block shrink-0 rounded-[2px] shadow-[0_0_0_1px_rgb(11_11_11_/_0.08)];
+  }
+
+  .language-switcher-code {
+    @apply tracking-wide;
   }
 
   a {
@@ -433,8 +449,12 @@
     @apply m-0 mt-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-muted-soft;
   }
 
+  .site-brand-link {
+    @apply inline-flex shrink-0 items-center;
+  }
+
   .brand-logo {
-    @apply inline-flex items-center gap-2.5 min-w-0;
+    @apply inline-flex items-center gap-2.5;
   }
 
   .brand-logo-mark {
@@ -442,7 +462,7 @@
   }
 
   .brand-logo-word {
-    @apply font-display font-bold tracking-tight leading-none truncate;
+    @apply font-display font-bold tracking-tight leading-none whitespace-nowrap;
   }
 
   .brand-logo-word.is-brand {
@@ -1186,7 +1206,19 @@
 }
 
 .workspace-nav {
-  @apply relative flex min-w-0 items-center justify-end;
+  @apply relative flex min-w-0 items-center justify-end gap-2;
+}
+
+.workspace-nav-always {
+  @apply flex items-center gap-2;
+}
+
+.workspace-nav-always-auth {
+  @apply hidden items-center gap-2;
+}
+
+.workspace-nav-always-auth.is-visible {
+  @apply flex;
 }
 
 .nav-toggle {
@@ -1222,7 +1254,7 @@
 }
 
 .workspace-nav-tools > .language-switcher {
-  @apply w-full;
+  @apply w-auto justify-center;
 }
 
 .workspace-nav-tools > .account-menu {
@@ -1288,6 +1320,14 @@
 
 @media (min-width: 1100px) {
   .nav-toggle {
+    @apply !hidden;
+  }
+
+  .workspace-nav-always-auth {
+    @apply flex;
+  }
+
+  .workspace-nav-tools-mobile {
     @apply !hidden;
   }
 

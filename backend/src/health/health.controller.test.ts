@@ -27,7 +27,22 @@ describe('HealthController', () => {
           auth: 'disabled',
           marketplaceApi: {
             status: 'partial',
-            migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'],
+            migrated: [
+              'projects',
+              'opportunities',
+              'proposals',
+              'ops-opportunities',
+              'ops-proposals',
+              'ops-proposal-evaluate',
+              'ops-proposal-shortlist',
+              'ops-proposal-detail',
+              'ops-opportunity-detail',
+              'ops-proposal-negotiation',
+              'ops-negotiation-open',
+              'ops-agreement-draft',
+              'ops-agreement-record',
+              'proposal-withdraw'
+            ],
             remaining: 'next_bff'
           }
         }
@@ -62,7 +77,22 @@ describe('HealthController', () => {
       expect(health.readiness.database).toBe('missing');
       expect(health.readiness.marketplaceApi).toEqual({
         status: 'partial',
-        migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'],
+        migrated: [
+          'projects',
+          'opportunities',
+          'proposals',
+          'ops-opportunities',
+          'ops-proposals',
+          'ops-proposal-evaluate',
+          'ops-proposal-shortlist',
+          'ops-proposal-detail',
+          'ops-opportunity-detail',
+          'ops-proposal-negotiation',
+          'ops-negotiation-open',
+          'ops-agreement-draft',
+          'ops-agreement-record',
+          'proposal-withdraw'
+        ],
         remaining: 'next_bff'
       });
     } finally {

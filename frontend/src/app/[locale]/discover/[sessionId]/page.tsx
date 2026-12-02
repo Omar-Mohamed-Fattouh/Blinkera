@@ -13,6 +13,14 @@ import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import { listAiMemoryItems } from '@blinkera/database/ai-platform';
 import {
+  discoveryAnswerLabel,
+  discoveryDimensionLabel,
+  discoveryOptionLabel,
+  discoveryQuestionPrompt,
+  discoveryQuestionWhy,
+  discoveryStageLabel
+} from '@/lib/i18n/discovery-labels';
+import {
   answerDiscoveryAction,
   generateBlueprintAction
 } from '@/lib/server/discovery-actions';
@@ -120,7 +128,9 @@ export default async function DiscoverSessionPage({
       <FormMessage error={query.error} notice={query.notice} />
       <p className="notice">{t('honesty')}</p>
       <ul className="summary-list">
-        <li><strong>{t('stage')}:</strong> {turn.completeness.stage}</li>
+        <li>
+          <strong>{t('stage')}:</strong> {discoveryStageLabel(t, turn.completeness.stage)}
+        </li>
         <li><strong>{t('completeness')}:</strong> {turn.completeness.score}%</li>
         <li><strong>{t('adapter')}:</strong> {turn.adapter}{turn.fallbackReason ? ` · ${turn.fallbackReason}` : ''}</li>
       </ul>
@@ -135,20 +145,28 @@ export default async function DiscoverSessionPage({
         <ul className="summary-list">
           {loaded.answers.map((row) => (
             <li key={row.questionId}>
-              <strong>{row.question}</strong>
-              <div>{row.skipped ? t('skipped') : row.answer}</div>
-              <div className="muted">{row.dimension} · {row.source}</div>
+              <strong>{discoveryQuestionPrompt(t, row.questionId, row.question)}</strong>
+              <div>
+                {row.skipped
+                  ? t('skipped')
+                  : discoveryAnswerLabel(t, row.questionId, row.answer)}
+              </div>
+              <div className="muted">
+                {discoveryDimensionLabel(t, row.dimension)} · {row.source}
+              </div>
             </li>
           ))}
         </ul>
       )}
 
-      {turn.completeness.criticalUnknowns.length > 0 ? (
+      {turn.completeness.missingEssentialQuestionIds.length > 0 ? (
         <>
           <h2>{t('missing')}</h2>
           <ul className="summary-list">
-            {turn.completeness.criticalUnknowns.map((item) => (
-              <li key={item}>{item}</li>
+            {turn.completeness.missingEssentialQuestionIds.map((questionId) => (
+              <li key={questionId}>
+                {discoveryQuestionPrompt(t, questionId, questionId)}
+              </li>
             ))}
           </ul>
         </>
@@ -157,8 +175,10 @@ export default async function DiscoverSessionPage({
       {turn.nextQuestion ? (
         <form action={answerDiscoveryAction} className="ops-req-form">
           <h2>{t('nextQuestion')}</h2>
-          <p>{turn.nextQuestion.prompt}</p>
-          <p className="muted">{t('why')}: {turn.nextQuestion.whyItMatters}</p>
+          <p>{discoveryQuestionPrompt(t, turn.nextQuestion.id, turn.nextQuestion.prompt)}</p>
+          <p className="muted">
+            {t('why')}: {discoveryQuestionWhy(t, turn.nextQuestion.id, turn.nextQuestion.whyItMatters)}
+          </p>
           <input type="hidden" name="sessionId" value={sessionId} />
           <input type="hidden" name="questionId" value={turn.nextQuestion.id} />
           <input type="hidden" name="question" value={turn.nextQuestion.prompt} />
@@ -169,7 +189,9 @@ export default async function DiscoverSessionPage({
               <select name="answer" defaultValue="">
                 <option value="">{t('choose')}</option>
                 {turn.nextQuestion.options.map((option) => (
-                  <option key={option} value={option}>{option}</option>
+                  <option key={option} value={option}>
+                    {discoveryOptionLabel(t, turn.nextQuestion!.id, option)}
+                  </option>
                 ))}
               </select>
             </label>

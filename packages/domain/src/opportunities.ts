@@ -68,17 +68,17 @@ export function buildOpportunityPublicBrief(input: {
   analysisSummary: string | null;
 }): string {
   const parts = [
-    `Project: ${input.projectName.trim()}`,
-    `Need: ${input.objective.trim()}`
+    `المشروع: ${input.projectName.trim()}`,
+    `الاحتياج: ${input.objective.trim()}`
   ];
   if (input.budget.trim()) {
-    parts.push(`Budget note: ${input.budget.trim()}`);
+    parts.push(`الميزانية: ${input.budget.trim()}`);
   }
   if (input.deadline.trim()) {
-    parts.push(`Timeline note: ${input.deadline.trim()}`);
+    parts.push(`الجدول: ${input.deadline.trim()}`);
   }
   if (input.analysisSummary?.trim()) {
-    parts.push(`Internal analysis note (sanitized): ${input.analysisSummary.trim()}`);
+    parts.push(`ملاحظة تحليل داخلية: ${input.analysisSummary.trim()}`);
   }
   return parts.join('\n').slice(0, 2000);
 }

@@ -63,7 +63,7 @@ async function main(): Promise<void> {
     if (!existingBuyer) {
       await db.insert(user).values({
         id: buyerUserId,
-        name: `SYNTH Buyer ${index}`,
+        name: `مشتري تجريبي ${index}`,
         email: `synth.buyer.${index}@example.invalid`,
         emailVerified: true
       });
@@ -76,7 +76,7 @@ async function main(): Promise<void> {
       });
       await db.insert(organization).values({
         id: buyerOrgId,
-        name: `SYNTH Buyer Org ${index}`,
+        name: `مشتري تجريبي ${index}`,
         slug: `synth-buyer-${index}`,
         kind: 'customer',
         createdAt: new Date()
@@ -91,10 +91,10 @@ async function main(): Promise<void> {
       await db.insert(projects).values({
         organizationId: buyerOrgId,
         createdByUserId: buyerUserId,
-        name: `SYNTH Project ${index}`,
-        objective: `Labeled synthetic buyer need ${index} for ${category.label}. Not a real customer.`,
+        name: `مشروع تجريبي ${index}`,
+        objective: `احتياج مشتري تجريبي ${index} لفئة ${category.label}. ليس عميلاً حقيقياً.`,
         budget: '10000.00',
-        deadline: '90 days',
+        deadline: '90 يوماً',
         status: 'draft'
       });
       createdBuyers += 1;
@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     if (!existingProvider) {
       await db.insert(user).values({
         id: providerUserId,
-        name: `SYNTH Provider ${index}`,
+        name: `مزود تجريبي ${index}`,
         email: `synth.provider.${index}@example.invalid`,
         emailVerified: true
       });
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
       });
       await db.insert(organization).values({
         id: providerOrgId,
-        name: `SYNTH Provider Org ${index}`,
+        name: `مزود تجريبي ${index}`,
         slug: `synth-provider-${index}`,
         kind: 'provider',
         createdAt: new Date()
@@ -131,10 +131,10 @@ async function main(): Promise<void> {
       });
       await db.insert(providerProfiles).values({
         organizationId: providerOrgId,
-        summary: `Labeled synthetic provider ${index}. Not a real supplier.`,
-        serviceArea: 'Synthetic Region',
+        summary: `مزود تجريبي ${index}. ليس مورداً حقيقياً.`,
+        serviceArea: 'منطقة تجريبية',
         status: 'listed',
-        legalName: `SYNTH Provider ${index} LLC`,
+        legalName: `مزود تجريبي ${index}`,
         verificationStatus: 'unverified',
         profileCompleteness: 40,
         updatedByUserId: providerUserId

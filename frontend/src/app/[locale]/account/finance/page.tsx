@@ -70,7 +70,7 @@ export default async function AccountFinancePage({
       <section className="mt-6">
         <h2>{t('transactionsTitle')}</h2>
         {transactions.status !== 'ok' || transactions.rows.length === 0 ? (
-          <p className="muted">No transactions for this organization.</p>
+          <p className="muted">{t('emptyTransactions')}</p>
         ) : (
           <ul className="stack-list">
             {transactions.rows.map((tx) => (
@@ -87,15 +87,15 @@ export default async function AccountFinancePage({
         <form action={createPaymentMethodAction} className="journey-form dash-panel mb-4">
           <div className="field">
             <label htmlFor="label">{t('methodLabel')}</label>
-            <input id="label" name="label" required defaultValue="Sandbox card" />
+            <input id="label" name="label" required defaultValue={t('methodLabelDefault')} />
           </div>
           <div className="field">
             <label htmlFor="methodType">{t('methodType')}</label>
-            <input id="methodType" name="methodType" required defaultValue="sandbox_card" />
+            <input id="methodType" name="methodType" required defaultValue={t('methodTypeDefault')} />
           </div>
           <div className="field">
             <label htmlFor="detailsMasked">{t('detailsMasked')}</label>
-            <input id="detailsMasked" name="detailsMasked" defaultValue="**** 4242" />
+            <input id="detailsMasked" name="detailsMasked" defaultValue={t('detailsMaskedDefault')} />
           </div>
           <label>
             <input type="checkbox" name="isDefault" value="1" defaultChecked /> {t('setDefault')}
@@ -109,7 +109,7 @@ export default async function AccountFinancePage({
             {methods.rows.map((method) => (
               <li key={method.id}>
                 {method.label} · {method.methodType} · {method.detailsMasked}
-                {method.isDefault ? ' · default' : ''}
+                {method.isDefault ? ` · ${t('methodIsDefault')}` : ''}
               </li>
             ))}
           </ul>
@@ -118,14 +118,22 @@ export default async function AccountFinancePage({
       <section className="mt-6">
         <h2>{t('payoutsTitle')}</h2>
         {payouts.status === 'forbidden' ? (
-          <p className="muted">Payouts appear for provider organizations only.</p>
+          <p className="muted">{t('payoutsProviderOnly')}</p>
         ) : payouts.status !== 'ok' || payouts.rows.length === 0 ? (
           <p className="muted">{t('emptyPayouts')}</p>
         ) : (
           <ul className="stack-list">
             {payouts.rows.map((payout) => (
               <li key={payout.id}>
-                Gross {payout.grossAmount} · Commission {payout.commissionAmount} · Net {payout.netAmount} {payout.currency}
+                {t('payoutLine', {
+                  grossLabel: t('grossAmount'),
+                  gross: payout.grossAmount,
+                  commissionLabel: t('commissionAmount'),
+                  commission: payout.commissionAmount,
+                  netLabel: t('netAmount'),
+                  net: payout.netAmount,
+                  currency: payout.currency
+                })}
                 <span className="muted"> — {payout.status}</span>
               </li>
             ))}

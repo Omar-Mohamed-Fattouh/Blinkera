@@ -34,8 +34,18 @@ import {
   recordAgreementForOps
 } from '@blinkera/database/negotiations';
 import { reviewProviderVerificationDocument } from '@blinkera/database/provider-documents';
+import {
+  createOpsAgreementDraftViaMarketplaceApi,
+  evaluateOpsProposalViaMarketplaceApi,
+  openOpsNegotiationViaMarketplaceApi,
+  prepareOpportunityViaMarketplaceApi,
+  publishOpportunityViaMarketplaceApi,
+  recordOpsAgreementViaMarketplaceApi,
+  shortlistOpsProposalViaMarketplaceApi
+} from './marketplace-api';
 import { readVerifiedAccount } from './organization-session';
 import { logServerError } from './logger';
+import { getTranslations } from 'next-intl/server';
 
 function formString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -69,13 +79,41 @@ export async function prepareOpportunityAction(formData: FormData) {
 
   try {
     const requirementId = formString(formData, 'requirementId');
+    const title = formString(formData, 'title') || undefined;
+    const publicBrief = formString(formData, 'publicBrief') || undefined;
+    const categorySlug = formString(formData, 'categorySlug') || undefined;
+
+    const nest = await prepareOpportunityViaMarketplaceApi({
+      projectId,
+      requirementId: requirementId || undefined,
+      title,
+      publicBrief,
+      categorySlug
+    });
+    if (nest.status === 'created') {
+      await redirectWithMessage(
+        `/admin/opportunities/${nest.opportunityId}`,
+        'notice',
+        'flash.adminPrepareCreated'
+      );
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.adminPrepareForbidden');
+    }
+    if (nest.status === 'conflict') {
+      await redirectWithMessage(path, 'error', 'flash.adminPrepareConflict');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.adminPrepareInvalidProject');
+    }
+
     const result = await prepareOpportunityFromProject(database(), {
       userId: access.userId,
       projectId,
       requirementId: requirementId || undefined,
-      title: formString(formData, 'title') || undefined,
-      publicBrief: formString(formData, 'publicBrief') || undefined,
-      categorySlug: formString(formData, 'categorySlug') || undefined
+      title,
+      publicBrief,
+      categorySlug
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.adminPrepareForbidden');
@@ -87,7 +125,11 @@ export async function prepareOpportunityAction(formData: FormData) {
       await redirectWithMessage(path, 'error', 'flash.adminPrepareConflict');
     }
     if (result.status === 'created') {
-      await redirectLocalized(`/admin/opportunities/${result.opportunity.id}?notice=${encodeURIComponent('Draft opportunity prepared. It is not published yet.')}`);
+      await redirectWithMessage(
+        `/admin/opportunities/${result.opportunity.id}`,
+        'notice',
+        'flash.adminPrepareCreated'
+      );
     }
   } catch (error) {
     unstable_rethrow(error);
@@ -102,6 +144,28 @@ export async function publishOpportunityAction(formData: FormData) {
   const access = await requirePlatformUser(path);
 
   try {
+    const nest = await publishOpportunityViaMarketplaceApi({ opportunityId });
+    if (nest.status === 'published') {
+      const t = await getTranslations('Flash');
+      await redirectWithMessage(
+        path,
+        'notice',
+        t('adminPublishSuccessWithCount', { count: nest.matchCount })
+      );
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/admin', 'error', 'flash.adminPublishForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/admin/opportunities', 'error', 'flash.adminOpportunityNotFound');
+    }
+    if (nest.status === 'missing_category') {
+      await redirectWithMessage(path, 'error', 'flash.adminPublishMissingCategory');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.adminPublishInvalid');
+    }
+
     const result = await publishOpportunity(database(), {
       userId: access.userId,
       opportunityId
@@ -119,7 +183,12 @@ export async function publishOpportunityAction(formData: FormData) {
       await redirectWithMessage(path, 'error', 'flash.adminPublishInvalid');
     }
     if (result.status === 'published') {
-      await redirectLocalized(`${path}?notice=${encodeURIComponent(`Opportunity published. ${result.matchCount} eligible provider match(es) stored.`)}`);
+      const t = await getTranslations('Flash');
+      await redirectWithMessage(
+        path,
+        'notice',
+        t('adminPublishSuccessWithCount', { count: result.matchCount })
+      );
     }
   } catch (error) {
     unstable_rethrow(error);
@@ -134,6 +203,20 @@ export async function evaluateProposalAction(formData: FormData) {
   const access = await requirePlatformUser(path);
 
   try {
+    const nest = await evaluateOpsProposalViaMarketplaceApi({ proposalId });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.proposalEvaluated');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalEvaluateForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.proposalEvaluateInvalid');
+    }
+
     const prepared = await prepareProposalEvaluationForOps(database(), {
       userId: access.userId,
       proposalId
@@ -194,12 +277,27 @@ export async function shortlistProposalAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const reason = formString(formData, 'reason');
 
   try {
+    const nest = await shortlistOpsProposalViaMarketplaceApi({ proposalId, reason });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.proposalShortlisted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalShortlistForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.proposalShortlistReason');
+    }
+
     const result = await shortlistProposalForOps(database(), {
       userId: access.userId,
       proposalId,
-      reason: formString(formData, 'reason')
+      reason
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalShortlistForbidden');
@@ -227,12 +325,27 @@ export async function openNegotiationAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const openingMessage = formString(formData, 'openingMessage');
 
   try {
+    const nest = await openOpsNegotiationViaMarketplaceApi({ proposalId, openingMessage });
+    if (nest.status === 'ok' || nest.status === 'conflict') {
+      await redirectWithMessage(path, 'notice', 'flash.negotiationOpened');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationInvalid');
+    }
+
     const result = await openNegotiationThreadForOps(database(), {
       userId: access.userId,
       proposalId,
-      openingMessage: formString(formData, 'openingMessage')
+      openingMessage
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
@@ -317,14 +430,36 @@ export async function createAgreementDraftAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const title = formString(formData, 'title');
+  const scopeSummary = formString(formData, 'scopeSummary');
+  const commercialTerms = formString(formData, 'commercialTerms');
 
   try {
+    const nest = await createOpsAgreementDraftViaMarketplaceApi({
+      proposalId,
+      title,
+      scopeSummary,
+      commercialTerms
+    });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.agreementDrafted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.agreementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.agreementInvalid');
+    }
+
     const result = await createAgreementDraftForOps(database(), {
       userId: access.userId,
       proposalId,
-      title: formString(formData, 'title'),
-      scopeSummary: formString(formData, 'scopeSummary'),
-      commercialTerms: formString(formData, 'commercialTerms')
+      title,
+      scopeSummary,
+      commercialTerms
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.agreementForbidden');
@@ -349,11 +484,26 @@ export async function recordAgreementAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const agreementId = formString(formData, 'agreementId');
 
   try {
+    const nest = await recordOpsAgreementViaMarketplaceApi({ proposalId, agreementId });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.agreementRecorded');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.agreementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.agreementNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.agreementInvalid');
+    }
+
     const result = await recordAgreementForOps(database(), {
       userId: access.userId,
-      agreementId: formString(formData, 'agreementId')
+      agreementId
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.agreementForbidden');

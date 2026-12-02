@@ -87,15 +87,15 @@ export default async function HomePage({
       <section className="landing-section">
         <div className="grid gap-4 md:grid-cols-3">
           <figure className="photo-card">
-            <img src="/images/factory.jpg" alt="Manufacturing facility" />
+            <img src="/images/factory.jpg" alt={t('step1Alt')} />
             <figcaption>{t('step1Title')}</figcaption>
           </figure>
           <figure className="photo-card">
-            <img src="/images/logistics.jpg" alt="Industrial logistics" />
+            <img src="/images/logistics.jpg" alt={t('step2Alt')} />
             <figcaption>{t('step2Title')}</figcaption>
           </figure>
           <figure className="photo-card">
-            <img src="/images/engineering.jpg" alt="Engineering and construction" />
+            <img src="/images/engineering.jpg" alt={t('step3Alt')} />
             <figcaption>{t('step3Title')}</figcaption>
           </figure>
         </div>

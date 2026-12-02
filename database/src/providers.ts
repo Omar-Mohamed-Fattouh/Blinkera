@@ -42,10 +42,9 @@ async function profileDetails<
   const categoryRows = await db
     .select({
       organizationId: providerProfileCategories.organizationId,
-      label: categories.label
+      slug: providerProfileCategories.categorySlug
     })
     .from(providerProfileCategories)
-    .innerJoin(categories, eq(categories.slug, providerProfileCategories.categorySlug))
     .where(inArray(providerProfileCategories.organizationId, organizationIds));
   const capabilityRows = await db
     .select({
@@ -59,7 +58,7 @@ async function profileDetails<
 
   for (const row of categoryRows) {
     const current = categoriesByOrganization.get(row.organizationId) ?? [];
-    current.push(row.label);
+    current.push(row.slug);
     categoriesByOrganization.set(row.organizationId, current);
   }
   for (const row of capabilityRows) {

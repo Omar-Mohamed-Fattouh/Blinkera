@@ -6,6 +6,10 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
+import {
+  agreementStatusLabel,
+  intermediaryDisclosureLabel
+} from '@/lib/i18n/marketplace-labels';
 import { submitProviderReviewAction } from '@/lib/server/agreement-actions';
 import { acceptFeeTermsAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -26,6 +30,7 @@ export default async function AgreementsPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Agreements');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const query = await searchParams;
 
   const access = await readActiveOrganization();
@@ -100,22 +105,29 @@ export default async function AgreementsPage({
               {rows.map((row) => (
                 <li key={row.id}>
                   <strong>{row.title}</strong>
-                  <span className="muted"> · {row.projectName} · v{row.versionNumber} · {row.status}</span>
+                  <span className="muted">
+                    {' '}· {row.projectName} · <span dir="ltr">v{row.versionNumber}</span> ·{' '}
+                    {agreementStatusLabel(tLabels, row.status)}
+                  </span>
                   <div>{row.customerPartyName} ↔ {row.providerPartyName}</div>
                   <div>{row.scopeSummary}</div>
-                  <div className="muted">{row.intermediaryDisclosure}</div>
+                  <div className="muted">
+                    {intermediaryDisclosureLabel(tLabels, row.intermediaryDisclosure)}
+                  </div>
                   <div className="dash-action-buttons mt-2">
-                    <Link className="button ghost" href={`/support/new?agreementId=${row.id}`}>Support ticket</Link>
+                    <Link className="button ghost" href={`/support/new?agreementId=${row.id}`}>
+                      {t('supportTicket')}
+                    </Link>
                   </div>
                   <form action={acceptFeeTermsAction} className="journey-form mt-2">
                     <input type="hidden" name="agreementId" value={row.id} />
                     <input
                       name="feeSummary"
                       required
-                      defaultValue="Progressive / policy fees acknowledged — not legal advice."
-                      aria-label="Fee summary"
+                      defaultValue={t('feeSummaryDefault')}
+                      aria-label={t('feeSummary')}
                     />
-                    <button type="submit" className="button ghost">Accept fee terms</button>
+                    <button type="submit" className="button ghost">{t('acceptFeeTerms')}</button>
                   </form>
                   {row.status === 'recorded' ? (
                     <form action={submitProviderReviewAction} className="ops-req-form mt-4">
@@ -130,7 +142,7 @@ export default async function AgreementsPage({
                         </select>
                       </label>
                       <label>
-                        <span>Quality</span>
+                        <span>{t('quality')}</span>
                         <select name="qualityRating" defaultValue="5">
                           {[5, 4, 3, 2, 1].map((value) => (
                             <option key={value} value={value}>{value}</option>
@@ -138,7 +150,7 @@ export default async function AgreementsPage({
                         </select>
                       </label>
                       <label>
-                        <span>Communication</span>
+                        <span>{t('communication')}</span>
                         <select name="communicationRating" defaultValue="5">
                           {[5, 4, 3, 2, 1].map((value) => (
                             <option key={value} value={value}>{value}</option>
@@ -146,7 +158,7 @@ export default async function AgreementsPage({
                         </select>
                       </label>
                       <label>
-                        <span>Timeliness</span>
+                        <span>{t('timeliness')}</span>
                         <select name="timelinessRating" defaultValue="5">
                           {[5, 4, 3, 2, 1].map((value) => (
                             <option key={value} value={value}>{value}</option>

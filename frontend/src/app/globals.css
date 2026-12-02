@@ -344,7 +344,7 @@
   }
 
   .join-path {
-    @apply grid gap-3 rounded-[16px] border border-line bg-paper-deep/60 p-5 text-left;
+    @apply grid gap-3 rounded-[16px] border border-line bg-paper-deep/60 p-5 text-start;
   }
 
   .join-path h2 {
@@ -356,7 +356,17 @@
   }
 
   .join-path ul {
-    @apply m-0 grid list-disc gap-1.5 py-1 pl-5 text-[0.9rem] text-charcoal;
+    @apply m-0 grid list-none gap-1.5 py-1 text-[0.9rem] text-charcoal;
+    padding-inline-start: 0;
+  }
+
+  .join-path li {
+    @apply relative ps-4;
+  }
+
+  .join-path li::before {
+    content: '•';
+    @apply absolute start-0 top-0 leading-normal text-charcoal;
   }
 
   .join-kicker {

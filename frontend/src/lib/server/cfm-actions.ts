@@ -40,7 +40,10 @@ import {
   requestRefund
 } from '@blinkera/database/payments';
 import { createPayoutDraft, transitionPayout } from '@blinkera/database/payouts';
-import { createReconciliationException } from '@blinkera/database/reconciliation';
+import {
+  createReconciliationException,
+  resolveReconciliationRecord
+} from '@blinkera/database/reconciliation';
 import {
   createSupportTicket,
   transitionSupportTicket,
@@ -436,6 +439,25 @@ export async function createReconciliationExceptionAction(formData: FormData) {
     currency: String(formData.get('currency') ?? 'EGP'),
     internalPaymentIntentId: String(formData.get('internalPaymentIntentId') ?? '') || null,
     notes: String(formData.get('notes') ?? '')
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/finance', 'notice', 'flash.reconciliationSaved');
+}
+
+export async function resolveReconciliationRecordAction(formData: FormData) {
+  const access = await requireUser();
+  const statusRaw = String(formData.get('status') ?? 'matched');
+  const status =
+    statusRaw === 'resolved' || statusRaw === 'written_off' ? statusRaw : 'matched';
+  const result = await resolveReconciliationRecord(db(), {
+    userId: access.userId,
+    recordId: String(formData.get('recordId') ?? ''),
+    status,
+    notes: String(formData.get('notes') ?? '') || undefined,
+    internalPaymentIntentId: String(formData.get('internalPaymentIntentId') ?? '') || null
   });
   if (result.status !== 'ok') {
     await redirectWithMessage('/finance', 'error', 'flash.actionFailed');

@@ -156,6 +156,54 @@ export function canDownloadMessageAttachment(input: {
   return canExternalParticipantSeeMessage(input.messageVisibility, input.viewerIsExternal);
 }
 
+export type ChatUnlockChecklistItem = {
+  key: string;
+  required: boolean;
+  met: boolean;
+};
+
+/** Operator-facing checklist for unlock policy conditions. */
+export function buildChatUnlockChecklist(input: ChatUnlockInput): ChatUnlockChecklistItem[] {
+  const policy = input.policy ?? {};
+  return [
+    {
+      key: 'providerSelected',
+      required: policy.requireProviderSelected ?? true,
+      met: input.providerSelected
+    },
+    {
+      key: 'proposalAccepted',
+      required: policy.requireProposalAccepted ?? false,
+      met: input.proposalAccepted
+    },
+    {
+      key: 'agreementRecorded',
+      required: policy.requireAgreementRecorded ?? true,
+      met: input.agreementRecorded || input.transactionActive
+    },
+    {
+      key: 'initialPayment',
+      required: policy.requireInitialPayment ?? false,
+      met: input.initialPaymentConfirmed
+    },
+    {
+      key: 'opsApproval',
+      required: policy.requireOpsApproval ?? true,
+      met: input.opsApprovedUnlock
+    },
+    {
+      key: 'transactionActive',
+      required: false,
+      met: input.transactionActive
+    },
+    {
+      key: 'shortlistClarification',
+      required: false,
+      met: input.shortlistClarificationEnabled
+    }
+  ];
+}
+
 export function canPostToConversationStatus(status: ConversationStatus): boolean {
   return status === 'open';
 }

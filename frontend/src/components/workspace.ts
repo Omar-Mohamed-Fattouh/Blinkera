@@ -61,6 +61,7 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   ops: [
     { href: '/admin', labelKey: 'operationsHome' },
     { href: '/ops/inbox', labelKey: 'opsInbox' },
+    { href: '/ops/audit', labelKey: 'adminCommerce' },
     { href: '/admin/opportunities', labelKey: 'adminOpportunities' },
     { href: '/admin/proposals', labelKey: 'adminProposals' },
     { href: '/admin/commerce', labelKey: 'adminCommerce' },

@@ -1,4 +1,4 @@
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { authorizePlatformAction } from './access';
@@ -78,6 +78,53 @@ export async function createReconciliationException<
       status: (input.status ?? 'unmatched').slice(0, 32),
       createdByUserId: input.userId
     })
+    .returning();
+
+  return { status: 'ok' as const, record: row };
+}
+
+export async function resolveReconciliationRecord<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    recordId: string;
+    status: 'matched' | 'resolved' | 'written_off';
+    notes?: string;
+    internalPaymentIntentId?: string | null;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:manage'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(reconciliationRecords)
+    .where(eq(reconciliationRecords.id, input.recordId))
+    .limit(1);
+  if (!existing) {
+    return { status: 'not_found' as const };
+  }
+
+  const [row] = await db
+    .update(reconciliationRecords)
+    .set({
+      status: input.status,
+      notes: input.notes !== undefined ? input.notes.trim().slice(0, 1000) : existing.notes,
+      internalPaymentIntentId:
+        input.internalPaymentIntentId !== undefined
+          ? input.internalPaymentIntentId || null
+          : existing.internalPaymentIntentId
+    })
+    .where(eq(reconciliationRecords.id, input.recordId))
     .returning();
 
   return { status: 'ok' as const, record: row };

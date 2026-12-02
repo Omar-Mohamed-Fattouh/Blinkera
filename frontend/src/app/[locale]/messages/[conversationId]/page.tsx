@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getConversationDetail, markConversationRead } from '@blinkera/database/conversations';
+import { buildChatUnlockChecklist } from '@blinkera/domain/conversations';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import {
@@ -108,6 +109,29 @@ export default async function ConversationPage({
         Status {detail.conversation.status}
         {detail.conversation.unlockStage ? ` · stage ${detail.conversation.unlockStage}` : ''}
       </p>
+      {isBuyerProvider ? (
+        <section className="dash-panel mt-4 mb-4">
+          <h2>{t('unlockChecklist')}</h2>
+          <ul className="summary-list">
+            {buildChatUnlockChecklist({
+              providerSelected: Boolean(detail.conversation.proposalId),
+              proposalAccepted: Boolean(detail.conversation.proposalId),
+              agreementRecorded: Boolean(detail.conversation.agreementId),
+              initialPaymentConfirmed: false,
+              opsApprovedUnlock: Boolean(detail.conversation.unlockApprovedAt),
+              transactionActive: detail.conversation.status === 'open',
+              transactionTerminal: detail.conversation.status === 'archived' || detail.conversation.status === 'closed',
+              shortlistClarificationEnabled: detail.conversation.shortlistClarificationEnabled
+            }).map((item) => (
+              <li key={item.key}>
+                {item.key}: {item.met ? t('checklistMet') : t('checklistPending')}
+                {' · '}
+                {item.required ? t('checklistRequired') : t('checklistOptional')}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ul className="stack-list">
         {detail.messages.map((message) => (
           <li key={message.id} className={message.visibility === 'internal' ? 'internal-note' : undefined}>
@@ -171,16 +195,16 @@ export default async function ConversationPage({
           <form action={syncChatUnlockAction}>
             <input type="hidden" name="conversationId" value={conversationId} />
             <input type="hidden" name="opsApproved" value="1" />
-            <button type="submit" className="button ghost">Sync unlock from live state</button>
+            <button type="submit" className="button ghost">{t('syncUnlock')}</button>
           </form>
           <form action={setShortlistClarificationAction}>
             <input type="hidden" name="conversationId" value={conversationId} />
             <input type="hidden" name="enabled" value="1" />
-            <button type="submit" className="button ghost">Enable shortlist clarification</button>
+            <button type="submit" className="button ghost">{t('enableShortlist')}</button>
           </form>
           <form action={archiveConversationAction}>
             <input type="hidden" name="conversationId" value={conversationId} />
-            <button type="submit" className="button ghost">Archive</button>
+            <button type="submit" className="button ghost">{t('archiveConversation')}</button>
           </form>
         </div>
       ) : null}

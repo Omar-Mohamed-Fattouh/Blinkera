@@ -1614,6 +1614,23 @@
     "emptyPaymentMethods": "No saved payment methods.",
     "updateSla": "Save SLA target",
     "firstResponseHours": "First response hours",
-    "resolutionHours": "Resolution hours"
+    "resolutionHours": "Resolution hours",
+    "assigneeUserId": "Assignee user ID",
+    "reason": "Reason",
+    "updateTicket": "Update ticket",
+    "resolveReconciliation": "Resolve exception",
+    "auditTitle": "Commercial audit log",
+    "auditLede": "Immutable commercial events separate from chat messages. No fabricated settlements.",
+    "emptyAudit": "No commercial audit events yet.",
+    "unlockChecklist": "Unlock checklist",
+    "checklistRequired": "required",
+    "checklistOptional": "optional",
+    "checklistMet": "met",
+    "checklistPending": "pending",
+    "syncUnlock": "Sync unlock from live state",
+    "enableShortlist": "Enable shortlist clarification",
+    "archiveConversation": "Archive",
+    "policiesHeading": "Policies",
+    "createProgressivePolicy": "Create progressive policy"
   }
 }

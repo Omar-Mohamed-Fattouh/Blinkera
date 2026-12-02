@@ -25,6 +25,7 @@ import {
   ensureDemoProgressivePolicyAction,
   previewProgressiveCalculationAction,
   requestRefundAction,
+  resolveReconciliationRecordAction,
   transitionPayoutAction,
   upsertChatUnlockPolicyAction
 } from '@/lib/server/cfm-actions';
@@ -110,7 +111,7 @@ export default async function FinanceWorkspacePage({
           </form>
           <form action={createProgressivePolicyAction}>
             <input type="hidden" name="name" value="Finance progressive policy" />
-            <button type="submit" className="button ghost">Create progressive policy</button>
+            <button type="submit" className="button ghost">{t('createProgressivePolicy')}</button>
           </form>
           <form action={previewProgressiveCalculationAction} className="inline-form">
             <input name="projectValue" defaultValue="500000.00" aria-label={t('projectValue')} />
@@ -120,7 +121,7 @@ export default async function FinanceWorkspacePage({
       </section>
 
       <section className="mt-8">
-        <h2>Policies</h2>
+        <h2>{t('policiesHeading')}</h2>
         {policies.status !== 'ok' ? (
           <p className="muted">Unavailable</p>
         ) : (
@@ -205,6 +206,18 @@ export default async function FinanceWorkspacePage({
             {reconciliation.rows.map((row) => (
               <li key={row.id}>
                 {row.status} · {row.source}/{row.externalReference} · {row.amount} {row.currency}
+                {row.status === 'unmatched' ? (
+                  <form action={resolveReconciliationRecordAction} className="inline-form mt-2">
+                    <input type="hidden" name="recordId" value={row.id} />
+                    <select name="status" defaultValue="matched">
+                      <option value="matched">matched</option>
+                      <option value="resolved">resolved</option>
+                      <option value="written_off">written_off</option>
+                    </select>
+                    <input name="internalPaymentIntentId" placeholder="Payment intent ID" />
+                    <button type="submit" className="button ghost">{t('resolveReconciliation')}</button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>

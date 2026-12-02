@@ -119,7 +119,7 @@ export default async function SupportTicketDetailPage({
             </form>
           ) : null}
           <p className="mt-2">
-            <Link href={`/messages/${detail.ticket.conversationId}`} className="text-link">Open conversation</Link>
+            <Link href={`/messages/${detail.ticket.conversationId}`} className="text-link">{t('openConversation')}</Link>
           </p>
         </section>
       ) : null}
@@ -128,7 +128,7 @@ export default async function SupportTicketDetailPage({
           <input type="hidden" name="ticketId" value={detail.ticket.id} />
           <div className="field">
             <label htmlFor="newStatus">{t('status')}</label>
-            <select id="newStatus" name="newStatus" defaultValue="IN_PROGRESS">
+            <select id="newStatus" name="newStatus" defaultValue={detail.ticket.status}>
               <option value="OPEN">OPEN</option>
               <option value="ASSIGNED">ASSIGNED</option>
               <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -140,10 +140,38 @@ export default async function SupportTicketDetailPage({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="reason">Reason</label>
+            <label htmlFor="priority">{t('priority')}</label>
+            <select id="priority" name="priority" defaultValue={detail.ticket.priority}>
+              <option value="LOW">LOW</option>
+              <option value="NORMAL">NORMAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="URGENT">URGENT</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="team">{t('team')}</label>
+            <select id="team" name="team" defaultValue={detail.ticket.team ?? ''}>
+              <option value="">—</option>
+              <option value="support">support</option>
+              <option value="ops">ops</option>
+              <option value="finance">finance</option>
+              <option value="fraud">fraud</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="assigneeUserId">{t('assigneeUserId')}</label>
+            <input
+              id="assigneeUserId"
+              name="assigneeUserId"
+              defaultValue={detail.ticket.assigneeUserId ?? access.userId}
+              placeholder={access.userId}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="reason">{t('reason')}</label>
             <input id="reason" name="reason" maxLength={1000} />
           </div>
-          <button type="submit" className="primary">Update ticket</button>
+          <button type="submit" className="primary">{t('updateTicket')}</button>
         </form>
       ) : null}
     </DashboardShell>

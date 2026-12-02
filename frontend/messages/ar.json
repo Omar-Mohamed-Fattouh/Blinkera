@@ -1612,6 +1612,23 @@
     "emptyPaymentMethods": "لا وسائل دفع محفوظة.",
     "updateSla": "حفظ هدف SLA",
     "firstResponseHours": "ساعات أول رد",
-    "resolutionHours": "ساعات الحل"
+    "resolutionHours": "ساعات الحل",
+    "assigneeUserId": "معرّف المستخدم المعيَّن",
+    "reason": "السبب",
+    "updateTicket": "تحديث التذكرة",
+    "resolveReconciliation": "حل الاستثناء",
+    "auditTitle": "سجل التدقيق التجاري",
+    "auditLede": "أحداث تجارية غير قابلة للتغيير ومنفصلة عن رسائل المحادثة. بلا تسويات ملفّقة.",
+    "emptyAudit": "لا أحداث تدقيق تجاري بعد.",
+    "unlockChecklist": "قائمة شروط فتح المحادثة",
+    "checklistRequired": "مطلوب",
+    "checklistOptional": "اختياري",
+    "checklistMet": "مكتمل",
+    "checklistPending": "معلّق",
+    "syncUnlock": "مزامنة الفتح من الحالة الحية",
+    "enableShortlist": "تفعيل توضيح القائمة المختصرة",
+    "archiveConversation": "أرشفة",
+    "policiesHeading": "السياسات",
+    "createProgressivePolicy": "إنشاء سياسة تصاعدية"
   }
 }

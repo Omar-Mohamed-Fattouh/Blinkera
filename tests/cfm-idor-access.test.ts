@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildChatUnlockChecklist,
   canDownloadMessageAttachment,
   canExternalParticipantSeeMessage,
   evaluateChatUnlock
@@ -92,6 +93,28 @@ describe('CFM access boundaries', () => {
       }
     });
     expect(allowed.canPost).toBe(true);
+  });
+
+  it('exposes unlock checklist requirements for operators', () => {
+    const checklist = buildChatUnlockChecklist({
+      providerSelected: true,
+      proposalAccepted: false,
+      agreementRecorded: false,
+      initialPaymentConfirmed: false,
+      opsApprovedUnlock: false,
+      transactionActive: false,
+      transactionTerminal: false,
+      shortlistClarificationEnabled: true,
+      policy: {
+        requireAgreementRecorded: true,
+        requireOpsApproval: true,
+        requireInitialPayment: false
+      }
+    });
+    expect(checklist.find((item) => item.key === 'providerSelected')?.met).toBe(true);
+    expect(checklist.find((item) => item.key === 'agreementRecorded')?.required).toBe(true);
+    expect(checklist.find((item) => item.key === 'agreementRecorded')?.met).toBe(false);
+    expect(checklist.find((item) => item.key === 'opsApproval')?.met).toBe(false);
   });
 
   it('keeps finance and support from marketplace write grants', () => {

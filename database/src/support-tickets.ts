@@ -12,6 +12,7 @@ import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createConversation, postConversationMessage } from './conversations';
 import { createOrganizationNotifications } from './notifications';
 import {
+  slaTargets,
   supportTicketEvents,
   supportTickets,
   ticketCategories
@@ -186,7 +187,13 @@ export async function listSupportTicketsForOps<
   input: {
     userId: string;
     statuses?: SupportTicketStatus[];
+    priorities?: SupportTicketPriority[];
+    team?: SupportTeam | null;
+    categorySlug?: string | null;
+    projectId?: string | null;
     unassignedOnly?: boolean;
+    assigneeUserId?: string | null;
+    query?: string | null;
     limit?: number;
   }
 ) {
@@ -202,15 +209,52 @@ export async function listSupportTicketsForOps<
     .select()
     .from(supportTickets)
     .orderBy(desc(supportTickets.updatedAt))
-    .limit(input.limit ?? 100);
+    .limit(Math.min(input.limit ?? 100, 200));
 
   if (input.statuses?.length) {
     rows = rows.filter((row) => input.statuses!.includes(row.status as SupportTicketStatus));
   }
+  if (input.priorities?.length) {
+    rows = rows.filter((row) => input.priorities!.includes(row.priority as SupportTicketPriority));
+  }
   if (input.unassignedOnly) {
     rows = rows.filter((row) => !row.assigneeUserId);
   }
+  if (input.assigneeUserId) {
+    rows = rows.filter((row) => row.assigneeUserId === input.assigneeUserId);
+  }
+  if (input.team) {
+    rows = rows.filter((row) => row.team === input.team);
+  }
+  if (input.categorySlug) {
+    rows = rows.filter((row) => row.categorySlug === input.categorySlug);
+  }
+  if (input.projectId) {
+    rows = rows.filter((row) => row.projectId === input.projectId);
+  }
+  if (input.query?.trim()) {
+    const q = input.query.trim().toLowerCase();
+    rows = rows.filter(
+      (row) => row.title.toLowerCase().includes(q) || row.description.toLowerCase().includes(q)
+    );
+  }
 
+  return { status: 'ok' as const, rows };
+}
+
+export async function listSlaTargets<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: { userId: string }) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'support:ticket:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+  const rows = await db.select().from(slaTargets).orderBy(asc(slaTargets.priority));
   return { status: 'ok' as const, rows };
 }
 

@@ -132,9 +132,10 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | CFM-10 | Disputes + review depth | **COMPLETED** (disputes workflow; reviews unchanged) |
 | CFM-11 | Finance + CEO dashboard wiring | **COMPLETED** (GMV vs earned vs collected) |
 | CFM-12 | Hardening + GitHub push | **COMPLETED** |
+| CFM-13 | Gap closure vs full prompt (attachments ACL, filters, disputes UI, profiles, refunds, audit events, i18n AR, IDOR tests, migration `0027`) | **COMPLETED** |
 
 **Reuse:** negotiation threads, notifications, clarifications, flat commission/ledger, agreements, work history/reviews, CEO ledger reads, Admin≠CEO seats.  
-**Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers, transactions/milestones, sandbox payments, payouts, support/finance roles.
+**Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers, transactions/milestones, sandbox payments, payouts, support/finance roles, buyer profiles, disputes detail, ops filters, commercial audit events, multi-dimension reviews, AR CFM strings.
 
 ## Progress
 

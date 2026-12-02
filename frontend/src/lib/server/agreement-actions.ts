@@ -26,6 +26,10 @@ export async function submitProviderReviewAction(formData: FormData) {
   }
 
   const rating = Number(formString(formData, 'rating'));
+  const optionalDim = (name: string) => {
+    const raw = formString(formData, name);
+    return raw ? Number(raw) : undefined;
+  };
   try {
     const result = await submitProviderReviewForAgreement(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
@@ -34,7 +38,12 @@ export async function submitProviderReviewAction(formData: FormData) {
         organizationId: access.organizationId,
         agreementId: formString(formData, 'agreementId'),
         rating,
-        body: formString(formData, 'body')
+        body: formString(formData, 'body'),
+        qualityRating: optionalDim('qualityRating'),
+        communicationRating: optionalDim('communicationRating'),
+        timelinessRating: optionalDim('timelinessRating'),
+        professionalismRating: optionalDim('professionalismRating'),
+        valueRating: optionalDim('valueRating')
       }
     );
     if (result.status === 'forbidden') {

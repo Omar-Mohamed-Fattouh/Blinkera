@@ -145,14 +145,43 @@ export async function createCommerceTransactionFromAgreement<
     reason: 'Commerce transaction created from recorded agreement'
   });
 
+  const half = (() => {
+    const match = input.agreedAmount.match(/^([0-9]+)(?:\.([0-9]{1,2}))?$/);
+    if (!match) return input.agreedAmount;
+    const cents = Number(match[1]) * 100 + Number((match[2] ?? '00').padEnd(2, '0').slice(0, 2));
+    const first = Math.floor(cents / 2);
+    const rest = cents - first;
+    const fmt = (value: number) => `${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}`;
+    return { first: fmt(first), rest: fmt(rest) };
+  })();
+
   await db.insert(transactionMilestones).values([
     {
       commerceTransactionId: tx.id,
       title: 'Initial deposit',
       description: 'Initial commercial commitment',
-      amount: input.agreedAmount,
+      amount: typeof half === 'string' ? half : half.first,
+      completionCriteria: 'Buyer confirms commercial commitment',
       status: 'pending',
       sortOrder: 10
+    },
+    {
+      commerceTransactionId: tx.id,
+      title: 'Delivery',
+      description: 'Delivery / production milestone',
+      amount: typeof half === 'string' ? '0.00' : half.rest,
+      completionCriteria: 'Evidence of delivery submitted',
+      status: 'pending',
+      sortOrder: 20
+    },
+    {
+      commerceTransactionId: tx.id,
+      title: 'Final acceptance',
+      description: 'Buyer final acceptance',
+      amount: '0.00',
+      completionCriteria: 'Buyer accepts delivery',
+      status: 'pending',
+      sortOrder: 30
     }
   ]);
 

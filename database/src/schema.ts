@@ -855,7 +855,13 @@ export const providerReviews = pgTable('provider_reviews', {
   customerOrganizationId: text('customer_organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
   agreementId: uuid('agreement_id').notNull().references(() => agreements.id, { onDelete: 'restrict' }),
   rating: integer('rating').notNull(),
+  qualityRating: integer('quality_rating'),
+  communicationRating: integer('communication_rating'),
+  professionalismRating: integer('professionalism_rating'),
+  timelinessRating: integer('timeliness_rating'),
+  valueRating: integer('value_rating'),
   body: varchar('body', { length: 1000 }).notNull().default(''),
+  providerResponse: varchar('provider_response', { length: 1000 }),
   published: boolean('published').notNull().default(true),
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -1290,6 +1296,95 @@ export const disputes = pgTable('disputes', {
   check('disputes_category_check', sql`${table.category} in (${disputeCategorySql})`),
   check('disputes_status_check', sql`${table.status} in (${disputeStatusSql})`)
 ]);
+
+export const chatUnlockPolicies = pgTable('chat_unlock_policies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  version: varchar('version', { length: 40 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  requireProviderSelected: boolean('require_provider_selected').notNull().default(true),
+  requireProposalAccepted: boolean('require_proposal_accepted').notNull().default(false),
+  requireAgreementRecorded: boolean('require_agreement_recorded').notNull().default(true),
+  requireInitialPayment: boolean('require_initial_payment').notNull().default(false),
+  requireOpsApproval: boolean('require_ops_approval').notNull().default(true),
+  allowShortlistClarification: boolean('allow_shortlist_clarification').notNull().default(true),
+  completedReadOnly: boolean('completed_read_only').notNull().default(true),
+  active: boolean('active').notNull().default(true),
+  createdByUserId: text('created_by_user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const slaTargets = pgTable('sla_targets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  priority: varchar('priority', { length: 16 }).notNull().unique(),
+  firstResponseHours: integer('first_response_hours').notNull(),
+  resolutionHours: integer('resolution_hours').notNull(),
+  active: boolean('active').notNull().default(true),
+  updatedByUserId: text('updated_by_user_id').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const commercialAuditEvents = pgTable('commercial_audit_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  eventKind: varchar('event_kind', { length: 60 }).notNull(),
+  conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+  agreementId: uuid('agreement_id').references(() => agreements.id, { onDelete: 'set null' }),
+  commerceTransactionId: uuid('commerce_transaction_id').references(() => commerceTransactions.id, { onDelete: 'set null' }),
+  proposalId: uuid('proposal_id').references(() => proposals.id, { onDelete: 'set null' }),
+  actorUserId: text('actor_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  summary: varchar('summary', { length: 500 }).notNull(),
+  payloadJson: text('payload_json').notNull().default('{}'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('commercial_audit_events_created_idx').on(table.createdAt)
+]);
+
+export const messageReports = pgTable('message_reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  messageId: uuid('message_id').notNull().references(() => conversationMessages.id, { onDelete: 'cascade' }),
+  reporterUserId: text('reporter_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  reason: varchar('reason', { length: 1000 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const feeTermAcceptances = pgTable('fee_term_acceptances', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  agreementId: uuid('agreement_id').notNull().references(() => agreements.id, { onDelete: 'restrict' }),
+  organizationId: text('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  feeSummary: varchar('fee_summary', { length: 2000 }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const notificationPreferences = pgTable('notification_preferences', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  inAppEnabled: boolean('in_app_enabled').notNull().default(true),
+  emailEnabled: boolean('email_enabled').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const reconciliationRecords = pgTable('reconciliation_records', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  source: varchar('source', { length: 40 }).notNull(),
+  externalReference: varchar('external_reference', { length: 160 }).notNull(),
+  internalPaymentIntentId: uuid('internal_payment_intent_id').references(() => paymentIntents.id, { onDelete: 'set null' }),
+  amount: varchar('amount', { length: 32 }).notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull().default('unmatched'),
+  notes: varchar('notes', { length: 1000 }).notNull().default(''),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const buyerProfiles = pgTable('buyer_profiles', {
+  organizationId: text('organization_id').primaryKey().references(() => organization.id, { onDelete: 'cascade' }),
+  displayName: varchar('display_name', { length: 160 }).notNull().default(''),
+  industry: varchar('industry', { length: 120 }).notNull().default(''),
+  location: varchar('location', { length: 160 }).notNull().default(''),
+  businessDescription: varchar('business_description', { length: 2000 }).notNull().default(''),
+  imageUrl: varchar('image_url', { length: 500 }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
 
 export const authSchema = {
   user,

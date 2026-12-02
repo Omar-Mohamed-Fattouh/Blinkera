@@ -36,6 +36,8 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   customer: [
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/support', labelKey: 'support' },
+    { href: '/messages', labelKey: 'messages' },
+    { href: '/account/profile', labelKey: 'workspaces' },
     { href: '/projects', labelKey: 'myProjects' },
     { href: '/projects/new', labelKey: 'newProject' },
     { href: '/clarifications', labelKey: 'clarifications' },

@@ -490,6 +490,9 @@ export default async function ProjectPage({
         <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
           {t('viewRecommendations')}
         </Link>
+        <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
+          Support ticket
+        </Link>
         <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
       </div>
     </DashboardShell>

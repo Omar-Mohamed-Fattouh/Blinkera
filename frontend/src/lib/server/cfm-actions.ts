@@ -3,12 +3,19 @@
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
+  addMessageAttachment,
   approveBuyerProviderChatUnlock,
+  archiveConversation,
+  createScopedOpsConversation,
   getConversationDetail,
   markConversationRead,
   postConversationMessage,
-  setShortlistClarification
+  reportConversationMessage,
+  setShortlistClarification,
+  syncBuyerProviderUnlockFromState
 } from '@blinkera/database/conversations';
+import { recordCommercialAuditEvent } from '@blinkera/database/commercial-audit';
+import { upsertBuyerProfile } from '@blinkera/database/buyer-profiles';
 import {
   createCommerceTransactionFromAgreement,
   transitionCommerceTransaction,
@@ -132,18 +139,143 @@ export async function markConversationReadAction(conversationId: string) {
 export async function unlockBuyerProviderChatAction(formData: FormData) {
   const access = await requireUser();
   const conversationId = String(formData.get('conversationId') ?? '');
-  const result = await approveBuyerProviderChatUnlock(db(), {
+  const approved = await approveBuyerProviderChatUnlock(db(), {
     userId: access.userId,
     conversationId,
     agreementRecorded: formData.get('agreementRecorded') === '1',
     initialPaymentConfirmed: formData.get('initialPaymentConfirmed') === '1',
     transactionActive: formData.get('transactionActive') === '1'
   });
+  if (approved.status !== 'ok') {
+    await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
+    return;
+  }
+  await syncBuyerProviderUnlockFromState(db(), {
+    userId: access.userId,
+    conversationId,
+    opsApprovedUnlock: true
+  });
+  await recordCommercialAuditEvent(db(), {
+    actorUserId: access.userId,
+    eventKind: 'chat_unlocked',
+    summary: 'Buyer–provider chat unlock approved',
+    conversationId,
+    payload: { decision: approved.decision }
+  });
+  await redirectWithMessage(`/messages/${conversationId}`, 'notice', 'flash.chatUnlocked');
+}
+
+export async function syncChatUnlockAction(formData: FormData) {
+  const access = await requireUser();
+  const conversationId = String(formData.get('conversationId') ?? '');
+  const result = await syncBuyerProviderUnlockFromState(db(), {
+    userId: access.userId,
+    conversationId,
+    opsApprovedUnlock: formData.get('opsApproved') === '1'
+  });
   if (result.status !== 'ok') {
     await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
     return;
   }
   await redirectWithMessage(`/messages/${conversationId}`, 'notice', 'flash.chatUnlocked');
+}
+
+export async function reportMessageAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  const conversationId = String(formData.get('conversationId') ?? '');
+  const result = await reportConversationMessage(db(), {
+    userId: access.userId,
+    organizationId: active.status === 'ready' ? active.organizationId : null,
+    messageId: String(formData.get('messageId') ?? ''),
+    reason: String(formData.get('reason') ?? '')
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/messages/${conversationId}`, 'notice', 'flash.messageReported');
+}
+
+export async function addAttachmentAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  const conversationId = String(formData.get('conversationId') ?? '');
+  const fileName = String(formData.get('fileName') ?? 'document.pdf');
+  const mimeType = String(formData.get('mimeType') ?? 'application/pdf');
+  const sizeBytes = Number(formData.get('sizeBytes') ?? 1024);
+  const result = await addMessageAttachment(db(), {
+    userId: access.userId,
+    organizationId: active.status === 'ready' ? active.organizationId : null,
+    messageId: String(formData.get('messageId') ?? ''),
+    fileName,
+    mimeType,
+    sizeBytes,
+    storageKey: `local/${access.userId}/${Date.now()}-${fileName}`
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/messages/${conversationId}`, 'notice', 'flash.attachmentAdded');
+}
+
+export async function archiveConversationAction(formData: FormData) {
+  const access = await requireUser();
+  const conversationId = String(formData.get('conversationId') ?? '');
+  const result = await archiveConversation(db(), {
+    userId: access.userId,
+    conversationId
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage(`/ops/inbox`, 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/ops/inbox`, 'notice', 'flash.conversationArchived');
+}
+
+export async function createOpsConversationAction(formData: FormData) {
+  const access = await requireUser();
+  const type = String(formData.get('type') ?? 'PROJECT_BUYER_OPERATIONS') as
+    | 'PROJECT_BUYER_OPERATIONS'
+    | 'PROJECT_PROVIDER_OPERATIONS'
+    | 'INTERNAL_OPERATIONS';
+  const result = await createScopedOpsConversation(db(), {
+    userId: access.userId,
+    type,
+    organizationId: String(formData.get('organizationId') ?? ''),
+    subject: String(formData.get('subject') ?? 'Operations conversation'),
+    projectId: String(formData.get('projectId') ?? '') || null,
+    opportunityId: String(formData.get('opportunityId') ?? '') || null,
+    proposalId: String(formData.get('proposalId') ?? '') || null
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/ops/inbox', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/messages/${result.conversation.id}`, 'notice', 'flash.messageSent');
+}
+
+export async function saveBuyerProfileAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+  const result = await upsertBuyerProfile(db(), {
+    userId: access.userId,
+    organizationId: active.organizationId,
+    displayName: String(formData.get('displayName') ?? ''),
+    industry: String(formData.get('industry') ?? ''),
+    location: String(formData.get('location') ?? ''),
+    businessDescription: String(formData.get('businessDescription') ?? '')
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/account/profile', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/account/profile', 'notice', 'flash.profileSaved');
 }
 
 export async function setShortlistClarificationAction(formData: FormData) {
@@ -222,9 +354,10 @@ export async function createCommissionOverrideAction(formData: FormData) {
 
 export async function createTransactionFromAgreementAction(formData: FormData) {
   const access = await requireUser();
+  const agreementId = String(formData.get('agreementId') ?? '');
   const result = await createCommerceTransactionFromAgreement(db(), {
     userId: access.userId,
-    agreementId: String(formData.get('agreementId') ?? ''),
+    agreementId,
     agreedAmount: String(formData.get('agreedAmount') ?? ''),
     currency: String(formData.get('currency') ?? 'EGP')
   });
@@ -233,6 +366,15 @@ export async function createTransactionFromAgreementAction(formData: FormData) {
     return;
   }
   const id = result.status === 'ok' || result.status === 'exists' ? result.transaction.id : '';
+  if (result.status === 'ok') {
+    await recordCommercialAuditEvent(db(), {
+      actorUserId: access.userId,
+      eventKind: 'transaction_created',
+      summary: `Commerce transaction created from agreement ${agreementId}`,
+      agreementId,
+      commerceTransactionId: id
+    });
+  }
   await redirectWithMessage(`/transactions/${id}`, 'notice', 'flash.transactionReady');
 }
 
@@ -293,6 +435,13 @@ export async function createSandboxPaymentAction(formData: FormData) {
     paymentIntentId: result.intent.id,
     eventType: 'payment.succeeded',
     signature: 'sandbox-dev-signature'
+  });
+  await recordCommercialAuditEvent(db(), {
+    actorUserId: access.userId,
+    eventKind: 'payment_received',
+    summary: `Sandbox payment succeeded for ${result.intent.amount} ${result.intent.currency}`,
+    commerceTransactionId: transactionId,
+    payload: { paymentIntentId: result.intent.id, provider: 'sandbox' }
   });
   await redirectWithMessage(`/transactions/${transactionId}`, 'notice', 'flash.sandboxPaymentConfirmed');
 }
@@ -379,18 +528,28 @@ export async function openDisputeAction(formData: FormData) {
 
 export async function transitionDisputeAction(formData: FormData) {
   const access = await requireUser();
+  const disputeId = String(formData.get('disputeId') ?? '');
   const result = await transitionDispute(db(), {
     userId: access.userId,
-    disputeId: String(formData.get('disputeId') ?? ''),
+    disputeId,
     newStatus: String(formData.get('newStatus') ?? '') as DisputeStatus,
     resolution: String(formData.get('resolution') ?? '') || undefined,
     financialImpactAmount: String(formData.get('financialImpactAmount') ?? '') || null
   });
   if (result.status !== 'ok') {
-    await redirectWithMessage('/ops/inbox', 'error', 'flash.actionFailed');
+    await redirectWithMessage(`/disputes/${disputeId}`, 'error', 'flash.actionFailed');
     return;
   }
-  await redirectWithMessage('/ops/inbox', 'notice', 'flash.disputeUpdated');
+  await recordCommercialAuditEvent(db(), {
+    actorUserId: access.userId,
+    eventKind: 'dispute_decision',
+    summary: `Dispute ${disputeId} → ${String(formData.get('newStatus') ?? '')}`,
+    commerceTransactionId: result.dispute?.commerceTransactionId,
+    payload: {
+      financialImpactAmount: String(formData.get('financialImpactAmount') ?? '') || null
+    }
+  });
+  await redirectWithMessage(`/disputes/${disputeId}`, 'notice', 'flash.disputeUpdated');
 }
 
 export async function loadConversationDetail(conversationId: string, organizationId?: string | null) {

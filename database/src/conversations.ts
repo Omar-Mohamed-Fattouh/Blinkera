@@ -13,14 +13,21 @@ import {
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
 import {
+  chatUnlockPolicies,
+  commerceTransactions,
   conversationMessages,
   conversationParticipants,
   conversations,
   messageAttachments,
   messageReads,
+  messageReports,
   negotiationThreads,
+  paymentIntents,
   proposals
 } from './schema';
+import { isCommerceTransactionActive, isCommerceTransactionTerminal } from '@blinkera/domain/commerce-transactions';
+import { isPaymentSettled, type PaymentStatus } from '@blinkera/domain/payments';
+import type { CommerceTransactionStatus } from '@blinkera/domain/commerce-transactions';
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
@@ -592,4 +599,330 @@ export async function setShortlistClarification<
   return updated
     ? { status: 'ok' as const, conversation: updated, decision }
     : { status: 'not_found' as const };
+}
+
+const ALLOWED_ATTACHMENT_MIME = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/plain'
+]);
+
+export async function addMessageAttachment<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId?: string | null;
+    messageId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    storageKey: string;
+  }
+) {
+  if (!ALLOWED_ATTACHMENT_MIME.has(input.mimeType) || input.sizeBytes <= 0 || input.sizeBytes > 10_485_760) {
+    return { status: 'invalid' as const, reason: 'Attachment type or size not allowed.' };
+  }
+
+  const [message] = await db
+    .select()
+    .from(conversationMessages)
+    .where(eq(conversationMessages.id, input.messageId))
+    .limit(1);
+  if (!message) {
+    return { status: 'not_found' as const };
+  }
+
+  const access = await loadConversationAccess(db, {
+    userId: input.userId,
+    conversationId: message.conversationId,
+    organizationId: input.organizationId
+  });
+  if (access.status !== 'ok' || !access.canPost) {
+    return { status: 'forbidden' as const };
+  }
+  if (message.authorUserId !== input.userId && !access.canSeeInternal) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [attachment] = await db
+    .insert(messageAttachments)
+    .values({
+      messageId: message.id,
+      storageKey: input.storageKey,
+      fileName: input.fileName.slice(0, 200),
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes
+    })
+    .returning();
+
+  return { status: 'ok' as const, attachment };
+}
+
+export async function getMessageAttachmentForDownload<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId?: string | null; attachmentId: string }
+) {
+  const [attachment] = await db
+    .select()
+    .from(messageAttachments)
+    .where(eq(messageAttachments.id, input.attachmentId))
+    .limit(1);
+  if (!attachment) {
+    return { status: 'not_found' as const };
+  }
+
+  const [message] = await db
+    .select()
+    .from(conversationMessages)
+    .where(eq(conversationMessages.id, attachment.messageId))
+    .limit(1);
+  if (!message) {
+    return { status: 'not_found' as const };
+  }
+
+  const access = await loadConversationAccess(db, {
+    userId: input.userId,
+    conversationId: message.conversationId,
+    organizationId: input.organizationId
+  });
+  if (access.status !== 'ok') {
+    return { status: 'forbidden' as const };
+  }
+  if (message.visibility === 'internal' && access.isExternal) {
+    return { status: 'forbidden' as const };
+  }
+
+  return { status: 'ok' as const, attachment, message };
+}
+
+export async function reportConversationMessage<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId?: string | null;
+    messageId: string;
+    reason: string;
+  }
+) {
+  const reason = input.reason.trim();
+  if (!reason) {
+    return { status: 'invalid' as const };
+  }
+
+  const [message] = await db
+    .select()
+    .from(conversationMessages)
+    .where(eq(conversationMessages.id, input.messageId))
+    .limit(1);
+  if (!message) {
+    return { status: 'not_found' as const };
+  }
+
+  const access = await loadConversationAccess(db, {
+    userId: input.userId,
+    conversationId: message.conversationId,
+    organizationId: input.organizationId
+  });
+  if (access.status !== 'ok') {
+    return { status: 'forbidden' as const };
+  }
+
+  const [report] = await db
+    .insert(messageReports)
+    .values({
+      messageId: message.id,
+      reporterUserId: input.userId,
+      reason
+    })
+    .returning();
+
+  return { status: 'ok' as const, report };
+}
+
+export async function archiveConversation<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; conversationId: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'conversation:moderate'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [updated] = await db
+    .update(conversations)
+    .set({ status: 'archived', updatedAt: new Date() })
+    .where(eq(conversations.id, input.conversationId))
+    .returning();
+
+  return updated ? { status: 'ok' as const, conversation: updated } : { status: 'not_found' as const };
+}
+
+export async function createScopedOpsConversation<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    type: 'PROJECT_BUYER_OPERATIONS' | 'PROJECT_PROVIDER_OPERATIONS' | 'INTERNAL_OPERATIONS';
+    organizationId: string;
+    subject: string;
+    projectId?: string | null;
+    opportunityId?: string | null;
+    proposalId?: string | null;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'conversation:moderate'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  return createConversation(db, {
+    userId: input.userId,
+    type: input.type,
+    subject: input.subject,
+    organizationId: input.organizationId,
+    projectId: input.projectId,
+    opportunityId: input.opportunityId,
+    proposalId: input.proposalId,
+    status: 'open',
+    participants: [
+      {
+        organizationId: input.organizationId,
+        participantRole: input.type === 'PROJECT_PROVIDER_OPERATIONS' ? 'provider' : 'buyer'
+      },
+      { userId: input.userId, participantRole: 'ops' }
+    ]
+  });
+}
+
+async function loadActiveUnlockPolicy<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>) {
+  const [policy] = await db
+    .select()
+    .from(chatUnlockPolicies)
+    .where(eq(chatUnlockPolicies.active, true))
+    .orderBy(desc(chatUnlockPolicies.createdAt))
+    .limit(1);
+  return policy ?? null;
+}
+
+export async function syncBuyerProviderUnlockFromState<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; conversationId: string; opsApprovedUnlock?: boolean }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'chat:unlock'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [conversation] = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.id, input.conversationId))
+    .limit(1);
+  if (!conversation || conversation.type !== 'BUYER_PROVIDER_TRANSACTION') {
+    return { status: 'not_found' as const };
+  }
+
+  const [tx] = conversation.agreementId
+    ? await db
+        .select()
+        .from(commerceTransactions)
+        .where(eq(commerceTransactions.agreementId, conversation.agreementId))
+        .limit(1)
+    : [null];
+
+  const payments = tx
+    ? await db
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.commerceTransactionId, tx.id))
+    : [];
+  const paymentConfirmed = payments.some((payment) => isPaymentSettled(payment.status as PaymentStatus));
+
+  const policy = await loadActiveUnlockPolicy(db);
+  const decision = evaluateChatUnlock({
+    providerSelected: Boolean(conversation.proposalId),
+    proposalAccepted: Boolean(conversation.proposalId),
+    agreementRecorded: Boolean(conversation.agreementId),
+    initialPaymentConfirmed: paymentConfirmed,
+    opsApprovedUnlock: input.opsApprovedUnlock ?? Boolean(conversation.unlockApprovedAt),
+    transactionActive: tx
+      ? isCommerceTransactionActive(tx.status as CommerceTransactionStatus)
+      : false,
+    transactionTerminal: tx
+      ? isCommerceTransactionTerminal(tx.status as CommerceTransactionStatus)
+      : false,
+    shortlistClarificationEnabled: conversation.shortlistClarificationEnabled,
+    policy: policy
+      ? {
+          version: policy.version,
+          requireProviderSelected: policy.requireProviderSelected,
+          requireProposalAccepted: policy.requireProposalAccepted,
+          requireAgreementRecorded: policy.requireAgreementRecorded,
+          requireInitialPayment: policy.requireInitialPayment,
+          requireOpsApproval: policy.requireOpsApproval,
+          allowShortlistClarification: policy.allowShortlistClarification,
+          completedReadOnly: policy.completedReadOnly
+        }
+      : undefined
+  });
+
+  const nextStatus: ConversationStatus = decision.canPost
+    ? 'open'
+    : decision.allowed
+      ? 'read_only'
+      : 'locked';
+
+  const [updated] = await db
+    .update(conversations)
+    .set({
+      unlockAllowed: decision.allowed,
+      unlockCanPost: decision.canPost,
+      unlockStage: decision.stage,
+      unlockReason: decision.reason,
+      unlockPolicyVersion: decision.policyVersion,
+      status: nextStatus,
+      updatedAt: new Date()
+    })
+    .where(eq(conversations.id, conversation.id))
+    .returning();
+
+  return { status: 'ok' as const, conversation: updated, decision };
 }

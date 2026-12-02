@@ -43,6 +43,17 @@ export type ChatUnlockDecision = {
   policyVersion: string;
 };
 
+export type ChatUnlockPolicyConfig = {
+  version?: string;
+  requireProviderSelected?: boolean;
+  requireProposalAccepted?: boolean;
+  requireAgreementRecorded?: boolean;
+  requireInitialPayment?: boolean;
+  requireOpsApproval?: boolean;
+  allowShortlistClarification?: boolean;
+  completedReadOnly?: boolean;
+};
+
 export type ChatUnlockInput = {
   providerSelected: boolean;
   proposalAccepted: boolean;
@@ -53,6 +64,7 @@ export type ChatUnlockInput = {
   transactionTerminal: boolean;
   /** When true, allow limited clarification posting while shortlisted even without full unlock. */
   shortlistClarificationEnabled: boolean;
+  policy?: ChatUnlockPolicyConfig;
 };
 
 /**
@@ -60,40 +72,48 @@ export type ChatUnlockInput = {
  * Full buyer–provider posting requires ops approval plus commercial agreement (and payment when applicable).
  */
 export function evaluateChatUnlock(input: ChatUnlockInput): ChatUnlockDecision {
-  const policyVersion = CHAT_UNLOCK_POLICY_VERSION;
+  const policy = input.policy ?? {};
+  const policyVersion = policy.version ?? CHAT_UNLOCK_POLICY_VERSION;
+  const requireProviderSelected = policy.requireProviderSelected ?? true;
+  const requireProposalAccepted = policy.requireProposalAccepted ?? false;
+  const requireAgreementRecorded = policy.requireAgreementRecorded ?? true;
+  const requireInitialPayment = policy.requireInitialPayment ?? false;
+  const requireOpsApproval = policy.requireOpsApproval ?? true;
+  const allowShortlistClarification = policy.allowShortlistClarification ?? true;
+  const completedReadOnly = policy.completedReadOnly ?? true;
 
   if (input.transactionTerminal) {
     return {
       allowed: true,
-      canPost: false,
+      canPost: !completedReadOnly,
       stage: 'completed_or_cancelled',
-      reason: 'Conversation is read-only after completion or cancellation.',
+      reason: completedReadOnly
+        ? 'Conversation is read-only after completion or cancellation.'
+        : 'Completed conversation remains writable by policy.',
       policyVersion
     };
   }
 
-  if (input.opsApprovedUnlock && (input.agreementRecorded || input.transactionActive)) {
+  const selectionOk =
+    (!requireProviderSelected || input.providerSelected) &&
+    (!requireProposalAccepted || input.proposalAccepted);
+  const commercialOk =
+    (!requireAgreementRecorded || input.agreementRecorded || input.transactionActive) &&
+    (!requireInitialPayment || input.initialPaymentConfirmed);
+  const opsOk = !requireOpsApproval || input.opsApprovedUnlock;
+
+  if (selectionOk && commercialOk && opsOk) {
     return {
       allowed: true,
       canPost: true,
       stage: input.transactionActive ? 'active_transaction' : 'commercial_agreement',
-      reason: 'Ops approved unlock after commercial agreement.',
-      policyVersion
-    };
-  }
-
-  if (input.opsApprovedUnlock && input.initialPaymentConfirmed) {
-    return {
-      allowed: true,
-      canPost: true,
-      stage: 'commercial_agreement',
-      reason: 'Ops approved unlock after confirmed initial payment.',
+      reason: 'Unlock conditions met under active chat unlock policy.',
       policyVersion
     };
   }
 
   if (input.providerSelected || input.proposalAccepted) {
-    const limited = input.shortlistClarificationEnabled;
+    const limited = allowShortlistClarification && input.shortlistClarificationEnabled;
     return {
       allowed: limited,
       canPost: limited,

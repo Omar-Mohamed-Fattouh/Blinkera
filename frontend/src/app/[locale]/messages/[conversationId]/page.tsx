@@ -5,8 +5,11 @@ import { getConversationDetail } from '@blinkera/database/conversations';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import {
+  archiveConversationAction,
   postConversationMessageAction,
+  reportMessageAction,
   setShortlistClarificationAction,
+  syncChatUnlockAction,
   unlockBuyerProviderChatAction
 } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -113,17 +116,34 @@ export default async function ConversationPage({
       ) : (
         <p className="muted mt-6">{t('locked')}</p>
       )}
+      {detail.messages[0] ? (
+        <form action={reportMessageAction} className="journey-form mt-4">
+          <input type="hidden" name="conversationId" value={conversationId} />
+          <input type="hidden" name="messageId" value={detail.messages[0].id} />
+          <input name="reason" required placeholder="Report reason" />
+          <button type="submit" className="button ghost">Report latest message</button>
+        </form>
+      ) : null}
       {isBuyerProvider && detail.canSeeInternal ? (
         <div className="dash-action-buttons mt-6">
           <form action={unlockBuyerProviderChatAction}>
             <input type="hidden" name="conversationId" value={conversationId} />
-            <input type="hidden" name="agreementRecorded" value="1" />
+            <input type="hidden" name="agreementRecorded" value={detail.conversation.agreementId ? '1' : '0'} />
             <button type="submit" className="primary">{t('unlock')}</button>
+          </form>
+          <form action={syncChatUnlockAction}>
+            <input type="hidden" name="conversationId" value={conversationId} />
+            <input type="hidden" name="opsApproved" value="1" />
+            <button type="submit" className="button ghost">Sync unlock from live state</button>
           </form>
           <form action={setShortlistClarificationAction}>
             <input type="hidden" name="conversationId" value={conversationId} />
             <input type="hidden" name="enabled" value="1" />
             <button type="submit" className="button ghost">Enable shortlist clarification</button>
+          </form>
+          <form action={archiveConversationAction}>
+            <input type="hidden" name="conversationId" value={conversationId} />
+            <button type="submit" className="button ghost">Archive</button>
           </form>
         </div>
       ) : null}

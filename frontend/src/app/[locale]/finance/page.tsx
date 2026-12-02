@@ -10,9 +10,13 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import {
+  approveRefundAction,
+  createPayoutAction,
   createProgressivePolicyAction,
+  createTransactionFromAgreementAction,
   ensureDemoProgressivePolicyAction,
   previewProgressiveCalculationAction,
+  requestRefundAction,
   transitionPayoutAction
 } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -133,35 +137,97 @@ export default async function FinanceWorkspacePage({
       </section>
 
       <section className="mt-8">
-        <h2>Payments</h2>
+        <h2>{t('createTransaction')}</h2>
+        <form action={createTransactionFromAgreementAction} className="journey-form dash-panel">
+          <div className="field">
+            <label htmlFor="agreementId">Agreement ID</label>
+            <input id="agreementId" name="agreementId" required />
+          </div>
+          <div className="field">
+            <label htmlFor="agreedAmount">{t('projectValue')}</label>
+            <input id="agreedAmount" name="agreedAmount" required defaultValue="500000.00" />
+          </div>
+          <input type="hidden" name="currency" value="EGP" />
+          <button type="submit" className="primary">{t('createTransaction')}</button>
+        </form>
+      </section>
+
+      <section className="mt-8">
+        <h2>{t('paymentsTitle')}</h2>
         {payments.status !== 'ok' || payments.rows.length === 0 ? (
-          <p className="muted">No payment intents.</p>
+          <p className="muted">{t('emptyPayments')}</p>
         ) : (
           <ul className="stack-list">
             {payments.rows.map((payment) => (
               <li key={payment.id}>
                 {payment.amount} {payment.currency} · {payment.status} · {payment.providerId}/{payment.method}
+                {payment.status === 'SUCCEEDED' ? (
+                  <form action={requestRefundAction} className="inline-form mt-2">
+                    <input type="hidden" name="paymentIntentId" value={payment.id} />
+                    <input type="hidden" name="amount" value={payment.amount} />
+                    <input name="reason" placeholder={t('refundReason')} required />
+                    <button type="submit" className="button ghost">{t('requestRefund')}</button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
+        <form action={approveRefundAction} className="journey-form dash-panel mt-4">
+          <div className="field">
+            <label htmlFor="refundId">{t('refundId')}</label>
+            <input id="refundId" name="refundId" required />
+          </div>
+          <button type="submit" className="button ghost">{t('approveRefund')}</button>
+        </form>
       </section>
 
       <section className="mt-8">
-        <h2>Payouts</h2>
+        <h2>{t('payoutsTitle')}</h2>
+        <form action={createPayoutAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="providerOrganizationId">{t('providerOrganizationId')}</label>
+            <input id="providerOrganizationId" name="providerOrganizationId" required />
+          </div>
+          <div className="field">
+            <label htmlFor="agreementIdPayout">Agreement ID</label>
+            <input id="agreementIdPayout" name="agreementId" required />
+          </div>
+          <div className="field">
+            <label htmlFor="grossAmount">Gross</label>
+            <input id="grossAmount" name="grossAmount" required defaultValue="500000.00" />
+          </div>
+          <div className="field">
+            <label htmlFor="commissionAmount">Commission</label>
+            <input id="commissionAmount" name="commissionAmount" required defaultValue="17450.00" />
+          </div>
+          <div className="field">
+            <label htmlFor="netAmount">Net</label>
+            <input id="netAmount" name="netAmount" required defaultValue="482550.00" />
+          </div>
+          <input type="hidden" name="currency" value="EGP" />
+          <button type="submit" className="primary">{t('createPayout')}</button>
+        </form>
         {payoutRows.status !== 'ok' || payoutRows.rows.length === 0 ? (
-          <p className="muted">No payouts.</p>
+          <p className="muted">{t('emptyPayouts')}</p>
         ) : (
           <ul className="stack-list">
             {payoutRows.rows.map((payout) => (
               <li key={payout.id}>
                 {payout.netAmount} {payout.currency} · {payout.status}
+                {payout.status === 'PENDING' ? (
+                  <form action={transitionPayoutAction} className="inline-form mt-2">
+                    <input type="hidden" name="payoutId" value={payout.id} />
+                    <input type="hidden" name="newStatus" value="APPROVED" />
+                    <button type="submit" className="button ghost">{t('approvePayout')}</button>
+                  </form>
+                ) : null}
                 {payout.status === 'APPROVED' || payout.status === 'PROCESSING' ? (
                   <form action={transitionPayoutAction} className="inline-form mt-2">
                     <input type="hidden" name="payoutId" value={payout.id} />
                     <input type="hidden" name="newStatus" value="PAID" />
-                    <input name="evidenceReference" placeholder="Evidence reference" required />
-                    <button type="submit" className="button ghost">Mark PAID with evidence</button>
+                    <input name="evidenceReference" placeholder={t('evidenceReference')} required />
+                    <button type="submit" className="button ghost">{t('markPaid')}</button>
                   </form>
                 ) : null}
               </li>

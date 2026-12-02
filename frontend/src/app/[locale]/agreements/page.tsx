@@ -103,6 +103,9 @@ export default async function AgreementsPage({
                   <div>{row.customerPartyName} ↔ {row.providerPartyName}</div>
                   <div>{row.scopeSummary}</div>
                   <div className="muted">{row.intermediaryDisclosure}</div>
+                  <div className="dash-action-buttons mt-2">
+                    <Link className="button ghost" href={`/support/new?agreementId=${row.id}`}>Support ticket</Link>
+                  </div>
                   {row.status === 'recorded' ? (
                     <form action={submitProviderReviewAction} className="ops-req-form mt-4">
                       <input type="hidden" name="agreementId" value={row.id} />
@@ -110,6 +113,30 @@ export default async function AgreementsPage({
                       <label>
                         <span>{t('rating')}</span>
                         <select name="rating" defaultValue="5" required>
+                          {[5, 4, 3, 2, 1].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Quality</span>
+                        <select name="qualityRating" defaultValue="5">
+                          {[5, 4, 3, 2, 1].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Communication</span>
+                        <select name="communicationRating" defaultValue="5">
+                          {[5, 4, 3, 2, 1].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Timeliness</span>
+                        <select name="timelinessRating" defaultValue="5">
                           {[5, 4, 3, 2, 1].map((value) => (
                             <option key={value} value={value}>{value}</option>
                           ))}

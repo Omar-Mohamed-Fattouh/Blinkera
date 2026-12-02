@@ -190,6 +190,13 @@
       "when": 1796150058956,
       "tag": "0026_cfm_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796151058956,
+      "tag": "0027_cfm_hardening",
+      "breakpoints": true
     }
   ]
 }

@@ -156,3 +156,30 @@ export async function listDisputesForOps<
 
   return { status: 'ok' as const, rows };
 }
+
+export async function getDisputeDetail<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; disputeId: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'support:ticket:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [dispute] = await db
+    .select()
+    .from(disputes)
+    .where(eq(disputes.id, input.disputeId))
+    .limit(1);
+
+  return dispute
+    ? { status: 'ok' as const, dispute, canDecide: Boolean(await authorizePlatformAction(db, { userId: input.userId, permission: 'dispute:decide' })) }
+    : { status: 'not_found' as const };
+}

@@ -32,6 +32,11 @@ export async function submitProviderReviewForAgreement<
     agreementId: string;
     rating: number;
     body: string;
+    qualityRating?: number;
+    communicationRating?: number;
+    professionalismRating?: number;
+    timelinessRating?: number;
+    valueRating?: number;
   }
 ) {
   const membership = await authorizeOrganizationAction(db, {
@@ -44,7 +49,15 @@ export async function submitProviderReviewForAgreement<
     return { status: 'forbidden' as const };
   }
 
-  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+  const dims = [
+    input.rating,
+    input.qualityRating,
+    input.communicationRating,
+    input.professionalismRating,
+    input.timelinessRating,
+    input.valueRating
+  ].filter((value): value is number => value !== undefined);
+  if (dims.some((value) => !Number.isInteger(value) || value < 1 || value > 5)) {
     return { status: 'invalid' as const };
   }
 
@@ -87,6 +100,11 @@ export async function submitProviderReviewForAgreement<
     customerOrganizationId: input.organizationId,
     agreementId: input.agreementId,
     rating: input.rating,
+    qualityRating: input.qualityRating ?? null,
+    communicationRating: input.communicationRating ?? null,
+    professionalismRating: input.professionalismRating ?? null,
+    timelinessRating: input.timelinessRating ?? null,
+    valueRating: input.valueRating ?? null,
     body: input.body.trim().slice(0, 1000),
     published: true,
     createdByUserId: input.userId

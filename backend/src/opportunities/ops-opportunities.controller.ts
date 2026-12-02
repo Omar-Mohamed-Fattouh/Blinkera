@@ -1,6 +1,8 @@
-import { Controller, Get, Inject, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiOperation,
   ApiQuery,
@@ -39,6 +41,37 @@ export class OpsOpportunitiesController {
       limit: Number.isFinite(limitParsed) ? limitParsed : 25,
       offset: Number.isFinite(offsetParsed) ? offsetParsed : 0,
       status
+    });
+  }
+
+  @Post('prepare')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Prepare a draft opportunity from an approved buyer project (Nest write domain).'
+  })
+  @ApiCreatedResponse({ description: 'Opportunity draft prepared.' })
+  @ApiBadRequestResponse({ description: 'Invalid project or payload.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Platform opportunity:prepare denied.' })
+  prepareFromProject(
+    @Req() request: AuthenticatedRequest,
+    @Body()
+    body: {
+      projectId?: string;
+      requirementId?: string;
+      title?: string;
+      publicBrief?: string;
+      categorySlug?: string | null;
+    }
+  ) {
+    return this.opportunities.prepareFromProject({
+      userId: request.blinkeraUser!.id,
+      projectId: body?.projectId ?? '',
+      requirementId: body?.requirementId,
+      title: body?.title,
+      publicBrief: body?.publicBrief,
+      categorySlug: body?.categorySlug
     });
   }
 }

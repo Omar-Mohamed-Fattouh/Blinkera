@@ -1,13 +1,15 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OpportunitiesService } from './opportunities.service.js';
 
 const listMatchedOpportunitiesForProvider = vi.hoisted(() => vi.fn());
 const listOpportunitiesForOps = vi.hoisted(() => vi.fn());
+const prepareOpportunityFromProject = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/opportunities', () => ({
   listMatchedOpportunitiesForProvider,
-  listOpportunitiesForOps
+  listOpportunitiesForOps,
+  prepareOpportunityFromProject
 }));
 
 vi.mock('@blinkera/domain/opportunities', async () => {
@@ -26,6 +28,7 @@ describe('OpportunitiesService', () => {
   beforeEach(() => {
     listMatchedOpportunitiesForProvider.mockReset();
     listOpportunitiesForOps.mockReset();
+    prepareOpportunityFromProject.mockReset();
     service = new OpportunitiesService(database as never);
   });
 
@@ -121,6 +124,43 @@ describe('OpportunitiesService', () => {
         status: 'draft',
         createdAt: createdAt.toISOString()
       }]
+    });
+  });
+
+  it('rejects prepare when projectId is missing', async () => {
+    await expect(service.prepareFromProject({
+      userId: 'ops-1',
+      projectId: '   '
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prepareOpportunityFromProject).not.toHaveBeenCalled();
+  });
+
+  it('prepares an opportunity draft from an approved project', async () => {
+    prepareOpportunityFromProject.mockResolvedValue({
+      status: 'created',
+      opportunity: {
+        id: 'opp-new',
+        title: 'Prepared opportunity',
+        status: 'draft',
+        projectId: 'proj-1',
+        categorySlug: 'manufacturing'
+      }
+    });
+
+    await expect(service.prepareFromProject({
+      userId: 'ops-1',
+      projectId: 'proj-1',
+      title: 'Prepared opportunity'
+    })).resolves.toEqual({
+      status: 'created',
+      source: 'nest',
+      opportunity: {
+        id: 'opp-new',
+        title: 'Prepared opportunity',
+        status: 'draft',
+        projectId: 'proj-1',
+        categorySlug: 'manufacturing'
+      }
     });
   });
 });

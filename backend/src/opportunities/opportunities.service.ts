@@ -1,11 +1,12 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import {
   isOpportunityStatus,
   type OpportunityStatus
 } from '@blinkera/domain/opportunities';
 import {
   listMatchedOpportunitiesForProvider,
-  listOpportunitiesForOps
+  listOpportunitiesForOps,
+  prepareOpportunityFromProject
 } from '@blinkera/database/opportunities';
 import { DatabaseService } from '../database/database.service.js';
 
@@ -87,6 +88,54 @@ export class OpportunitiesService {
         publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         createdAt: row.createdAt.toISOString()
       }))
+    };
+  }
+
+  async prepareFromProject(input: {
+    userId: string;
+    projectId: string;
+    requirementId?: string;
+    title?: string;
+    publicBrief?: string;
+    categorySlug?: string | null;
+  }) {
+    const projectId = input.projectId.trim();
+    if (!projectId) {
+      throw new BadRequestException('projectId is required.');
+    }
+
+    const result = await prepareOpportunityFromProject(this.database.getDb(), {
+      userId: input.userId,
+      projectId,
+      requirementId: input.requirementId?.trim() || undefined,
+      title: input.title?.trim() || undefined,
+      publicBrief: input.publicBrief?.trim() || undefined,
+      categorySlug: input.categorySlug ?? undefined
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:prepare is required.');
+    }
+    if (result.status === 'invalid_project') {
+      throw new BadRequestException('Project is missing, not approved, or cannot be prepared.');
+    }
+    if (result.status === 'conflict') {
+      throw new BadRequestException('An opportunity already exists for this project or requirement.');
+    }
+    if (result.status !== 'created') {
+      throw new BadRequestException('Opportunity could not be prepared.');
+    }
+
+    return {
+      status: 'created' as const,
+      source: 'nest' as const,
+      opportunity: {
+        id: result.opportunity.id,
+        title: result.opportunity.title,
+        status: result.opportunity.status,
+        projectId: result.opportunity.projectId,
+        categorySlug: result.opportunity.categorySlug
+      }
     };
   }
 }

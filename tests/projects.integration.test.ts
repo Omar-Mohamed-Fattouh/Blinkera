@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { syncCategoryCatalog, syncProviderTypeCatalog } from '../database/src/catalog';
+import { syncCategoryCatalog } from '../database/src/catalog';
 import {
   approveProjectAnalysis,
   submitProjectForAnalysis
@@ -225,7 +225,11 @@ describe('organization projects and provider profiles', () => {
       serviceArea: 'Cairo',
       categorySlugs: ['packaging-and-printing'],
       capabilities: ['Carton printing']
-    })).resolves.toEqual({ status: 'saved' });
+    })).resolves.toEqual({
+      status: 'saved',
+      profileCompleteness: expect.any(Number),
+      verificationStatus: expect.any(String)
+    });
     await expect(listListedProviderProfiles(db, { limit: 50 })).resolves.toEqual([]);
 
     await expect(transitionProviderProfile(db, {

@@ -31,7 +31,6 @@ const localeOptions: Array<{
 function FlagImage({ src, alt }: { src: string; alt: string }) {
   return (
     // External CDN flags stay crisp at small sizes; decorative next to visible language text.
-    // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} className="language-flag-img" width={80} height={53} loading="lazy" />
   );
 }

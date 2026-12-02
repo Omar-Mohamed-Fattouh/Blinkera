@@ -48,6 +48,7 @@ export function PasswordField({
           minLength={minLength}
           maxLength={maxLength}
           placeholder={placeholder}
+          defaultValue={defaultValue}
           className="password-input field-control"
         />
         <button

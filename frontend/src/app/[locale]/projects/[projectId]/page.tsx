@@ -170,13 +170,14 @@ export default async function ProjectPage({
   const suggestedCategory = categoryLabel(analysis?.analysis.suggestedCategorySlug ?? null);
   const requirements = view.requirements ?? [];
 
-  let buyerAssist: {
+  type BuyerAssistSnapshot = {
     headline?: string;
     nextSteps?: string[];
     risksToWatch?: string[];
     honesty?: string;
     adapter?: string;
-  } | null = null;
+  };
+  let buyerAssist: BuyerAssistSnapshot | null = null;
   try {
     const memory = await listAiMemoryItems(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
@@ -184,7 +185,7 @@ export default async function ProjectPage({
     );
     const latest = memory.items.find((item) => item.key === 'buyer_assist_latest');
     if (latest) {
-      buyerAssist = JSON.parse(latest.valueJson) as typeof buyerAssist;
+      buyerAssist = JSON.parse(latest.valueJson) as BuyerAssistSnapshot;
     }
   } catch {
     buyerAssist = null;

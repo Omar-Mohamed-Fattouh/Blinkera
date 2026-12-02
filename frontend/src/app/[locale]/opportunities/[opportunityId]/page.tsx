@@ -99,7 +99,7 @@ export default async function ProviderOpportunityDetailPage({
   const opportunity = result.opportunity;
   const canPropose = opportunity.matchStatus === 'eligible' || opportunity.matchStatus === 'invited';
 
-  let aiDraft: {
+  type AiProposalDraft = {
     summary?: string;
     approach?: string;
     deliveryTimelineDraft?: string;
@@ -107,7 +107,8 @@ export default async function ProviderOpportunityDetailPage({
     clarifyingQuestions?: string[];
     honesty?: string;
     adapter?: string;
-  } | null = null;
+  };
+  let aiDraft: AiProposalDraft | null = null;
   try {
     const memory = await listAiMemoryItems(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
@@ -115,7 +116,7 @@ export default async function ProviderOpportunityDetailPage({
     );
     const latest = memory.items.find((item) => item.key === 'proposal_draft_latest');
     if (latest) {
-      aiDraft = JSON.parse(latest.valueJson) as typeof aiDraft;
+      aiDraft = JSON.parse(latest.valueJson) as AiProposalDraft;
     }
   } catch {
     aiDraft = null;

@@ -108,42 +108,65 @@ export default async function OpsPortalPage({
     );
   }
 
+  let organizations: Awaited<ReturnType<typeof listUserOrganizations>> | null = null;
+  let portalError = false;
   try {
-    const organizations = await listUserOrganizations(
+    organizations = await listUserOrganizations(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
       { userId: session.user.id }
     );
-    const platform = organizations.find((org) => org.kind === 'platform');
-    if (!platform) {
-      return (
-        <AuthShell area="ops" title={t('title')} lede={t('lede')}>
-          <FormMessage error={query.error} notice={query.notice} />
-          <p className="notice">{t('notLinked')}</p>
-          <p className="notice">{t('notLinkedHint')}</p>
-          <div className="auth-actions auth-actions-stack">
-            <Link href="/account" className="button primary">{t('openAccount')}</Link>
-            <Link href="/" className="button ghost">
-              <BrandLogo label={tCommon('brand')} size="sm" />
-            </Link>
-          </div>
-        </AuthShell>
-      );
-    }
-
-    if (session.session.activeOrganizationId !== platform.id) {
-      await getAuth().api.setActiveOrganization({
-        body: { organizationId: platform.id },
-        headers: await headers()
-      });
-    }
-    await redirectLocalized('/admin');
   } catch (error) {
     unstable_rethrow(error);
     logServerError('ops.portal_failed', 'ops', error);
+    portalError = true;
+  }
+
+  if (portalError || !organizations) {
     return (
       <AuthShell area="ops" title={t('title')} lede={t('lede')}>
         <p className="error" role="alert">{t('failed')}</p>
       </AuthShell>
     );
   }
+
+  const platform = organizations.find((org) => org.kind === 'platform');
+  if (!platform) {
+    return (
+      <AuthShell area="ops" title={t('title')} lede={t('lede')}>
+        <FormMessage error={query.error} notice={query.notice} />
+        <p className="notice">{t('notLinked')}</p>
+        <p className="notice">{t('notLinkedHint')}</p>
+        <div className="auth-actions auth-actions-stack">
+          <Link href="/account" className="button primary">{t('openAccount')}</Link>
+          <Link href="/" className="button ghost">
+            <BrandLogo label={tCommon('brand')} size="sm" />
+          </Link>
+        </div>
+      </AuthShell>
+    );
+  }
+
+  let activateFailed = false;
+  try {
+    if (session.session.activeOrganizationId !== platform.id) {
+      await getAuth().api.setActiveOrganization({
+        body: { organizationId: platform.id },
+        headers: await headers()
+      });
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('ops.portal_failed', 'ops', error);
+    activateFailed = true;
+  }
+
+  if (activateFailed) {
+    return (
+      <AuthShell area="ops" title={t('title')} lede={t('lede')}>
+        <p className="error" role="alert">{t('failed')}</p>
+      </AuthShell>
+    );
+  }
+
+  await redirectLocalized('/admin');
 }

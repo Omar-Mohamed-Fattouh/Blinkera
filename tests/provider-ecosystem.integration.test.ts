@@ -288,7 +288,7 @@ describe('provider ecosystem 2.0 slices', () => {
       closed: expect.any(Number),
       cancelled: expect.any(Number)
     });
-    expect(snapshot.ledger.honesty).toMatch(/recorded ledger/i);
+    expect(snapshot.ledger.honesty).toMatch(/earned commission|gmv|collected/i);
     expect(snapshot.ledger.entryCount).toBeGreaterThanOrEqual(0);
     expect(Array.isArray(snapshot.ledger.byCurrency)).toBe(true);
     expect(snapshot.insights.honesty.toLowerCase()).toMatch(/do not invent|revenue|win rates/);

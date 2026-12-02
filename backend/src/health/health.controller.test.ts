@@ -21,7 +21,7 @@ describe('HealthController', () => {
       await expect(controller.getHealth()).resolves.toEqual({
         status: 'ok',
         service: 'blinkera-api',
-        organizationRoleModel: ['owner', 'admin', 'member'],
+        organizationRoleModel: ['owner', 'admin', 'member', 'support', 'finance'],
         readiness: {
           database: 'missing',
           auth: 'disabled',

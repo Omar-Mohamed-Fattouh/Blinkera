@@ -33,9 +33,19 @@ export default async function AdminVerificationPage({
   }
 
   let unavailable = false;
-  let rows: Awaited<ReturnType<typeof listVerificationDocumentsForOps>> extends { status: 'ok'; rows: infer R }
-    ? R
-    : never = [];
+  type VerificationRow = {
+    id: string;
+    organizationId: string;
+    providerName: string;
+    providerSlug: string;
+    documentKind: string;
+    title: string;
+    storageRef: string;
+    notes: string;
+    status: string;
+    createdAt: Date;
+  };
+  let rows: VerificationRow[] = [];
 
   try {
     const result = await listVerificationDocumentsForOps(

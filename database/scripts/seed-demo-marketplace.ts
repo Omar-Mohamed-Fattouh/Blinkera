@@ -3,7 +3,7 @@
  * Creates diverse buyers, projects, requirements, opportunities, providers, and competing proposals.
  */
 import { config } from 'dotenv';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, eq } from 'drizzle-orm';
@@ -371,7 +371,6 @@ async function main() {
       const buyerIndex = i % BUYER_COUNT;
       const buyerUserId = buyerIds[buyerIndex]!;
       const buyerOrgId = id('org', `demo-buyer-org-${buyerIndex + 1}`);
-      const projectKey = `demo-project-${i + 1}`;
       const objective = composeObjective(blueprint, i);
       const [existingProject] = await db
         .select({ id: projects.id })

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { usePathname } from '@/i18n/navigation';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -27,27 +27,17 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
   const pathname = usePathname();
   const t = useTranslations('Common');
   const [open, setOpen] = useState(false);
-  // String keys (not Set) keep SSR/client state serializable and avoid hydration drift.
-  const [expanded, setExpanded] = useState<string[]>([]);
+  // Manual open/closed overrides; route-active groups stay open unless explicitly collapsed.
+  const [expandedOverride, setExpandedOverride] = useState<Record<string, boolean>>({});
   const initiallyExpanded = useMemo(() => {
-    const keys: string[] = [];
+    const keys = new Set<string>();
     for (const item of items) {
       if (item.children?.some((child) => isActive(pathname, child))) {
-        keys.push(item.href);
+        keys.add(item.href);
       }
     }
     return keys;
   }, [items, pathname]);
-
-  useEffect(() => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      for (const key of initiallyExpanded) {
-        next.add(key);
-      }
-      return Array.from(next);
-    });
-  }, [initiallyExpanded]);
 
   return (
     <div className="dash-nav-wrap">
@@ -64,7 +54,10 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
         {items.map((item) => {
           const active = isActive(pathname, item);
           const hasChildren = Boolean(item.children && item.children.length > 0);
-          const groupOpen = expanded.includes(item.href) || active;
+          const groupOpen =
+            item.href in expandedOverride
+              ? expandedOverride[item.href]!
+              : initiallyExpanded.has(item.href) || active;
 
           if (!hasChildren) {
             return (
@@ -89,12 +82,10 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
                 className={`dash-nav-link dash-nav-group-toggle${active ? ' is-active' : ''}`}
                 aria-expanded={groupOpen}
                 onClick={() => {
-                  setExpanded((current) => {
-                    if (current.includes(item.href)) {
-                      return current.filter((key) => key !== item.href);
-                    }
-                    return [...current, item.href];
-                  });
+                  setExpandedOverride((current) => ({
+                    ...current,
+                    [item.href]: !groupOpen
+                  }));
                 }}
               >
                 <span>{item.label}</span>

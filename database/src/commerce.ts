@@ -34,8 +34,12 @@ type Database<
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
 
-async function resolveEffectivePolicy(
-  db: Database<any, any, any>,
+async function resolveEffectivePolicy<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
   input: {
     party: CommissionPolicyParty;
     categorySlug: string | null;

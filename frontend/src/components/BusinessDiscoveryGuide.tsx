@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import {
@@ -10,6 +10,18 @@ import {
   writeDiscoveryProfile,
   type DiscoveryProfile
 } from '@/lib/discovery-profile';
+
+function subscribeDiscoveryStore(onStoreChange: () => void) {
+  if (typeof window === 'undefined') {
+    return () => undefined;
+  }
+  window.addEventListener('storage', onStoreChange);
+  return () => window.removeEventListener('storage', onStoreChange);
+}
+
+function getDiscoverySnapshot(): DiscoveryProfile {
+  return readDiscoveryProfile() ?? emptyDiscoveryProfile();
+}
 
 const CAPITAL_OPTIONS = [
   'capital_lt_50k',
@@ -75,23 +87,29 @@ const STEPS: StepId[] = [
 export function BusinessDiscoveryGuide({ signedIn }: { signedIn: boolean }) {
   const t = useTranslations('Discovery');
   const [stepIndex, setStepIndex] = useState(0);
-  const [profile, setProfile] = useState<DiscoveryProfile>(emptyDiscoveryProfile());
-  const [ready, setReady] = useState(false);
+  const storedProfile = useSyncExternalStore(
+    subscribeDiscoveryStore,
+    getDiscoverySnapshot,
+    emptyDiscoveryProfile
+  );
+  const [profileOverride, setProfileOverride] = useState<DiscoveryProfile | null>(null);
+  const profile = profileOverride ?? storedProfile;
+
+  const setProfile = (
+    update: DiscoveryProfile | ((current: DiscoveryProfile) => DiscoveryProfile)
+  ) => {
+    setProfileOverride((current) => {
+      const base = current ?? storedProfile;
+      return typeof update === 'function' ? update(base) : update;
+    });
+  };
 
   useEffect(() => {
-    const existing = readDiscoveryProfile();
-    if (existing) {
-      setProfile(existing);
-    }
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) {
+    if (!profileOverride) {
       return;
     }
-    writeDiscoveryProfile(profile);
-  }, [profile, ready]);
+    writeDiscoveryProfile(profileOverride);
+  }, [profileOverride]);
 
   const step = STEPS[stepIndex] ?? 'welcome';
   const optionLabels = useMemo(() => {

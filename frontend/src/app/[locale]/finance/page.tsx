@@ -77,19 +77,20 @@ export default async function FinanceWorkspacePage({
       <p className="muted">{t('honestyPayments')}</p>
 
       <section className="mt-6">
-        <h2>Progressive commission (experimental)</h2>
+        <h2>{t('progressiveTitle')}</h2>
+        <p className="muted">{t('tiersFormatHint')}</p>
         {'status' in sample ? (
           <p className="muted">{sample.reason}</p>
         ) : (
           <div>
-            <p>EGP 500,000 → commission {sample.commissionAmount} (expected 17450.00)</p>
+            <p>EGP 500,000 → commission {sample.commissionAmount} (demo schedule expected 17450.00)</p>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Band</th>
-                  <th>Amount</th>
-                  <th>Rate</th>
-                  <th>Commission</th>
+                  <th>{t('tierUpTo')}</th>
+                  <th>{t('projectValue')}</th>
+                  <th>{t('tierRate')}</th>
+                  <th>{t('commissionAmount')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -105,17 +106,46 @@ export default async function FinanceWorkspacePage({
             </table>
           </div>
         )}
+        <form action={createProgressivePolicyAction} className="journey-form dash-panel mt-4">
+          <div className="field">
+            <label htmlFor="policyName">{t('policyName')}</label>
+            <input id="policyName" name="name" required defaultValue="Finance progressive policy" />
+          </div>
+          <div className="field">
+            <label htmlFor="party">{t('policyParty')}</label>
+            <select id="party" name="party" defaultValue="provider">
+              <option value="provider">provider</option>
+              <option value="customer">customer</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="currency">{t('currency')}</label>
+            <input id="currency" name="currency" defaultValue="EGP" maxLength={3} required />
+          </div>
+          <div className="field">
+            <label htmlFor="tiers">{t('tiersSchedule')}</label>
+            <textarea
+              id="tiers"
+              name="tiers"
+              rows={8}
+              defaultValue={JSON.stringify(DEMO_PROGRESSIVE_EGP_TIERS, null, 2)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="notes">{t('notes')}</label>
+            <input id="notes" name="notes" defaultValue="Progressive tiers schedule" />
+          </div>
+          <button type="submit" className="primary">{t('createProgressivePolicy')}</button>
+        </form>
         <div className="dash-action-buttons mt-4">
           <form action={ensureDemoProgressivePolicyAction}>
             <button type="submit" className="button ghost">{t('progressiveDemo')}</button>
           </form>
-          <form action={createProgressivePolicyAction}>
-            <input type="hidden" name="name" value="Finance progressive policy" />
-            <button type="submit" className="button ghost">{t('createProgressivePolicy')}</button>
-          </form>
-          <form action={previewProgressiveCalculationAction} className="inline-form">
+          <form action={previewProgressiveCalculationAction} className="journey-form inline-form">
+            <input type="hidden" name="tiers" value={JSON.stringify(DEMO_PROGRESSIVE_EGP_TIERS)} />
             <input name="projectValue" defaultValue="500000.00" aria-label={t('projectValue')} />
-            <button type="submit" className="primary">{t('previewCalc')}</button>
+            <button type="submit" className="button ghost">{t('previewCalc')}</button>
           </form>
         </div>
       </section>
@@ -128,8 +158,10 @@ export default async function FinanceWorkspacePage({
           <ul className="stack-list">
             {policies.rows.map((policy) => (
               <li key={policy.id}>
-                {policy.name} · {policy.kind} · {policy.party} · {policy.currency}
-                <span className="muted"> · {policy.id}</span>
+                <Link href={`/finance/policies/${policy.id}`} className="text-link">
+                  {policy.name}
+                </Link>
+                <span className="muted"> · {policy.kind} · {policy.party} · {policy.currency}</span>
               </li>
             ))}
           </ul>

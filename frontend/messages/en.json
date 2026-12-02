@@ -1150,7 +1150,9 @@
     "paymentMethodSaved": "Payment method saved (masked details only).",
     "reconciliationSaved": "Reconciliation exception recorded.",
     "slaUpdated": "SLA target saved.",
-    "unlockPolicySaved": "Chat unlock policy activated."
+    "unlockPolicySaved": "Chat unlock policy activated.",
+    "invalidTiers": "Progressive tier schedule is invalid.",
+    "policyVersionSaved": "Immutable commission policy version saved."
   },
   "Clarifications": {
     "title": "Clarifications",
@@ -1631,6 +1633,20 @@
     "enableShortlist": "Enable shortlist clarification",
     "archiveConversation": "Archive",
     "policiesHeading": "Policies",
-    "createProgressivePolicy": "Create progressive policy"
+    "createProgressivePolicy": "Create progressive policy",
+    "progressiveTitle": "Progressive commission schedules",
+    "tiersFormatHint": "Enter JSON tiers or lines like 10000.00|8.00 — final open band uses *|rate or inf|rate.",
+    "tiersSchedule": "Tier schedule",
+    "policyParty": "Charged party",
+    "currency": "Currency",
+    "commissionAmount": "Commission",
+    "policyDetailTitle": "Commission policy",
+    "policyDetailLede": "Immutable version history for progressive and flat commission schedules.",
+    "versionsTitle": "Policy versions",
+    "emptyVersions": "No versions recorded yet.",
+    "tierUpTo": "Up to",
+    "tierRate": "Rate",
+    "newVersionTitle": "Publish new progressive version",
+    "savePolicyVersion": "Save immutable version"
   }
 }

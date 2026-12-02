@@ -7,6 +7,7 @@ import {
   DEMO_PROGRESSIVE_EGP_TIERS,
   normalizeMoneyAmount,
   previewPlatformTake,
+  validateProgressiveTierSchedule,
   type CommissionPolicyKind,
   type CommissionPolicyParty,
   type CommissionTier,
@@ -126,6 +127,10 @@ export async function createCommissionPolicyForOps<
   if (input.kind === 'PROGRESSIVE_TIERS') {
     if (!input.tiers?.length) {
       return { status: 'invalid' as const };
+    }
+    const tierCheck = validateProgressiveTierSchedule(input.tiers);
+    if (tierCheck.status === 'invalid') {
+      return { status: 'invalid' as const, reason: tierCheck.reason };
     }
   } else if (flatKinds.has(input.kind)) {
     if (!input.percentageRate || !normalizeMoneyAmount(input.percentageRate)) {
@@ -405,6 +410,163 @@ export async function listCommissionPoliciesForOps<
     .limit(input.limit);
 
   return { status: 'ok' as const, rows };
+}
+
+export async function getCommissionPolicyDetailForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; policyId: string }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [policy] = await db
+    .select()
+    .from(commissionPolicies)
+    .where(eq(commissionPolicies.id, input.policyId))
+    .limit(1);
+  if (!policy) {
+    return { status: 'not_found' as const };
+  }
+
+  const versions = await db
+    .select()
+    .from(commissionPolicyVersions)
+    .where(eq(commissionPolicyVersions.policyId, policy.id))
+    .orderBy(desc(commissionPolicyVersions.versionNumber));
+
+  return { status: 'ok' as const, policy, versions };
+}
+
+export async function createCommissionPolicyVersionForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    policyId: string;
+    kind?: CommissionPolicyKind;
+    percentageRate?: string;
+    fixedAmount?: string;
+    minimumFee?: string | null;
+    maximumFee?: string | null;
+    currency?: string;
+    tiers?: CommissionTier[];
+    notes?: string;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:manage'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [policy] = await db
+    .select()
+    .from(commissionPolicies)
+    .where(eq(commissionPolicies.id, input.policyId))
+    .limit(1);
+  if (!policy) {
+    return { status: 'not_found' as const };
+  }
+
+  const kind = input.kind ?? (policy.kind as CommissionPolicyKind);
+  const currency = (input.currency ?? policy.currency).toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return { status: 'invalid' as const, reason: 'Currency must be a 3-letter ISO code.' };
+  }
+
+  let tiersJson = '[]';
+  let percentageRate: string | null = policy.percentageRate;
+  let fixedAmount: string | null = policy.fixedAmount;
+
+  if (kind === 'PROGRESSIVE_TIERS') {
+    if (!input.tiers?.length) {
+      return { status: 'invalid' as const, reason: 'Progressive versions require tiers.' };
+    }
+    const tierCheck = validateProgressiveTierSchedule(input.tiers);
+    if (tierCheck.status === 'invalid') {
+      return { status: 'invalid' as const, reason: tierCheck.reason };
+    }
+    tiersJson = JSON.stringify(input.tiers);
+    percentageRate = null;
+    fixedAmount = null;
+  } else if (kind === 'fixed' || kind === 'FIXED_FEE') {
+    const normalized = input.fixedAmount ? normalizeMoneyAmount(input.fixedAmount) : null;
+    if (!normalized) {
+      return { status: 'invalid' as const, reason: 'Fixed fee amount is required.' };
+    }
+    fixedAmount = normalized;
+    percentageRate = null;
+  } else {
+    const normalized = input.percentageRate ? normalizeMoneyAmount(input.percentageRate) : null;
+    if (!normalized) {
+      return { status: 'invalid' as const, reason: 'Percentage rate is required.' };
+    }
+    percentageRate = normalized;
+    if (kind === 'HYBRID' && input.fixedAmount) {
+      fixedAmount = normalizeMoneyAmount(input.fixedAmount);
+    }
+  }
+
+  const [latest] = await db
+    .select({ versionNumber: commissionPolicyVersions.versionNumber })
+    .from(commissionPolicyVersions)
+    .where(eq(commissionPolicyVersions.policyId, policy.id))
+    .orderBy(desc(commissionPolicyVersions.versionNumber))
+    .limit(1);
+  const nextVersion = (latest?.versionNumber ?? 0) + 1;
+
+  const minimumFee = input.minimumFee
+    ? normalizeMoneyAmount(input.minimumFee)
+    : policy.minimumFee;
+  const maximumFee = input.maximumFee
+    ? normalizeMoneyAmount(input.maximumFee)
+    : policy.maximumFee;
+
+  const [version] = await db
+    .insert(commissionPolicyVersions)
+    .values({
+      policyId: policy.id,
+      versionNumber: nextVersion,
+      kind,
+      percentageRate,
+      fixedAmount,
+      minimumFee,
+      maximumFee,
+      currency,
+      tiersJson,
+      notes: (input.notes ?? '').trim().slice(0, 1000),
+      createdByUserId: input.userId
+    })
+    .returning();
+
+  // Keep the live policy row aligned with the newest immutable version.
+  await db
+    .update(commissionPolicies)
+    .set({
+      kind,
+      percentageRate,
+      fixedAmount,
+      minimumFee,
+      maximumFee,
+      currency
+    })
+    .where(eq(commissionPolicies.id, policy.id));
+
+  return { status: 'created' as const, version, policyId: policy.id };
 }
 
 export async function postCommissionLedgerForAgreement<

@@ -25,6 +25,7 @@ import {
 import {
   createCommissionOverrideForFinance,
   createCommissionPolicyForOps,
+  createCommissionPolicyVersionForOps,
   decideCommissionOverrideForFinance,
   ensureDemoProgressiveCommissionPolicy,
   snapshotCommissionCalculation
@@ -49,7 +50,10 @@ import {
   transitionSupportTicket,
   upsertSlaTarget
 } from '@blinkera/database/support-tickets';
-import { DEMO_PROGRESSIVE_EGP_TIERS } from '@blinkera/domain/commerce';
+import {
+  DEMO_PROGRESSIVE_EGP_TIERS,
+  parseCommissionTiersInput
+} from '@blinkera/domain/commerce';
 import type { CommerceTransactionStatus, MilestoneStatus } from '@blinkera/domain/commerce-transactions';
 import type { DisputeCategory, DisputeStatus } from '@blinkera/domain/disputes';
 import type { PayoutStatus } from '@blinkera/domain/payouts';
@@ -312,32 +316,72 @@ export async function ensureDemoProgressivePolicyAction() {
 
 export async function createProgressivePolicyAction(formData: FormData) {
   const access = await requireUser();
+  const tiersRaw = String(formData.get('tiers') ?? '');
+  const parsed = tiersRaw.trim()
+    ? parseCommissionTiersInput(tiersRaw)
+    : { status: 'ok' as const, tiers: DEMO_PROGRESSIVE_EGP_TIERS };
+  if (parsed.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.invalidTiers');
+    return;
+  }
   const result = await createCommissionPolicyForOps(db(), {
     userId: access.userId,
     name: String(formData.get('name') ?? 'Progressive policy'),
     kind: 'PROGRESSIVE_TIERS',
-    party: 'provider',
-    currency: 'EGP',
-    tiers: DEMO_PROGRESSIVE_EGP_TIERS,
-    notes: 'Experimental progressive tiers'
+    party: formData.get('party') === 'customer' ? 'customer' : 'provider',
+    currency: String(formData.get('currency') ?? 'EGP').toUpperCase() || 'EGP',
+    tiers: parsed.tiers,
+    notes: String(formData.get('notes') ?? 'Progressive tiers schedule')
   });
   if (result.status !== 'created') {
     await redirectWithMessage('/finance', 'error', 'flash.actionFailed');
     return;
   }
-  await redirectWithMessage('/finance', 'notice', 'flash.policyReady');
+  await redirectWithMessage(`/finance/policies/${result.policy?.id}`, 'notice', 'flash.policyReady');
+}
+
+export async function createCommissionPolicyVersionAction(formData: FormData) {
+  const access = await requireUser();
+  const policyId = String(formData.get('policyId') ?? '');
+  const tiersRaw = String(formData.get('tiers') ?? '');
+  const parsed = parseCommissionTiersInput(tiersRaw);
+  if (parsed.status !== 'ok') {
+    await redirectWithMessage(`/finance/policies/${policyId}`, 'error', 'flash.invalidTiers');
+    return;
+  }
+  const result = await createCommissionPolicyVersionForOps(db(), {
+    userId: access.userId,
+    policyId,
+    kind: 'PROGRESSIVE_TIERS',
+    currency: String(formData.get('currency') ?? 'EGP').toUpperCase() || 'EGP',
+    tiers: parsed.tiers,
+    notes: String(formData.get('notes') ?? '')
+  });
+  if (result.status !== 'created') {
+    await redirectWithMessage(`/finance/policies/${policyId}`, 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/finance/policies/${policyId}`, 'notice', 'flash.policyVersionSaved');
 }
 
 export async function previewProgressiveCalculationAction(formData: FormData) {
   const access = await requireUser();
   const projectValue = String(formData.get('projectValue') ?? '500000.00');
+  const tiersRaw = String(formData.get('tiers') ?? '');
+  const parsed = tiersRaw.trim()
+    ? parseCommissionTiersInput(tiersRaw)
+    : { status: 'ok' as const, tiers: DEMO_PROGRESSIVE_EGP_TIERS };
+  if (parsed.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.invalidTiers');
+    return;
+  }
   const result = await snapshotCommissionCalculation(db(), {
     userId: access.userId,
     party: 'provider',
     projectValue,
-    currency: 'EGP',
+    currency: String(formData.get('currency') ?? 'EGP').toUpperCase() || 'EGP',
     kind: 'PROGRESSIVE_TIERS',
-    tiers: DEMO_PROGRESSIVE_EGP_TIERS
+    tiers: parsed.tiers
   });
   if (result.status !== 'ok') {
     await redirectWithMessage('/finance', 'error', 'flash.actionFailed');

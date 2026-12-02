@@ -111,6 +111,86 @@ export const DEMO_PROGRESSIVE_EGP_TIERS: CommissionTier[] = [
 ];
 
 /**
+ * Parse progressive tiers from JSON or line-based form input.
+ * Accepted JSON: [{ "upToAmount": "10000.00", "ratePercent": "8.00" }, ...]
+ * Accepted lines: `10000.00|8.00` per line; use `*|rate` or `inf|rate` for open-ended.
+ */
+export function parseCommissionTiersInput(raw: string):
+  | { status: 'ok'; tiers: CommissionTier[] }
+  | { status: 'invalid'; reason: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { status: 'invalid', reason: 'Tier schedule is required.' };
+  }
+
+  let candidates: unknown[] = [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!Array.isArray(parsed)) {
+        return { status: 'invalid', reason: 'Tier JSON must be an array.' };
+      }
+      candidates = parsed;
+    } catch {
+      return { status: 'invalid', reason: 'Tier JSON is not valid.' };
+    }
+  } else {
+    candidates = trimmed
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [upToRaw, rateRaw] = line.split('|').map((part) => part.trim());
+        return {
+          upToAmount: !upToRaw || upToRaw === '*' || upToRaw.toLowerCase() === 'inf' ? null : upToRaw,
+          ratePercent: rateRaw
+        };
+      });
+  }
+
+  const tiers: CommissionTier[] = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const row = candidates[i];
+    if (!row || typeof row !== 'object') {
+      return { status: 'invalid', reason: `Tier ${i + 1} is not an object.` };
+    }
+    const record = row as { upToAmount?: unknown; ratePercent?: unknown };
+    const ratePercent =
+      typeof record.ratePercent === 'string' || typeof record.ratePercent === 'number'
+        ? normalizeMoneyAmount(String(record.ratePercent))
+        : null;
+    if (!ratePercent) {
+      return { status: 'invalid', reason: `Tier ${i + 1} ratePercent is invalid.` };
+    }
+    let upToAmount: string | null = null;
+    if (record.upToAmount !== null && record.upToAmount !== undefined && record.upToAmount !== '') {
+      const normalized = normalizeMoneyAmount(String(record.upToAmount));
+      if (!normalized) {
+        return { status: 'invalid', reason: `Tier ${i + 1} upToAmount is invalid.` };
+      }
+      upToAmount = normalized;
+    }
+    tiers.push({ upToAmount, ratePercent });
+  }
+
+  const validated = validateProgressiveTierSchedule(tiers);
+  if (validated.status === 'invalid') {
+    return validated;
+  }
+  return { status: 'ok', tiers };
+}
+
+export function validateProgressiveTierSchedule(
+  tiers: CommissionTier[]
+): { status: 'ok' } | { status: 'invalid'; reason: string } {
+  const probe = calculateProgressiveCommission('1.00', tiers, 'EGP');
+  if ('status' in probe) {
+    return probe;
+  }
+  return { status: 'ok' };
+}
+
+/**
  * Marginal progressive commission (not whole-transaction cliff).
  * Tiers must be sorted ascending by upToAmount with at most one open-ended tier at the end.
  */

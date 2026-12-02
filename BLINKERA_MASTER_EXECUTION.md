@@ -135,20 +135,21 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | CFM-13 | Gap closure vs full prompt (attachments ACL, filters, disputes UI, profiles, refunds, audit events, i18n AR, IDOR tests, migration `0027`) | **COMPLETED** |
 | CFM-14 | Residual prompt closure (download route, fee terms, prefs, reconciliation, payment methods, override workflow, unlock policy UI, SLA upsert, CEO GMV/collected, deep links, migration `0028`) | **COMPLETED** |
 | CFM-15 | Ops depth: ticket assignment fields, reconciliation resolve, commercial audit page, unlock checklist, AR/EN CFM copy, Vercel rootDirectory fix (`frontend`) | **COMPLETED** |
+| CFM-16 | Progressive commission tier/version editor (parse/validate schedules, finance create form, immutable version page `/finance/policies/[id]`, EN/AR flash) | **COMPLETED** |
 
 **Reuse:** negotiation threads, notifications, clarifications, flat commission/ledger, agreements, work history/reviews, CEO ledger reads, Admin≠CEO seats.  
-**Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers, transactions/milestones, sandbox payments, payouts, support/finance roles, buyer profiles, disputes detail, ops filters, commercial audit events, multi-dimension reviews, AR CFM strings.
+**Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers + authoring UI, transactions/milestones, sandbox payments, payouts, support/finance roles, buyer profiles, disputes detail, ops filters, commercial audit events, multi-dimension reviews, AR CFM strings.
 
 ## Progress
 
 | Field | Value |
 |---|---|
 | Current phase | **CFM — Communication, Financial & Transaction Management** |
-| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-14 (migrations `0026`–`0028`) |
+| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-16 (migrations `0026`–`0028`) |
 | In progress | AI-10 / PE-10 residual |
 | Blocked | Production synthetic reset (forbidden by design); live Paymob (not configured) |
-| Last verified state | 2026-12-02: CFM domain/repos/UI + progressive commission tests green |
-| Next exact task | Apply migration `0026` on running Postgres; push branch to GitHub |
+| Last verified state | 2026-12-02: CFM-16 progressive tier editor + `cfm-progressive-tiers` tests green |
+| Next exact task | Prefill `/projects/new` from latest blueprint version; keep honesty labels |
 
 ## Synthetic data safety (non-negotiable)
 

@@ -1148,7 +1148,9 @@
     "paymentMethodSaved": "تم حفظ وسيلة الدفع (تفاصيل مقنّعة فقط).",
     "reconciliationSaved": "تم تسجيل استثناء المطابقة.",
     "slaUpdated": "تم حفظ هدف SLA.",
-    "unlockPolicySaved": "تم تفعيل سياسة فتح المحادثة."
+    "unlockPolicySaved": "تم تفعيل سياسة فتح المحادثة.",
+    "invalidTiers": "جدول الشرائح التصاعدية غير صالح.",
+    "policyVersionSaved": "تم حفظ نسخة سياسة عمولة غير قابلة للتغيير."
   },
   "Clarifications": {
     "title": "التوضيحات",
@@ -1629,6 +1631,20 @@
     "enableShortlist": "تفعيل توضيح القائمة المختصرة",
     "archiveConversation": "أرشفة",
     "policiesHeading": "السياسات",
-    "createProgressivePolicy": "إنشاء سياسة تصاعدية"
+    "createProgressivePolicy": "إنشاء سياسة تصاعدية",
+    "progressiveTitle": "جداول العمولة التصاعدية",
+    "tiersFormatHint": "أدخل شرائح JSON أو أسطر مثل 10000.00|8.00 — الشريحة المفتوحة الأخيرة تستخدم *|rate أو inf|rate.",
+    "tiersSchedule": "جدول الشرائح",
+    "policyParty": "الطرف المحتسب عليه",
+    "currency": "العملة",
+    "commissionAmount": "العمولة",
+    "policyDetailTitle": "سياسة العمولة",
+    "policyDetailLede": "سجل نسخ غير قابل للتغيير لجداول العمولة التصاعدية والثابتة.",
+    "versionsTitle": "نسخ السياسة",
+    "emptyVersions": "لا نسخ مسجّلة بعد.",
+    "tierUpTo": "حتى",
+    "tierRate": "النسبة",
+    "newVersionTitle": "نشر نسخة تصاعدية جديدة",
+    "savePolicyVersion": "حفظ نسخة غير قابلة للتغيير"
   }
 }

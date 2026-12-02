@@ -24,8 +24,10 @@ export const marketingSignedInNav: NavLink[] = [
 /** labelKey maps into the Nav / Common message namespaces */
 export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   marketing: [
-    { href: '/start', labelKey: 'startJourney' },
-    { href: '/#how-it-works', labelKey: 'howItWorks' }
+    { href: '/how-it-works', labelKey: 'howItWorks' },
+    { href: '/for-buyers', labelKey: 'forBuyers' },
+    { href: '/for-providers', labelKey: 'forProviders' },
+    { href: '/start', labelKey: 'startJourney' }
   ],
   auth: [],
   hub: [

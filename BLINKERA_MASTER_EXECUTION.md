@@ -3,10 +3,11 @@
 Persistent source of truth for architecture and implementation. Update after every verified cycle. Do not create competing roadmaps.
 
 **Updated:** 2026-12-02  
-**Branch:** `architecture/four-folder-rebuild`  
-**Design:** [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)  
-**Vision:** [docs/product/BLINKERA_PRODUCT_VISION.md](docs/product/BLINKERA_PRODUCT_VISION.md)  
-**QA audit package:** [QA_AUDIT_REPORT.md](QA_AUDIT_REPORT.md) · [BLINKERA_IMPROVEMENT_BACKLOG.md](BLINKERA_IMPROVEMENT_BACKLOG.md)  
+**Branch:** `main`  
+**Design:** [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) · [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)  
+**Vision:** [docs/product/BLINKERA_PRODUCT_VISION.md](docs/product/BLINKERA_PRODUCT_VISION.md) · [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)  
+**Traceability:** [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) · [ROUTE_INVENTORY.md](ROUTE_INVENTORY.md) · [FEATURE_MATRIX.md](FEATURE_MATRIX.md)  
+**Quality:** [QUALITY_REPORT.md](QUALITY_REPORT.md) · [QA_AUDIT_REPORT.md](QA_AUDIT_REPORT.md) · [BLINKERA_IMPROVEMENT_BACKLOG.md](BLINKERA_IMPROVEMENT_BACKLOG.md)  
 **Provider Ecosystem ADR:** [docs/architecture/adr/0011-provider-ecosystem-2.md](docs/architecture/adr/0011-provider-ecosystem-2.md)  
 **AI Intelligence Engine ADR:** [docs/architecture/adr/0012-ai-intelligence-engine-2.md](docs/architecture/adr/0012-ai-intelligence-engine-2.md)
 
@@ -140,16 +141,31 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 **Reuse:** negotiation threads, notifications, clarifications, flat commission/ledger, agreements, work history/reviews, CEO ledger reads, Admin≠CEO seats.  
 **Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers + authoring UI, transactions/milestones, sandbox payments, payouts, support/finance roles, buyer profiles, disputes detail, ops filters, commercial audit events, multi-dimension reviews, AR CFM strings.
 
+## Continuous Improvement Program (CIP)
+
+Status vocabulary for CIP: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VERIFIED`
+
+| Phase | Outcome | Status |
+|---|---|---|
+| CIP-0 | Git safety + repo snapshot | **COMPLETED** |
+| CIP-1 | Route/feature audit + permanent docs (PRD, design system, RTM, quality) | **COMPLETED** |
+| CIP-2 | Quiet design baseline + public/legal pages + compact auth polish | **VERIFIED** (HTTP 200 + browser snapshot `/en/how-it-works`) |
+| CIP-3 | Buyer discover→blueprint→project continuity verify (no rebuild) | `NOT_STARTED` |
+| CIP-4 | Ops desk usability (BL-010) | `NOT_STARTED` |
+| CIP-5 | Nest read-domain migration slice (off BFF) | `NOT_STARTED` |
+
+**CIP blockers:** interim Next→DB BFF; Paymob not configured; production synthetic wipe forbidden.
+
 ## Progress
 
 | Field | Value |
 |---|---|
-| Current phase | **CFM — Communication, Financial & Transaction Management** |
-| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-16 (migrations `0026`–`0028`) |
-| In progress | AI-10 / PE-10 residual |
+| Current phase | **CIP — next: buyer discovery continuity verify** |
+| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-16; CIP-0…CIP-2 |
+| In progress | CIP-3; AI-10 / PE-10 residual |
 | Blocked | Production synthetic reset (forbidden by design); live Paymob (not configured) |
-| Last verified state | 2026-12-02: CFM-16 progressive tier editor + `cfm-progressive-tiers` tests green |
-| Next exact task | Prefill `/projects/new` from latest blueprint version; keep honesty labels |
+| Last verified state | 2026-12-02: public pages + design docs; `/en/how-it-works` browser snapshot |
+| Next exact task | CIP-3 verify discover→blueprint→`/projects/new?fromDiscovery=` |
 
 ## Synthetic data safety (non-negotiable)
 
@@ -170,10 +186,10 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 
 ## Next exact task
 
-1. Prefill `/projects/new` from latest blueprint version (buyer review → ops path).  
-2. AI evaluation scaffolding (golden discovery/blueprint cases) before OpenAI blueprint enrichment.  
-3. PE-8 isolated synthetic dataset only — never production wipe.  
-4. Keep honesty labels on every AI surface.
+1. CIP-3: verify discover → blueprint → `/projects/new?fromDiscovery=` (already coded; verify, don’t rebuild).  
+2. AI-10 golden evaluation scaffolding.  
+3. BL-010 ops desk usability.  
+4. Keep honesty labels on every AI surface; never fake payments.
 
 ## Acceptance criteria for “done” work
 

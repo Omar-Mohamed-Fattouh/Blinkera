@@ -21,6 +21,13 @@ export async function SiteHeader({
 
   const labels: Record<string, string> = {
     howItWorks: tNav('howItWorks'),
+    forBuyers: tNav('forBuyers'),
+    forProviders: tNav('forProviders'),
+    about: tNav('about'),
+    contact: tNav('contact'),
+    faq: tNav('faq'),
+    terms: tNav('terms'),
+    privacy: tNav('privacy'),
     providerDirectory: tNav('providerDirectory'),
     workspaces: tNav('workspaces'),
     newOrganization: tNav('newOrganization'),

@@ -28,28 +28,83 @@ export async function SiteFooter({
         <div>
           <h3 className="mb-3 text-[0.95rem] text-white">{t('customers')}</h3>
           <ul className="m-0 grid list-none gap-2 p-0">
-            <li><Link href="/join?intent=customer" className="text-white/80 no-underline hover:text-white">{tCommon('createAccount')}</Link></li>
-            <li><Link href="/projects" className="text-white/80 no-underline hover:text-white">{t('customers')}</Link></li>
-            <li><Link href="/#how-it-works" className="text-white/80 no-underline hover:text-white">{t('howItWorks')}</Link></li>
+            <li>
+              <Link href="/for-buyers" className="text-white/80 no-underline hover:text-white">
+                {t('forBuyers')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/join?intent=customer" className="text-white/80 no-underline hover:text-white">
+                {tCommon('createAccount')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/how-it-works" className="text-white/80 no-underline hover:text-white">
+                {t('howItWorks')}
+              </Link>
+            </li>
           </ul>
         </div>
         <div>
           <h3 className="mb-3 text-[0.95rem] text-white">{t('providers')}</h3>
           <ul className="m-0 grid list-none gap-2 p-0">
-            <li><Link href="/join?intent=provider" className="text-white/80 no-underline hover:text-white">{t('companyProfile')}</Link></li>
-            <li><Link href="/opportunities" className="text-white/80 no-underline hover:text-white">{t('opportunities')}</Link></li>
-            <li><Link href="/account" className="text-white/80 no-underline hover:text-white">{t('workspaceHub')}</Link></li>
+            <li>
+              <Link href="/for-providers" className="text-white/80 no-underline hover:text-white">
+                {t('forProviders')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/join?intent=provider" className="text-white/80 no-underline hover:text-white">
+                {t('companyProfile')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/opportunities" className="text-white/80 no-underline hover:text-white">
+                {t('opportunities')}
+              </Link>
+            </li>
           </ul>
         </div>
         <div>
-          <h3 className="mb-3 text-[0.95rem] text-white">{t('account')}</h3>
+          <h3 className="mb-3 text-[0.95rem] text-white">{t('company')}</h3>
           <ul className="m-0 grid list-none gap-2 p-0">
-            <li><Link href="/account" className="text-white/80 no-underline hover:text-white">{t('workspaceHub')}</Link></li>
-            <li><Link href="/login" className="text-white/80 no-underline hover:text-white">{tCommon('signIn')}</Link></li>
+            <li>
+              <Link href="/about" className="text-white/80 no-underline hover:text-white">
+                {t('about')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/contact" className="text-white/80 no-underline hover:text-white">
+                {t('contact')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/faq" className="text-white/80 no-underline hover:text-white">
+                {t('faq')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/terms" className="text-white/80 no-underline hover:text-white">
+                {t('terms')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/privacy" className="text-white/80 no-underline hover:text-white">
+                {t('privacy')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/login" className="text-white/80 no-underline hover:text-white">
+                {tCommon('signIn')}
+              </Link>
+            </li>
             {area === 'ops' ? (
-              <li><Link href="/ops" className="text-white/80 no-underline hover:text-white">{t('operations')}</Link></li>
+              <li>
+                <Link href="/ops" className="text-white/80 no-underline hover:text-white">
+                  {t('operations')}
+                </Link>
+              </li>
             ) : null}
-            <li><Link href="/account/password" className="text-white/80 no-underline hover:text-white">{t('passwordRecovery')}</Link></li>
           </ul>
         </div>
       </div>

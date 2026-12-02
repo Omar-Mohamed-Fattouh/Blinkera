@@ -1,8 +1,10 @@
 # Blinkera System Design
 
-**Updated:** 2026-12-01  
+**Updated:** 2026-12-02  
 **Authority:** [BLINKERA_MASTER_EXECUTION.md](BLINKERA_MASTER_EXECUTION.md)  
-**ADRs:** [docs/architecture/DECISIONS.md](docs/architecture/DECISIONS.md)
+**ADRs:** [docs/architecture/DECISIONS.md](docs/architecture/DECISIONS.md)  
+**Design system:** [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)  
+**Requirements:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) · [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md)
 
 ## 1. Product architecture
 
@@ -105,19 +107,18 @@ Categories are admin-manageable taxonomy rows (seeded from domain catalog; hiera
 
 ## 10. Files, messaging, notifications
 
-- Private object storage planned (S3-compatible); not production-wired yet.
-- Project-scoped conversations planned; negotiation threads exist as an early commercial communication record.
+- Private object storage planned (S3-compatible); product attachment ACL exists for CFM tickets/messages; durable blob store not production-wired.
+- Unified conversations + support tickets + controlled buyer–provider unlock (CFM migrations `0026`–`0028`).
+- Negotiation threads remain an early commercial communication record.
 - In-app notifications table + repository exist; expand event coverage incrementally.
 
 ## 11. Commission model
 
-Configurable policies. Initial hypothesis:
+Configurable policies including progressive tiers with immutable versions (`commission_policy_versions`). Experimental demo progressive schedule lives in domain constants — not final legal terms.
 
-- Buyer success fee: 0%
-- Provider success commission: 5%
-- Optional buyer managed-service fee: 1–2%
+Also retain flat/hybrid hypotheses (buyer success fee 0%, default provider ~5%, optional managed-service 1–2%) as editable policy rows.
 
-Calculate against agreed transaction basis only. No escrow/payment claims without a real provider.
+Calculate against agreed transaction basis only. Sandbox payment port only until Paymob (or equivalent) is configured. No escrow claims without licensed arrangements.
 
 ## 12. Security boundaries
 

@@ -14,9 +14,17 @@ Status legend: **Working** | **Partial** | **Broken** | **Inaccessible** | **Unt
 | Route | Role | Purpose | Data source | Actions | Auth | Authz | Status | Visual | Responsive |
 |---|---|---|---|---|---|---|---|---|---|
 | `/[locale]` | Public | Marketing homepage | Static + session probe | Join/start CTAs | Public | None | Working (verified EN+AR) | Strong hero; outdated AI honesty copy vs live NLP | Menu hamburger; not fully measured at all breakpoints |
+| `/[locale]/how-it-works` | Public | Product explainer | Static i18n | Join CTAs | Public | None | Working (CIP-2) | Compact article | — |
+| `/[locale]/for-buyers` | Public | Buyer audience page | Static i18n | Join buyer | Public | None | Working (CIP-2) | Compact | — |
+| `/[locale]/for-providers` | Public | Provider audience page | Static i18n | Join provider | Public | None | Working (CIP-2) | Compact | — |
+| `/[locale]/about` | Public | About | Static i18n | — | Public | None | Working (CIP-2) | Compact | — |
+| `/[locale]/contact` | Public | Contact honesty | Static i18n | Support/join links | Public | None | Working (CIP-2) | No fake mailer | — |
+| `/[locale]/faq` | Public | FAQ | Static i18n | — | Public | None | Working (CIP-2) | Compact | — |
+| `/[locale]/terms` | Public | Draft terms | Static i18n | — | Public | None | Working (draft labeled) | Compact | — |
+| `/[locale]/privacy` | Public | Draft privacy | Static i18n | — | Public | None | Working (draft labeled) | Compact | — |
 | `/[locale]/start` | Public | Guided beginner path | Static | Start journey | Public | None | Partial (page exists; deep path not fully E2E'd) | Untested visually this pass | Untested |
 | `/[locale]/intake` | Public/auth adjacent | Intake entry | Forms/actions | Begin intake | Mixed | Org later | Untested this pass | — | — |
-| `/[locale]/providers` | Public (retired) | Intended directory | **Redirect only** → `/account` | None | Redirect | None | **Broken/retired** — DB helper unused by UI | N/A | N/A |
+| `/[locale]/providers` | Signed-in directory | Listed providers | DB | Browse | Required | Session | Working (restored post BL-024) | — | — |
 
 ## Authentication
 

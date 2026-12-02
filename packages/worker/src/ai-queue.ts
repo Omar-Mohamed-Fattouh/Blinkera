@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getRedisConnectionOptions } from '@blinkera/config/env';
 import { processQueuedAiRun } from '@blinkera/database/ai-platform';
 import type { getDatabase } from '@blinkera/database';
+import { createAiRunHandlers } from './ai-run-handlers';
 
 export const aiJobsQueueName = 'ai-jobs';
 export const processAiRunJobName = 'process-ai-run';
@@ -32,7 +33,7 @@ export function createAiWorker(redisUrl: string, database: ReturnType<typeof get
         throw new Error(`Unsupported AI queue job: ${job.name}`);
       }
       const parsed = aiRunJobSchema.parse(job.data);
-      const result = await processQueuedAiRun(database, parsed.runId);
+      const result = await processQueuedAiRun(database, parsed.runId, createAiRunHandlers());
       if (result.status === 'not_found') {
         throw new Error(`AI run not found: ${parsed.runId}`);
       }

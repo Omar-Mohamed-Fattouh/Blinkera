@@ -10,15 +10,25 @@ import {
   providerProfileInputSchema,
   providerProfileTransitionSchema
 } from '@blinkera/contracts/projects';
+import { analyzeProjectRequest } from '@blinkera/ai/project-analysis';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
   approveProjectAnalysis,
   decideProjectAnalysisItem,
-  submitProjectForAnalysis
+  submitProjectForAnalysis,
+  type AiUsageRecordInput,
+  type ProjectAnalysisDraft
 } from '@blinkera/database/analysis';
 import { createProjectFromBlueprintSession } from '@blinkera/database/blueprint-project';
-import { attachDraftToProject, createProject, transitionProject, updateProjectBrief } from '@blinkera/database/projects';
+import { clearDiscoveryHandoff } from '@/lib/server/discovery-handoff';
+import {
+  attachDraftToProject,
+  createProject,
+  getProject,
+  transitionProject,
+  updateProjectBrief
+} from '@blinkera/database/projects';
 import { saveProviderProfile, transitionProviderProfile } from '@blinkera/database/providers';
 import { readActiveOrganization } from './organization-session';
 import { logServerError } from './logger';
@@ -113,10 +123,19 @@ export async function createProjectAction(formData: FormData) {
         await redirectWithMessage('/projects/new', 'error', 'Discovery blueprint not found for this session.');
         throw new Error('Blueprint missing.');
       }
+      if (fromBlueprint.status === 'blueprint_not_approved') {
+        await redirectWithMessage(
+          `/discover/${discoverySessionId}/blueprint`,
+          'error',
+          'Approve the blueprint requirements before creating a project.'
+        );
+        throw new Error('Blueprint not approved.');
+      }
       if (fromBlueprint.status !== 'created') {
         await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
         throw new Error('Project create failed.');
       }
+      await clearDiscoveryHandoff();
       await redirectLocalized(
         `/projects/${fromBlueprint.project.id}?notice=${encodeURIComponent(
           `Draft created from blueprint with ${fromBlueprint.requirementCount} suggested requirements.`
@@ -239,10 +258,60 @@ export async function submitProjectAnalysisAction(formData: FormData) {
   const access = await requireOrganization(path);
 
   try {
-    const result = await submitProjectForAnalysis(database(), {
+    const loaded = await getProject(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
       projectId
+    });
+    if (loaded.status !== 'ok') {
+      await redirectWithMessage(
+        loaded.status === 'forbidden' ? '/projects' : '/projects',
+        'error',
+        loaded.status === 'forbidden' ? 'flash.projectSubmitForbidden' : 'flash.projectNotInOrg'
+      );
+      return;
+    }
+
+    const usageRecords: AiUsageRecordInput[] = [];
+    const resolved = await analyzeProjectRequest({
+      name: loaded.project.name,
+      objective: loaded.project.objective,
+      budget: loaded.project.budget,
+      deadline: loaded.project.deadline
+    }, {
+      organizationId: access.organizationId,
+      projectId,
+      usage: {
+        async record(entry) {
+          usageRecords.push({
+            provider: entry.provider,
+            model: entry.model,
+            promptVersion: entry.promptVersion,
+            requestType: entry.requestType,
+            inputTokens: entry.inputTokens,
+            outputTokens: entry.outputTokens,
+            estimatedCostUsd: entry.estimatedCostUsd,
+            durationMs: entry.durationMs,
+            success: entry.success,
+            errorCode: entry.errorCode,
+            organizationId: entry.organizationId,
+            projectId: entry.projectId,
+            createdAt: entry.createdAt
+          });
+        }
+      }
+    });
+
+    const analysisDraft: ProjectAnalysisDraft | null = resolved.status === 'ok'
+      ? resolved.analysis
+      : null;
+
+    const result = await submitProjectForAnalysis(database(), {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId,
+      analysisDraft,
+      usageRecords
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage('/projects', 'error', 'flash.projectSubmitForbidden');

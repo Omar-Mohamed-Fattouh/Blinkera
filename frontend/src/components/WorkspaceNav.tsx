@@ -29,8 +29,10 @@ export function WorkspaceNav({
   const tWorkspace = useTranslations('Workspace');
   const [open, setOpen] = useState(false);
 
-  const sourceLinks =
-    signedIn && area === 'marketing'
+  // Unsigned auth/ops login shells must not dump desk links (or raw label keys).
+  const sourceLinks = !signedIn
+    ? (area === 'marketing' ? workspaceNav.marketing : [])
+    : area === 'marketing'
       ? marketingSignedInNav
       : workspaceNav[area];
   const links = sourceLinks

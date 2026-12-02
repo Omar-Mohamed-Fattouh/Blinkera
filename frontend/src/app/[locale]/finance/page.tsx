@@ -11,6 +11,7 @@ import { listPaymentIntentsForFinance } from '@blinkera/database/payments';
 import { listPayoutsForFinance } from '@blinkera/database/payouts';
 import { listReconciliationRecordsForFinance } from '@blinkera/database/reconciliation';
 import { DEMO_PROGRESSIVE_EGP_TIERS, calculateProgressiveCommission } from '@blinkera/domain/commerce';
+import { isPlatformOpsRole, resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -46,6 +47,8 @@ export default async function FinanceWorkspacePage({
   const t = await getTranslations('Cfm');
   const query = await searchParams;
   const access = await requirePlatformFinanceWorkspace('/finance');
+  const staffMode = resolvePlatformStaffNavMode(access.role);
+  const canManageUnlockPolicy = isPlatformOpsRole(access.role);
   const identity = await readDashboardIdentity();
   if (!identity) {
     throw new Error('No identity');
@@ -65,7 +68,7 @@ export default async function FinanceWorkspacePage({
   return (
     <DashboardShell
       area="ops"
-      staffMode="finance"
+      staffMode={staffMode}
       title={t('financeTitle')}
       lede={t('financeLede')}
       userName={identity.userName}
@@ -83,7 +86,13 @@ export default async function FinanceWorkspacePage({
           <p className="muted">{sample.reason}</p>
         ) : (
           <div>
-            <p>EGP 500,000 → commission {sample.commissionAmount} (demo schedule expected 17450.00)</p>
+            <p>
+              {t('progressiveDemoResult', {
+                amount: '500,000',
+                commission: sample.commissionAmount,
+                expected: '17450.00'
+              })}
+            </p>
             <table className="data-table">
               <thead>
                 <tr>
@@ -109,13 +118,13 @@ export default async function FinanceWorkspacePage({
         <form action={createProgressivePolicyAction} className="journey-form dash-panel mt-4">
           <div className="field">
             <label htmlFor="policyName">{t('policyName')}</label>
-            <input id="policyName" name="name" required defaultValue="Finance progressive policy" />
+            <input id="policyName" name="name" required defaultValue={t('progressivePolicyDefaultName')} />
           </div>
           <div className="field">
             <label htmlFor="party">{t('policyParty')}</label>
             <select id="party" name="party" defaultValue="provider">
-              <option value="provider">provider</option>
-              <option value="customer">customer</option>
+              <option value="provider">{t('partyProvider')}</option>
+              <option value="customer">{t('partyCustomer')}</option>
             </select>
           </div>
           <div className="field">
@@ -134,7 +143,7 @@ export default async function FinanceWorkspacePage({
           </div>
           <div className="field">
             <label htmlFor="notes">{t('notes')}</label>
-            <input id="notes" name="notes" defaultValue="Progressive tiers schedule" />
+            <input id="notes" name="notes" defaultValue={t('progressiveNotesDefault')} />
           </div>
           <button type="submit" className="primary">{t('createProgressivePolicy')}</button>
         </form>
@@ -153,7 +162,7 @@ export default async function FinanceWorkspacePage({
       <section className="mt-8">
         <h2>{t('policiesHeading')}</h2>
         {policies.status !== 'ok' ? (
-          <p className="muted">Unavailable</p>
+          <p className="muted">{t('unavailable')}</p>
         ) : (
           <ul className="stack-list">
             {policies.rows.map((policy) => (
@@ -161,7 +170,10 @@ export default async function FinanceWorkspacePage({
                 <Link href={`/finance/policies/${policy.id}`} className="text-link">
                   {policy.name}
                 </Link>
-                <span className="muted"> · {policy.kind} · {policy.party} · {policy.currency}</span>
+                <span className="muted">
+                  {' '}
+                  · {policy.kind} · {policy.party === 'provider' ? t('partyProvider') : t('partyCustomer')} · {policy.currency}
+                </span>
               </li>
             ))}
           </ul>
@@ -256,38 +268,40 @@ export default async function FinanceWorkspacePage({
         )}
       </section>
 
-      <section className="mt-8">
-        <h2>{t('unlockPolicyTitle')}</h2>
-        <form action={upsertChatUnlockPolicyAction} className="journey-form dash-panel mb-4">
-          <div className="field">
-            <label htmlFor="unlockName">{t('policyName')}</label>
-            <input id="unlockName" name="name" required defaultValue="Active unlock policy" />
-          </div>
-          <input type="hidden" name="version" value="cfm-unlock-v1" />
-          <label><input type="checkbox" name="requireProviderSelected" value="1" defaultChecked /> Provider selected</label>
-          <label><input type="checkbox" name="requireAgreementRecorded" value="1" defaultChecked /> Agreement recorded</label>
-          <label><input type="checkbox" name="requireOpsApproval" value="1" defaultChecked /> Ops approval</label>
-          <label><input type="checkbox" name="requireProposalAccepted" value="1" /> Proposal accepted</label>
-          <label><input type="checkbox" name="requireInitialPayment" value="1" /> Initial payment</label>
-          <label><input type="checkbox" name="allowShortlistClarification" value="1" defaultChecked /> Shortlist clarification</label>
-          <label><input type="checkbox" name="completedReadOnly" value="1" defaultChecked /> Completed read-only</label>
-          <button type="submit" className="primary">{t('saveUnlockPolicy')}</button>
-        </form>
-        {unlockPolicies.status === 'ok' ? (
-          <ul className="stack-list">
-            {unlockPolicies.rows.map((policy) => (
-              <li key={policy.id}>
-                {policy.active ? 'ACTIVE' : 'inactive'} · {policy.name} · {policy.version}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
+      {canManageUnlockPolicy ? (
+        <section className="mt-8">
+          <h2>{t('unlockPolicyTitle')}</h2>
+          <form action={upsertChatUnlockPolicyAction} className="journey-form dash-panel mb-4">
+            <div className="field">
+              <label htmlFor="unlockName">{t('policyName')}</label>
+              <input id="unlockName" name="name" required defaultValue={t('unlockPolicyDefaultName')} />
+            </div>
+            <input type="hidden" name="version" value="cfm-unlock-v1" />
+            <label><input type="checkbox" name="requireProviderSelected" value="1" defaultChecked /> {t('unlockRequireProvider')}</label>
+            <label><input type="checkbox" name="requireAgreementRecorded" value="1" defaultChecked /> {t('unlockRequireAgreement')}</label>
+            <label><input type="checkbox" name="requireOpsApproval" value="1" defaultChecked /> {t('unlockRequireOps')}</label>
+            <label><input type="checkbox" name="requireProposalAccepted" value="1" /> {t('unlockRequireProposal')}</label>
+            <label><input type="checkbox" name="requireInitialPayment" value="1" /> {t('unlockRequirePayment')}</label>
+            <label><input type="checkbox" name="allowShortlistClarification" value="1" defaultChecked /> {t('unlockAllowShortlist')}</label>
+            <label><input type="checkbox" name="completedReadOnly" value="1" defaultChecked /> {t('unlockCompletedReadOnly')}</label>
+            <button type="submit" className="primary">{t('saveUnlockPolicy')}</button>
+          </form>
+          {unlockPolicies.status === 'ok' ? (
+            <ul className="stack-list">
+              {unlockPolicies.rows.map((policy) => (
+                <li key={policy.id}>
+                  {policy.active ? t('statusActive') : t('statusInactive')} · {policy.name} · {policy.version}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="mt-8">
         <h2>{t('transactionsTitle')}</h2>
         {transactions.status !== 'ok' || transactions.rows.length === 0 ? (
-          <p className="muted">No commerce transactions.</p>
+          <p className="muted">{t('emptyTransactions')}</p>
         ) : (
           <ul className="stack-list">
             {transactions.rows.map((tx) => (
@@ -304,7 +318,7 @@ export default async function FinanceWorkspacePage({
         <h2>{t('createTransaction')}</h2>
         <form action={createTransactionFromAgreementAction} className="journey-form dash-panel">
           <div className="field">
-            <label htmlFor="agreementId">Agreement ID</label>
+            <label htmlFor="agreementId">{t('agreementId')}</label>
             <input id="agreementId" name="agreementId" required />
           </div>
           <div className="field">
@@ -354,19 +368,19 @@ export default async function FinanceWorkspacePage({
             <input id="providerOrganizationId" name="providerOrganizationId" required />
           </div>
           <div className="field">
-            <label htmlFor="agreementIdPayout">Agreement ID</label>
+            <label htmlFor="agreementIdPayout">{t('agreementId')}</label>
             <input id="agreementIdPayout" name="agreementId" required />
           </div>
           <div className="field">
-            <label htmlFor="grossAmount">Gross</label>
+            <label htmlFor="grossAmount">{t('grossAmount')}</label>
             <input id="grossAmount" name="grossAmount" required defaultValue="500000.00" />
           </div>
           <div className="field">
-            <label htmlFor="commissionAmount">Commission</label>
+            <label htmlFor="commissionAmount">{t('commissionAmount')}</label>
             <input id="commissionAmount" name="commissionAmount" required defaultValue="17450.00" />
           </div>
           <div className="field">
-            <label htmlFor="netAmount">Net</label>
+            <label htmlFor="netAmount">{t('netAmount')}</label>
             <input id="netAmount" name="netAmount" required defaultValue="482550.00" />
           </div>
           <input type="hidden" name="currency" value="EGP" />

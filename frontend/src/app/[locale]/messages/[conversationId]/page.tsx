@@ -1,7 +1,12 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
+import { listUserOrganizations } from '@blinkera/database/access';
 import { getConversationDetail, markConversationRead } from '@blinkera/database/conversations';
+import {
+  isPlatformOpsRole,
+  isPlatformSupportRole
+} from '@blinkera/domain/authorization';
 import { buildChatUnlockChecklist } from '@blinkera/domain/conversations';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
@@ -45,6 +50,12 @@ export default async function ConversationPage({
 
   const orgId = active.status === 'ready' ? active.organizationId : null;
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+  const memberships = await listUserOrganizations(db, { userId: access.userId });
+  const platform = memberships.find((org) => org.kind === 'platform');
+  const canUnlockChat = Boolean(platform && isPlatformOpsRole(platform.role));
+  const canModerateConversation = Boolean(
+    platform && (isPlatformOpsRole(platform.role) || isPlatformSupportRole(platform.role))
+  );
 
   const detail = await getConversationDetail(db, {
     userId: access.userId,
@@ -159,13 +170,11 @@ export default async function ConversationPage({
               <button type="submit" className="button ghost">{t('reportMessage')}</button>
             </form>
             {detail.canPost ? (
-              <form action={addAttachmentAction} className="inline-form mt-2">
+              <form action={addAttachmentAction} className="inline-form mt-2" encType="multipart/form-data">
                 <input type="hidden" name="conversationId" value={conversationId} />
                 <input type="hidden" name="messageId" value={message.id} />
-                <input name="fileName" required placeholder={t('attachmentFileName')} defaultValue="document.pdf" />
-                <input type="hidden" name="mimeType" value="application/pdf" />
-                <input type="hidden" name="sizeBytes" value="1024" />
-                <button type="submit" className="button ghost">{t('attachMetadata')}</button>
+                <input type="file" name="file" required />
+                <button type="submit" className="button ghost">{t('attachFile')}</button>
               </form>
             ) : null}
           </li>
@@ -185,27 +194,33 @@ export default async function ConversationPage({
       ) : (
         <p className="muted mt-6">{t('locked')}</p>
       )}
-      {isBuyerProvider && detail.canSeeInternal ? (
+      {isBuyerProvider && detail.canSeeInternal && (canUnlockChat || canModerateConversation) ? (
         <div className="dash-action-buttons mt-6">
-          <form action={unlockBuyerProviderChatAction}>
-            <input type="hidden" name="conversationId" value={conversationId} />
-            <input type="hidden" name="agreementRecorded" value={detail.conversation.agreementId ? '1' : '0'} />
-            <button type="submit" className="primary">{t('unlock')}</button>
-          </form>
-          <form action={syncChatUnlockAction}>
-            <input type="hidden" name="conversationId" value={conversationId} />
-            <input type="hidden" name="opsApproved" value="1" />
-            <button type="submit" className="button ghost">{t('syncUnlock')}</button>
-          </form>
-          <form action={setShortlistClarificationAction}>
-            <input type="hidden" name="conversationId" value={conversationId} />
-            <input type="hidden" name="enabled" value="1" />
-            <button type="submit" className="button ghost">{t('enableShortlist')}</button>
-          </form>
-          <form action={archiveConversationAction}>
-            <input type="hidden" name="conversationId" value={conversationId} />
-            <button type="submit" className="button ghost">{t('archiveConversation')}</button>
-          </form>
+          {canUnlockChat ? (
+            <>
+              <form action={unlockBuyerProviderChatAction}>
+                <input type="hidden" name="conversationId" value={conversationId} />
+                <input type="hidden" name="agreementRecorded" value={detail.conversation.agreementId ? '1' : '0'} />
+                <button type="submit" className="primary">{t('unlock')}</button>
+              </form>
+              <form action={syncChatUnlockAction}>
+                <input type="hidden" name="conversationId" value={conversationId} />
+                <input type="hidden" name="opsApproved" value="1" />
+                <button type="submit" className="button ghost">{t('syncUnlock')}</button>
+              </form>
+              <form action={setShortlistClarificationAction}>
+                <input type="hidden" name="conversationId" value={conversationId} />
+                <input type="hidden" name="enabled" value="1" />
+                <button type="submit" className="button ghost">{t('enableShortlist')}</button>
+              </form>
+            </>
+          ) : null}
+          {canModerateConversation ? (
+            <form action={archiveConversationAction}>
+              <input type="hidden" name="conversationId" value={conversationId} />
+              <button type="submit" className="button ghost">{t('archiveConversation')}</button>
+            </form>
+          ) : null}
         </div>
       ) : null}
     </DashboardShell>

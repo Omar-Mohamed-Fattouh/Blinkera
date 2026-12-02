@@ -3,7 +3,8 @@
 Persistent source of truth for architecture and implementation. Update after every verified cycle. Do not create competing roadmaps.
 
 **Updated:** 2026-12-02  
-**Branch:** `main`  
+**Branch:** `exec/master-product-ai-discovery`  
+**Audit:** [BLINKERA_CURRENT_STATE_AUDIT.md](BLINKERA_CURRENT_STATE_AUDIT.md)  
 **Design:** [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) · [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)  
 **Vision:** [docs/product/BLINKERA_PRODUCT_VISION.md](docs/product/BLINKERA_PRODUCT_VISION.md) · [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)  
 **Traceability:** [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) · [ROUTE_INVENTORY.md](ROUTE_INVENTORY.md) · [FEATURE_MATRIX.md](FEATURE_MATRIX.md)  
@@ -100,7 +101,7 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | AI-7 | Generative proposal evaluation | **COMPLETED** (OpenAI optional; adapter check widened) |
 | AI-8 | Ops / Provider / Buyer copilots | `COMPLETED` (ops review + buyer assist + provider proposal draft + feedback) |
 | AI-9 | Generative CEO insights | `COMPLETED` (interpretive insights on live counts only; no GMV invention) |
-| AI-10 | Golden evaluation platform | `IN PROGRESS` (golden + AI platform slice tests) |
+| AI-10 | Golden evaluation platform | **VERIFIED** (`eval:golden` 8/8 + vitest) |
 
 ### AI audit snapshot (2026-12-02)
 
@@ -150,24 +151,245 @@ Status vocabulary for CIP: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETE
 | CIP-0 | Git safety + repo snapshot | **COMPLETED** |
 | CIP-1 | Route/feature audit + permanent docs (PRD, design system, RTM, quality) | **COMPLETED** |
 | CIP-2 | Quiet design baseline + public/legal pages + compact auth polish | **VERIFIED** (HTTP 200 + browser snapshot `/en/how-it-works`) |
-| CIP-3 | Buyer discover→blueprint→project continuity verify (no rebuild) | `NOT_STARTED` |
-| CIP-4 | Ops desk usability (BL-010) | `NOT_STARTED` |
-| CIP-5 | Nest read-domain migration slice (off BFF) | `NOT_STARTED` |
+| CIP-3 | Buyer discover→blueprint→project continuity verify (no rebuild) | **VERIFIED** |
+| CIP-4 | Ops desk usability (BL-010) | **VERIFIED** |
+| CIP-5 | Nest read-domain migration slice (off BFF) | **VERIFIED** |
 
-**CIP blockers:** interim Next→DB BFF; Paymob not configured; production synthetic wipe forbidden.
+**CIP blockers:** interim Next→DB BFF for non-migrated domains; Paymob not configured; production synthetic wipe forbidden.
 
-**CIP security queue (from auth/arch audits):** BL-026 sandbox auto-confirm (**P0**), BL-027 BFF role guards (**P0**), BL-028 staff nav (**P1**), BL-029 finance/support seats (**P1**), BL-030 Nest/BFF unwind (**P1**).
+**CIP security queue (from auth/arch audits):** BL-026…BL-029 (**VERIFIED**); CIP-3…CIP-5 / BL-030 projects read (**VERIFIED**); BL-030 DB→AI inversion **VERIFIED** (package dep removed).
+
+### CIP-3 — Discover → blueprint → project continuity
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Buyer discovery handoff must survive org creation / login and prefill `/projects/new` from a real blueprint |
+| Implementation | `safeWorkspacePath` allows `?fromDiscovery=<uuid>`; org-create `next`; discovery handoff cookie via middleware + generateBlueprint action; projects layout preserves handoff; gated session CTA; loud missing-blueprint errors; DashboardShell on `/discover` |
+| Evidence | `tests/signup-intent.test.ts`; `tests/blueprint-project.integration.test.ts`; browser EN prefill + save → “Draft created from blueprint with 2 suggested requirements”; AR RTL + mobile screenshots; `@blinkera/web` production build |
+
+### CIP-4 / BL-010 — Ops desk list usability
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Ops opportunity/proposal desks must filter and page large queues without dumping 200 rows |
+| Implementation | `listOpportunitiesForOps` / `listProposalsForOps` status+offset+total; `/admin/opportunities` + `/admin/proposals` filter forms + pagination; EN/AR strings |
+| Evidence | `tests/ops-list-query.test.ts`; browser `/en/admin/opportunities?status=published` (138 / page 1 of 6) + `/ar/...&page=2`; web typecheck + production build |
+
+### CIP-5 / BL-030 — Nest projects read domain
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** (projects read migrated; AI inversion residual) |
+| Intent | Serve one marketplace read domain from Nest with session authz; stop pretending Nest owns nothing |
+| Implementation | `GET /v1/projects` + `ProjectsModule`; health `marketplaceApi.partial.migrated=['projects']`; web `listProjectsViaMarketplaceApi` with BFF fallback; ADR 0010 update |
+| Evidence | API unit tests (7); `/health` auth:ready + marketplaceApi partial; unauth `/v1/projects` → 401; browser EN/AR `/projects` shows “served by the Blinkera API (Nest)”; web+api builds |
+
+### AI-10 — Golden evaluation platform
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Deterministic golden suite for AI workflows with honesty constraints; CLI + tests; no fake live-model quality claims |
+| Implementation | `@blinkera/ai/golden` (`runGoldenSuite`, 8 scenarios); `pnpm --filter @blinkera/ai eval:golden`; `tests/ai-intelligence-golden.test.ts` |
+| Evidence | CLI `blinkera-ai-golden.v1 · PASS · 8/8`; vitest 2/2; AI/database/web typecheck; `@blinkera/web` production build |
+
+### BL-030 residual — AI orchestration out of database
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** (database package no longer depends on `@blinkera/ai`) |
+| Intent | Database persists; AI orchestration lives in web/Nest/worker |
+| Implementation | Analysis/proposal/CEO/discovery/platform drafts at web/worker; `processQueuedAiRun` takes `AiRunHandlers`; `@blinkera/ai` removed from `database/package.json`; worker owns embedding/research handlers |
+| Evidence | database/worker/web typecheck; vitest ai-platform/provider-ecosystem/golden/recommendations/blueprint; `@blinkera/web` production build; browser EN `/blinkera-ceo` + AR RTL `/ar/blinkera-ceo`; `rg "@blinkera/ai" database/src` → comments only |
+| Note | Nest BFF unwind for non-projects domains remains open under RT-19 |
+
+### BL-026 — Gate sandbox payment auto-confirm
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Creating a sandbox payment must not silently succeed; confirmation only with explicit non-prod flag |
+| Implementation | `sandboxPaymentConfirmEnabled()`; create action leaves PENDING; `confirmSandboxPaymentAction` + `processSandboxWebhook` + webhook route gated; transaction UI split create/confirm |
+| Evidence | `POST /api/payments/sandbox/webhook` → 403 when flag off; unit tests in `tests/server-env.test.ts` + `tests/cfm-support-payments.test.ts`; web/database/config typecheck; `@blinkera/web` production build |
+
+### BL-027 — Elevate BFF role checks on CFM/payment mutations
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Forbidden roles must not reach DB mutations; match page workspace guards at the action boundary |
+| Implementation | Finance/ops/support `requirePlatform*Workspace` on CFM mutations in `cfm-actions.ts`; hide unlock UI for non-ops; staff-only transaction controls |
+| Evidence | Web typecheck + production build; unauthenticated `/finance` + `/transactions/*` → 307; RTL `/ar/login` screenshot |
+
+### BL-028 — Role-aware staff nav + finance unlock UI
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Finance/support/CEO must not see ops-only destinations; unlock controls require ops |
+| Implementation | `resolvePlatformStaffNavMode` + `platformStaffNavByMode`; DashboardShell finance nav → `/ops/audit` not `/admin/commerce`; unlock UI gated |
+| Evidence | Unit test asserts finance hrefs; web/domain typecheck; `@blinkera/web` production build |
+
+### BL-029 — Finance/support invite + seed seats
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Platform finance/support seats must be provisionable via seed and invitation |
+| Implementation | Better Auth custom roles; invitation schema kind-gated; account invite UI; seed `finance@`/`support@`; role-aware enter CTAs + safe workspace paths |
+| Evidence | Seed JSON ready; finance login → `/en/finance` + `/ar/finance`; invitation-roles + signup-intent tests; web build |
+
+## Master Product Program (MPP) — from current-state audit
+
+Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VERIFIED`
+
+| Phase | Objective | Status |
+|---|---|---|
+| MPP-0 | Validate audit vs code; preserve git worktree; branch for execution | **COMPLETED** (branch `exec/master-product-ai-discovery`; vitest baseline 116+7 prior) |
+| MPP-1 | AI Business Discovery + editable/approvable Blueprint (core promise) | **VERIFIED** (code+tests+browser approve; project create needs buyer org) |
+| MPP-2 | Provider ecosystem typed schemas | **COMPLETED** (domain+sanitize+public profile attrs) |
+| MPP-3 | Matching intelligence explainability | **COMPLETED** (opportunity detail + recommendations breakdown) |
+| MPP-4 | Proposal intelligence depth | **COMPLETED** (dimension checklist + brief alignment) |
+| MPP-5 | Ops workspace polish | **COMPLETED** (actionable empty states + desk jump links) |
+| MPP-6 | CFM completion (attachments store, email) | **COMPLETED** local FS store; email **BLOCKED** |
+| MPP-7 | Finance / Paymob | `BLOCKED` (credentials) — sandbox preserved |
+| MPP-8 | Profiles / reputation metrics | **COMPLETED** (dimension averages + recent reviews on public profile) |
+| MPP-9 | CEO intelligence depth | **COMPLETED** (4-week creation activity from live rows) |
+| MPP-10 | Synthetic dataset | `COMPLETED` seed path exists (`db:seed-synthetic-pe8`); scale targets open |
+| MPP-11 | Design system consistency | **COMPLETED** for DashboardNav hydration fix (browser: no issues overlay on `/discover`) |
+| MPP-12 | Platform admin console | **COMPLETED** (read-only directory slice; mutations later) |
+| MPP-13 | Playwright / a11y quality | **COMPLETED** (public 4/4 + axe 4/4; auth discovery gated) |
+| MPP-14 | Nest domain migration | **COMPLETED** for planned read domains (projects/opportunities/proposals/ops lists) |
+
+### MPP-1 — Buyer Blueprint review & approval
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Intent | Buyer must accept/reject AI-suggested requirements, approve blueprint, and only then create a project — never silent AI→fact promotion |
+| Reused | `business-discovery` / `business-blueprint` domain, `ai-discovery` versioning, discovery actions, `/discover/*/blueprint` |
+| Implementation | Richer operational needs; provenance labels; topic-adaptive questions; revise/approve APIs; `BlueprintReviewForm`; project create gated on `APPROVED_BY_BUYER`; software-brief coherency filter (no fake manufacturing packs) |
+| Tests | discovery/blueprint/golden/projects/requirements-ops suites green this session |
+| Browser | Discovery → essentials → generate → accept/reject → **APPROVED_BY_BUYER** → Continue CTA; project page correctly requires buyer workspace (`flash.customerWorkspaceRequired` for ops session) |
+| Remaining | Optional confirmable overview-field editors; OpenAI-refined packs when keyed |
+
+### MPP-11 — DashboardShell hydration
+
+| Field | Value |
+|---|---|
+| Status | **VERIFIED** |
+| Implementation | `DashboardNav` defers route-active/expanded UI until mount; `AccountMenu` stable menu id |
+| Browser | `/en/discover` reload — no Next.js hydration issues overlay |
+
+### MPP-14 / RT-19 — Nest opportunities read
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (unit tests); browser Nest path depends on API process |
+| Implementation | `GET /v1/opportunities`; health `migrated: ['projects','opportunities']`; web `listOpportunitiesViaMarketplaceApi` + BFF fallback |
+| Tests | API vitest **10/10** (was 7); health assertions updated |
+
+### MPP-2 — Typed provider attributes (slice)
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** |
+| Implementation | Expanded `providerTypeAttributeFields`; sanitize on save; public `/providers/[slug]` renders filled type-specific attributes only (never invents blanks) |
+| Tests | `tests/provider-types.test.ts`; web typecheck |
+
+### MPP-3 — Matching intelligence explainability
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (unit + typecheck); browser path pending live provider session |
+| Intent | Providers must see labeled hard/soft match reasons — never a fake win-rate |
+| Implementation | Opportunity detail runs `scoreProviderMatch` with profile + optional embedding similarity; EN/AR signal labels; recommendations list renders `scoreBreakdown`; `getMatchedOpportunityForProvider` joins customer org for eligibility |
+| Tests | `tests/ai-platform-slice.test.ts` 4/4; web+database typecheck; API 13/13 |
+
+### MPP-4 — Proposal intelligence depth
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** |
+| Intent | Deeper readiness checklist than PE-7 stub — still labeled, never win-rate |
+| Implementation | `buildProposalAssistantSignals` dimensions (payment schedule, provider type, category fit, brief token overlap); proposal detail wires opportunity brief + profile signals; EN/AR pass/fail labels |
+| Tests | `tests/proposal-assistant.test.ts` 2/2; domain/database/web typecheck |
+
+### MPP-5 — Ops workspace polish
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** |
+| Intent | Ops desks must explain empty/filtered queues and jump to the next useful desk |
+| Implementation | Actionable empty panels on `/admin/opportunities` + `/admin/proposals`; quick status filters; admin overview desk jump links (verification/commerce) |
+| Tests | `tests/ops-list-query.test.ts`; web typecheck |
+
+### MPP-8 — Reputation metrics depth
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** |
+| Intent | Public reputation shows recorded multi-dimension averages and recent reviews — never invented ratings |
+| Implementation | `getPublishedProviderReputation` dimension avgs; public profile lists recent published reviews + EN/AR dimension labels |
+| Tests | provider-ecosystem integration; database/web typecheck |
+
+### MPP-13 — Playwright smoke suite
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (public smokes); discovery auth path gated |
+| Implementation | `@playwright/test`, `playwright.config.ts`, `e2e/smoke/public-routes.spec.ts`, gated `discovery-approve.spec.ts`, `pnpm test:e2e` |
+| Evidence | Public smokes **4 passed**; discovery skipped until `BLINKERA_E2E_BUYER_*` set |
+| A11y | BL-017 axe critical/serious **4 passed** after `--color-accent-bright` contrast fix |
+
+### MPP-9 — CEO intelligence depth
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** |
+| Intent | Deeper CEO view without inventing GMV/forecasts |
+| Implementation | `recentActivity` 4 UTC-week creation counts for projects/opportunities/proposals; CEO page EN/AR activity panel |
+| Tests | provider-ecosystem CEO assertions; database/web typecheck |
+
+### MPP-6 — CFM attachments store
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (local FS); email delivery remains **BLOCKED** |
+| Intent | Persist real attachment bytes under ACL without inventing downloads |
+| Implementation | `@blinkera/domain/attachment-storage` port; local FS store via `BLINKERA_ATTACHMENT_ROOT` or `.local-attachments` in non-prod; multipart upload on messages; download route serves bytes when present, otherwise honest metadata |
+| Tests | `tests/attachment-storage.test.ts`; cfm-idor access; domain/web typecheck |
+| Blocked | Production email provider; S3/GCS production object store (optional upgrade path) |
+
+### MPP-12 — Platform admin console (BL-014 slice)
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (read-only); role/category write UIs deferred |
+| Implementation | `getPlatformAdminDirectory`; `/admin/platform` EN/AR; ops nav + desk jump; category parent catalog view |
+| Tests | provider-ecosystem platform directory; database/web typecheck |
+| Remaining | Editable taxonomy without SQL (deferred — seed/migration only); invite UI reused via `/account` |
+
+### MPP-14 — Nest marketplace read migration
+
+| Field | Value |
+|---|---|
+| Status | **COMPLETED** (planned read domains) |
+| Implementation | Nest `GET /v1/projects`, `/v1/opportunities`, `/v1/proposals`, `/v1/ops/opportunities`, `/v1/ops/proposals`; health migrated list; web Nest-first + BFF fallback |
+| Tests | API vitest **15/15**; web/api typecheck |
 
 ## Progress
 
 | Field | Value |
 |---|---|
-| Current phase | **CIP — next: buyer discovery continuity verify** |
-| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-16; CIP-0…CIP-2 |
-| In progress | CIP-3; AI-10 / PE-10 residual |
-| Blocked | Production synthetic reset (forbidden by design); live Paymob (not configured) |
-| Last verified state | 2026-12-02: public pages + design docs; `/en/how-it-works` browser snapshot |
-| Next exact task | CIP-3 verify discover→blueprint→`/projects/new?fromDiscovery=` |
+| Current phase | **External blockers dominate remaining MPP work** |
+| Completed | PE-1…PE-9; AI-1…**AI-10**; CFM-1…CFM-16; CIP-0…CIP-5; **BL-012/014/017**; **BL-026…BL-030**; **MPP-0**; **MPP-1 VERIFIED**; **MPP-2…MPP-6**; **MPP-8…MPP-9**; **MPP-11…MPP-14**; **MPP-12** (read + invite handoff) |
+| In progress | — |
+| Blocked | Production synthetic reset (forbidden by design); live Paymob (**MPP-7**); production email; production object store optional; live taxonomy editor deferred |
+| Last verified state | 2026-12-02 continuous: API 15/15; Playwright 8 passed / 1 skipped; Nest ops lists; a11y contrast fix |
+| Next exact task | Unblock Paymob/email credentials **or** optional Nest write-domain migration |
 
 ## Synthetic data safety (non-negotiable)
 
@@ -188,10 +410,21 @@ Status vocabulary for CIP: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETE
 
 ## Next exact task
 
-1. CIP-3: verify discover → blueprint → `/projects/new?fromDiscovery=` (already coded; verify, don’t rebuild).  
-2. AI-10 golden evaluation scaffolding.  
-3. BL-010 ops desk usability.  
-4. Keep honesty labels on every AI surface; never fake payments.
+1. **BLOCKED — MPP-7:** Configure Paymob credentials (sandbox preserved).  
+2. **BLOCKED:** Production email provider.  
+3. Optional unblocked: Nest write-domain migration; deeper detail GETs.  
+4. Keep honesty labels; never fake payments or invent taxonomy/ratings.
+
+## Session handoff (2026-12-02 continuous)
+
+| Field | Value |
+|---|---|
+| Branch | `exec/master-product-ai-discovery` |
+| Just finished | UI i18n cleanup (nav keys, dispute/SLA/CEO/finance EN↔AR); local wipe + 10k SYNTH users (5k buyer + 5k provider) + 1 CEO + staff; Tailwind @apply migration ongoing in `globals.css`; screen-verified AR CEO counts 5000/5000 |
+| Current task | Finish remaining raw CSS→Tailwind in `frontend/src/app/globals.css`; Nest write-domain migration when unblocked |
+| Remaining unblocked | Complete Tailwind component-layer conversion; Nest write domains; optional taxonomy editor product decision |
+| Failures | None open from this cycle |
+| Blockers | Paymob credentials; production email; S3 optional; synthetic prod wipe forbidden |
 
 ## Acceptance criteria for “done” work
 

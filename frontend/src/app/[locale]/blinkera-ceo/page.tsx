@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { isPlatformOpsRole } from '@blinkera/domain/authorization';
+import { interpretCeoMetrics } from '@blinkera/ai/ceo-insights';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getCeoIntelligenceSnapshot } from '@blinkera/database/ceo-intelligence';
@@ -46,14 +47,43 @@ export default async function BlinkeraCeoPage({
     throw new Error('Expected identity.');
   }
 
-  const staffMode = isPlatformOpsRole(access.role) ? 'ops' : 'ceo';
+  const staffMode = resolvePlatformStaffNavMode(access.role);
 
   let snapshot: Awaited<ReturnType<typeof getCeoIntelligenceSnapshot>> | { status: 'unavailable' };
   try {
-    snapshot = await getCeoIntelligenceSnapshot(
+    const base = await getCeoIntelligenceSnapshot(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
       { userId: identity.userId }
     );
+    if (base.status === 'ok') {
+      const insights = await interpretCeoMetrics({
+        customerOrganizations: base.metrics.customerOrganizations,
+        providerOrganizations: base.metrics.providerOrganizations,
+        listedProviders: base.metrics.listedProviders,
+        verifiedProviders: base.metrics.verifiedProviders,
+        projects: base.metrics.projects,
+        opportunities: base.metrics.opportunities,
+        publishedOpportunities: base.metrics.publishedOpportunities,
+        proposals: base.metrics.proposals,
+        agreements: base.metrics.agreements,
+        recordedAgreements: base.metrics.recordedAgreements,
+        publishedReviews: base.metrics.publishedReviews
+      });
+      snapshot = {
+        ...base,
+        insights: {
+          adapter: insights.adapter,
+          narrative: insights.narrative,
+          observations: insights.observations,
+          attentionItems: insights.attentionItems,
+          honesty: insights.honesty,
+          fallbackReason: insights.fallbackReason,
+          estimatedCostUsd: insights.estimatedCostUsd
+        }
+      };
+    } else {
+      snapshot = base;
+    }
   } catch (error) {
     logServerError('ceo.snapshot_failed', 'admin', error);
     snapshot = { status: 'unavailable' };
@@ -93,9 +123,17 @@ export default async function BlinkeraCeoPage({
     );
   }
 
-  const { metrics, funnel, breakdowns, ledger } = snapshot;
+  const { metrics, funnel, breakdowns, ledger, recentActivity } = snapshot;
   const opportunityTotal = Object.values(breakdowns.opportunitiesByStatus).reduce((sum, value) => sum + value, 0);
   const proposalTotal = Object.values(breakdowns.proposalsByStatus).reduce((sum, value) => sum + value, 0);
+  const activityPeak = Math.max(
+    1,
+    ...recentActivity.weeks.flatMap((week) => [
+      week.projectsCreated,
+      week.opportunitiesCreated,
+      week.proposalsCreated
+    ])
+  );
 
   return (
     <DashboardShell
@@ -109,8 +147,14 @@ export default async function BlinkeraCeoPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      <p className="notice">{snapshot.honesty}</p>
-      <p className="muted">{t('generatedAt')}: {snapshot.generatedAt}</p>
+      <p className="notice">{t('countsHonesty')}</p>
+      <p className="muted" dir="ltr">
+        {t('generatedAt')}:{' '}
+        {new Date(snapshot.generatedAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+          dateStyle: 'medium',
+          timeStyle: 'short'
+        })}
+      </p>
 
       <section className="dash-metrics" aria-label={t('metricsLabel')}>
         <article className="dash-metric-card">
@@ -148,13 +192,43 @@ export default async function BlinkeraCeoPage({
 
       <section className="dash-panel mt-6">
         <h2>{t('funnelTitle')}</h2>
-        <p className="notice">{funnel.honesty}</p>
+        <p className="notice">{t('funnelHonesty')}</p>
         <ul className="summary-list">
           <li>{t('publishRate')}: {pct(funnel.publishRate)}</li>
           <li>{t('proposalCoverage')}: {pct(funnel.proposalCoverage)}</li>
           <li>{t('shortlistRate')}: {pct(funnel.shortlistRate)}</li>
           <li>{t('agreementRecordRate')}: {pct(funnel.agreementRecordRate)}</li>
         </ul>
+      </section>
+
+      <section className="dash-panel mt-6">
+        <h2>{t('activityTitle')}</h2>
+        <p className="notice">{t('activityHonesty')}</p>
+        <div className="ceo-bar-list" aria-label={t('activityTitle')}>
+          {recentActivity.weeks.map((week) => (
+            <div key={week.weekStart} className="ceo-bar-row">
+              <span>{t('activityWeek', { week: week.weekStart })}</span>
+              <span>
+                {t('activityCounts', {
+                  projects: week.projectsCreated,
+                  opportunities: week.opportunitiesCreated,
+                  proposals: week.proposalsCreated
+                })}
+              </span>
+              <span className="ceo-bar-track" aria-hidden="true">
+                <span
+                  className="ceo-bar-fill"
+                  style={{
+                    width: barWidth(
+                      week.projectsCreated + week.opportunitiesCreated + week.proposalsCreated,
+                      activityPeak * 3
+                    )
+                  }}
+                />
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="dash-panel mt-6">
@@ -187,7 +261,7 @@ export default async function BlinkeraCeoPage({
 
       <section className="dash-panel mt-6">
         <h2>{t('ledgerTitle')}</h2>
-        <p className="notice">{ledger.honesty}</p>
+        <p className="notice">{t('ledgerHonesty')}</p>
         <h3>{t('earnedCommission')}</h3>
         {ledger.entryCount === 0 ? (
           <p className="muted">{t('ledgerEmpty')}</p>
@@ -225,26 +299,29 @@ export default async function BlinkeraCeoPage({
             ))}
           </ul>
         )}
-        <p className="muted">{ledger.earnedVsCollectedNote}</p>
+        <p className="muted">{t('earnedVsCollectedNote')}</p>
       </section>
 
       {snapshot.insights ? (
         <section className="dash-panel mt-6">
           <h2>{t('insightsTitle')}</h2>
-          <p className="notice">{snapshot.insights.honesty}</p>
-          <p className="muted">{t('adapter')}: {snapshot.insights.adapter}{snapshot.insights.fallbackReason ? ` · ${snapshot.insights.fallbackReason}` : ''}</p>
-          <p>{snapshot.insights.narrative}</p>
+          <p className="notice">{t('insightsHonesty')}</p>
+          <p className="muted">{t('adapter')}: {snapshot.insights.adapter}</p>
+          <p>{t('insightsNarrative')}</p>
           <h3>{t('observations')}</h3>
           <ul className="summary-list">
-            {snapshot.insights.observations.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
+            <li>{t('obsOrgs', { customers: metrics.customerOrganizations, providers: metrics.providerOrganizations })}</li>
+            <li>{t('obsListed', { listed: metrics.listedProviders, verified: metrics.verifiedProviders })}</li>
+            <li>{t('obsPublished', { published: metrics.publishedOpportunities, total: metrics.opportunities })}</li>
+            <li>{t('obsProposals', { proposals: metrics.proposals, agreements: metrics.recordedAgreements })}</li>
           </ul>
           <h3>{t('attention')}</h3>
           <ul className="summary-list">
-            {snapshot.insights.attentionItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
+            {metrics.listedProviders > 0 && metrics.verifiedProviders === 0 ? (
+              <li>{t('attentionVerification')}</li>
+            ) : (
+              <li>{t('attentionNone')}</li>
+            )}
           </ul>
         </section>
       ) : null}

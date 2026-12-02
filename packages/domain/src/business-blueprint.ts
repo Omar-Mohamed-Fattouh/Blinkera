@@ -5,6 +5,8 @@ import { buildDeterministicProjectAnalysis } from './project-analysis';
 
 export const blueprintFieldSources = [
   'CUSTOMER_CONFIRMED',
+  'AI_SUGGESTED',
+  'NEEDS_CONFIRMATION',
   'DOCUMENT_EXTRACTED',
   'PROVIDER_CONFIRMED',
   'EXTERNAL_RESEARCH',
@@ -23,6 +25,42 @@ export const blueprintFieldSchema = z.object({
 });
 
 export type BlueprintField = z.infer<typeof blueprintFieldSchema>;
+
+export const blueprintRequirementPriorities = [
+  'critical',
+  'high',
+  'medium',
+  'low',
+  'optional'
+] as const;
+
+export const blueprintRequirementRequiredness = [
+  'required',
+  'optional',
+  'conditional'
+] as const;
+
+export const blueprintRequirementDecisions = [
+  'pending',
+  'accepted',
+  'rejected'
+] as const;
+
+export const blueprintOperationalNeedSchema = z.object({
+  id: z.string().min(2).max(80).optional(),
+  title: z.string().min(2).max(160),
+  reason: z.string().min(4).max(600),
+  priority: z.enum(blueprintRequirementPriorities),
+  categoryHint: z.string().max(80).nullable(),
+  requiredness: z.enum(blueprintRequirementRequiredness).default('required'),
+  decision: z.enum(blueprintRequirementDecisions).default('pending'),
+  confidence: z.number().int().min(0).max(100).default(55),
+  missingInformation: z.string().max(600).default(''),
+  reasoningSummary: z.string().max(600).default(''),
+  dependsOnIds: z.array(z.string().max(80)).max(12).default([])
+});
+
+export type BlueprintOperationalNeed = z.infer<typeof blueprintOperationalNeedSchema> & { id: string };
 
 export const businessBlueprintSchema = z.object({
   title: z.string().min(2).max(160),
@@ -46,12 +84,7 @@ export const businessBlueprintSchema = z.object({
     quality: blueprintFieldSchema,
     makeOrBuy: blueprintFieldSchema
   }),
-  operationalNeeds: z.array(z.object({
-    title: z.string().min(2).max(160),
-    reason: z.string().min(4).max(600),
-    priority: z.enum(['critical', 'high', 'medium', 'low', 'optional']),
-    categoryHint: z.string().max(80).nullable()
-  })).max(20),
+  operationalNeeds: z.array(blueprintOperationalNeedSchema).max(20),
   financialNotes: z.object({
     customerBudget: blueprintFieldSchema,
     setupCostEstimate: blueprintFieldSchema,
@@ -74,7 +107,14 @@ export const businessBlueprintSchema = z.object({
     contradictions: z.array(z.string().max(400))
   }),
   honesty: z.string().min(8).max(500)
-});
+}).transform((blueprint) => ({
+  ...blueprint,
+  operationalNeeds: blueprint.operationalNeeds.map((need, index) => ({
+    ...need,
+    id: need.id && need.id.trim().length >= 2 ? need.id : `need-${index + 1}`,
+    reasoningSummary: need.reasoningSummary || need.reason
+  }))
+}));
 
 export type BusinessBlueprint = z.infer<typeof businessBlueprintSchema>;
 
@@ -89,7 +129,12 @@ function field(
     source,
     confidence,
     verified: extras?.verified ?? source === 'CUSTOMER_CONFIRMED',
-    assumption: extras?.assumption ?? (source === 'AI_INFERRED' || source === 'UNKNOWN')
+    assumption: extras?.assumption ?? (
+      source === 'AI_INFERRED'
+      || source === 'AI_SUGGESTED'
+      || source === 'NEEDS_CONFIRMATION'
+      || source === 'UNKNOWN'
+    )
   };
 }
 
@@ -125,11 +170,23 @@ export function buildDeterministicBusinessBlueprint(input: {
     deadline: time || 'flexible'
   });
 
-  const operationalNeeds = analysis.suggestedRequirements.map((req) => ({
+  const operationalNeeds: BlueprintOperationalNeed[] = analysis.suggestedRequirements.map((req, index) => ({
+    id: `need-${index + 1}`,
     title: req.title,
     reason: req.reason,
     priority: req.priority,
-    categoryHint: req.categorySlug
+    categoryHint: req.categorySlug,
+    requiredness:
+      req.priority === 'optional' || req.priority === 'low'
+        ? 'optional'
+        : req.priority === 'medium'
+          ? 'conditional'
+          : 'required',
+    decision: 'pending',
+    confidence: req.confidence,
+    missingInformation: '',
+    reasoningSummary: req.reason.slice(0, 600),
+    dependsOnIds: []
   }));
 
   const risks = [
@@ -163,7 +220,7 @@ export function buildDeterministicBusinessBlueprint(input: {
       ),
       targetMarket: field(
         offer ? `Customers for: ${offer}` : 'Target market not confirmed',
-        offer ? 'AI_INFERRED' : 'UNKNOWN',
+        offer ? 'AI_SUGGESTED' : 'NEEDS_CONFIRMATION',
         offer ? 45 : 10,
         { assumption: true }
       ),
@@ -271,15 +328,91 @@ export type BlueprintRequirementDraft = {
   reason: string;
 };
 
+export type BlueprintRequirementDecisionInput = {
+  id: string;
+  decision: (typeof blueprintRequirementDecisions)[number];
+  priority?: (typeof blueprintRequirementPriorities)[number];
+};
+
+/**
+ * Apply buyer accept/reject/priority edits. Never promotes AI_SUGGESTED fields to CUSTOMER_CONFIRMED.
+ */
+export function applyBlueprintRequirementDecisions(
+  blueprint: BusinessBlueprint,
+  decisions: BlueprintRequirementDecisionInput[]
+): BusinessBlueprint {
+  const byId = new Map(decisions.map((row) => [row.id, row]));
+  const operationalNeeds = blueprint.operationalNeeds.map((need) => {
+    const update = byId.get(need.id);
+    if (!update) {
+      return need;
+    }
+    return {
+      ...need,
+      decision: update.decision,
+      priority: update.priority ?? need.priority
+    };
+  });
+  return businessBlueprintSchema.parse({
+    ...blueprint,
+    operationalNeeds
+  });
+}
+
+/**
+ * Buyer approves the blueprint for project handoff.
+ * Rejected needs are dropped; pending required needs stay and must be accepted first.
+ */
+export function approveBusinessBlueprint(blueprint: BusinessBlueprint): {
+  status: 'ok' | 'pending_required';
+  blueprint: BusinessBlueprint;
+  pendingRequiredIds: string[];
+} {
+  const pendingRequiredIds = blueprint.operationalNeeds
+    .filter((need) => need.decision === 'pending' && need.requiredness === 'required')
+    .map((need) => need.id);
+
+  if (pendingRequiredIds.length > 0) {
+    return {
+      status: 'pending_required',
+      blueprint,
+      pendingRequiredIds
+    };
+  }
+
+  const accepted = blueprint.operationalNeeds.filter((need) => need.decision === 'accepted');
+  const approved = businessBlueprintSchema.parse({
+    ...blueprint,
+    operationalNeeds: accepted,
+    completeness: {
+      ...blueprint.completeness,
+      stage: 'APPROVED_BY_BUYER',
+      score: Math.max(blueprint.completeness.score, 90)
+    },
+    honesty:
+      'Buyer-approved blueprint. Accepted requirements below were confirmed by the customer; rejected AI suggestions were removed. Still not market research, supplier quotes, or profit promises.'
+  });
+
+  return {
+    status: 'ok',
+    blueprint: approved,
+    pendingRequiredIds: []
+  };
+}
+
 export function blueprintToRequirementDrafts(blueprint: BusinessBlueprint): BlueprintRequirementDraft[] {
-  return blueprint.operationalNeeds.map((need) => ({
+  const eligible = blueprint.operationalNeeds.filter((need) =>
+    need.decision === 'accepted'
+    || (need.decision === 'pending' && blueprint.completeness.stage !== 'APPROVED_BY_BUYER')
+  );
+  return eligible.map((need) => ({
     title: need.title.slice(0, 160),
     description: need.reason.slice(0, 2000),
     categorySlug: need.categoryHint,
     priority: need.priority,
     origin: 'ai_inferred' as const,
-    confidence: need.priority === 'critical' ? 75 : need.priority === 'high' ? 65 : 55,
-    reason: need.reason.slice(0, 600)
+    confidence: need.confidence,
+    reason: (need.reasoningSummary || need.reason).slice(0, 600)
   }));
 }
 
@@ -301,27 +434,29 @@ export function buildRequirementDependencyGraph(blueprint: BusinessBlueprint): {
   honesty: string;
 } {
   const nodes: RequirementDependencyNode[] = blueprint.operationalNeeds.map((need, index) => {
-    const id = `need-${index + 1}`;
+    const id = need.id || `need-${index + 1}`;
     const title = need.title;
     const lower = `${need.title} ${need.reason}`.toLowerCase();
-    const dependsOn: string[] = [];
-    if (index > 0 && /(install|production|launch|marketing|distribution|توزيع|تسويق|تشغيل)/i.test(lower)) {
-      dependsOn.push(`need-${index}`);
+    const dependsOn: string[] = [...need.dependsOnIds];
+    if (dependsOn.length === 0 && index > 0 && /(install|production|launch|marketing|distribution|توزيع|تسويق|تشغيل)/i.test(lower)) {
+      const previous = blueprint.operationalNeeds[index - 1];
+      dependsOn.push(previous?.id || `need-${index}`);
     }
     if (/(construction|fit-out|إنشاء|تشطيب)/i.test(lower)) {
       const property = blueprint.operationalNeeds.findIndex((row) =>
         /(property|facility|مصنع|عقار|موقع)/i.test(row.title)
       );
       if (property >= 0 && property !== index) {
-        dependsOn.push(`need-${property + 1}`);
+        const propertyNeed = blueprint.operationalNeeds[property];
+        dependsOn.push(propertyNeed?.id || `need-${property + 1}`);
       }
     }
     return {
       id,
       title,
       dependsOn: [...new Set(dependsOn)],
-      parallelOk: need.priority === 'optional' || need.priority === 'low',
-      blocking: need.priority === 'critical' || need.priority === 'high'
+      parallelOk: need.priority === 'optional' || need.priority === 'low' || need.requiredness === 'optional',
+      blocking: need.requiredness === 'required' || need.priority === 'critical' || need.priority === 'high'
     };
   });
 

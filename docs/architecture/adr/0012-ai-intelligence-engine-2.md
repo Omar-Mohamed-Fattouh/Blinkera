@@ -15,7 +15,7 @@ Blinkera’s only live AI/ML path today is **project analysis** (`deterministic_
 1. **Keep** `@blinkera/ai` as the AI boundary. Extend it with orchestrator entry points; do not scatter prompts in the frontend.
 2. **Preserve** labeled deterministic cores as baselines/fallbacks for discovery, blueprint, analysis, scoring, and matching eligibility.
 3. **First vertical slice:** idea → guided discovery turn → structured answers → Business Blueprint (facts vs assumptions) → requirement suggestions → buyer review → existing ops analysis path.
-4. **Defer** embeddings/pgvector hybrid matching, external research agent, multimodal OCR/voice, golden eval platform scale, and generative CEO forecasting until the discovery→blueprint slice is verified.
+4. **Defer** generative CEO forecasting / invented GMV. Embeddings hybrid matching, research agent, multimodal extract, and golden eval platform shipped in later slices (AI-6…AI-10); keep honesty labels.
 5. **Refuse** fabricating providers, prices, market statistics, or auto-publishing opportunities.
 6. AI package **must not** write commercial decisions; database/backend persist after permission checks.
 

@@ -15,6 +15,7 @@ import {
   agreements,
   commerceTransactions,
   opportunities,
+  paymentIntents,
   projects,
   proposals,
   transactionEvents,
@@ -357,11 +358,18 @@ export async function getCommerceTransactionDetail<
     .where(eq(transactionEvents.commerceTransactionId, tx.id))
     .orderBy(asc(transactionEvents.createdAt));
 
+  const payments = await db
+    .select()
+    .from(paymentIntents)
+    .where(eq(paymentIntents.commerceTransactionId, tx.id))
+    .orderBy(desc(paymentIntents.createdAt));
+
   return {
     status: 'ok' as const,
     transaction: tx,
     milestones,
     events,
+    payments,
     terminal: isCommerceTransactionTerminal(tx.status as CommerceTransactionStatus)
   };
 }

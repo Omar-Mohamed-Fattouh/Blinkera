@@ -1,6 +1,7 @@
 'use server';
 
-import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import { buildLocalAttachmentStorageKey } from '@blinkera/domain/attachment-storage';
+import { parseDatabaseEnvironment, sandboxPaymentConfirmEnabled } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
   addMessageAttachment,
@@ -60,6 +61,11 @@ import type { PayoutStatus } from '@blinkera/domain/payouts';
 import type { SupportTicketPriority, SupportTicketStatus, SupportTeam } from '@blinkera/domain/support-tickets';
 import { redirectWithMessage } from './locale-redirect';
 import { readActiveOrganization, readVerifiedAccount } from './organization-session';
+import {
+  requirePlatformFinanceWorkspace,
+  requirePlatformOpsWorkspace,
+  requirePlatformSupportWorkspace
+} from './workspace-guard';
 
 function db() {
   return getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
@@ -104,7 +110,7 @@ export async function createSupportTicketAction(formData: FormData) {
 }
 
 export async function transitionSupportTicketAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformSupportWorkspace('/ops/inbox');
   const ticketId = String(formData.get('ticketId') ?? '');
   const result = await transitionSupportTicket(db(), {
     userId: access.userId,
@@ -152,7 +158,7 @@ export async function markConversationReadAction(conversationId: string) {
 }
 
 export async function unlockBuyerProviderChatAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformOpsWorkspace(`/messages/${String(formData.get('conversationId') ?? '')}`);
   const conversationId = String(formData.get('conversationId') ?? '');
   const approved = await approveBuyerProviderChatUnlock(db(), {
     userId: access.userId,
@@ -181,7 +187,7 @@ export async function unlockBuyerProviderChatAction(formData: FormData) {
 }
 
 export async function syncChatUnlockAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformOpsWorkspace(`/messages/${String(formData.get('conversationId') ?? '')}`);
   const conversationId = String(formData.get('conversationId') ?? '');
   const result = await syncBuyerProviderUnlockFromState(db(), {
     userId: access.userId,
@@ -216,17 +222,40 @@ export async function addAttachmentAction(formData: FormData) {
   const access = await requireUser();
   const active = await readActiveOrganization();
   const conversationId = String(formData.get('conversationId') ?? '');
-  const fileName = String(formData.get('fileName') ?? 'document.pdf');
-  const mimeType = String(formData.get('mimeType') ?? 'application/pdf');
-  const sizeBytes = Number(formData.get('sizeBytes') ?? 1024);
+  const uploaded = formData.get('file');
+  const file = uploaded instanceof File && uploaded.size > 0 ? uploaded : null;
+  const fileName = file?.name || String(formData.get('fileName') ?? 'document.pdf');
+  const mimeType = file?.type || String(formData.get('mimeType') ?? 'application/pdf');
+  const sizeBytes = file?.size || Number(formData.get('sizeBytes') ?? 0);
+  const storageKey = buildLocalAttachmentStorageKey({
+    userId: access.userId,
+    fileName
+  });
+
+  if (file) {
+    const { createLocalAttachmentStore } = await import('@/lib/server/local-attachment-store');
+    const store = createLocalAttachmentStore();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const put = await store.put({
+      storageKey,
+      bytes,
+      mimeType: mimeType || 'application/octet-stream',
+      fileName
+    });
+    if (put.status !== 'ok') {
+      await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.attachmentStoreUnavailable');
+      return;
+    }
+  }
+
   const result = await addMessageAttachment(db(), {
     userId: access.userId,
     organizationId: active.status === 'ready' ? active.organizationId : null,
     messageId: String(formData.get('messageId') ?? ''),
     fileName,
-    mimeType,
-    sizeBytes,
-    storageKey: `local/${access.userId}/${Date.now()}-${fileName}`
+    mimeType: mimeType || 'application/octet-stream',
+    sizeBytes: sizeBytes > 0 ? sizeBytes : 1,
+    storageKey
   });
   if (result.status !== 'ok') {
     await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
@@ -236,7 +265,7 @@ export async function addAttachmentAction(formData: FormData) {
 }
 
 export async function archiveConversationAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformSupportWorkspace('/ops/inbox');
   const conversationId = String(formData.get('conversationId') ?? '');
   const result = await archiveConversation(db(), {
     userId: access.userId,
@@ -250,7 +279,7 @@ export async function archiveConversationAction(formData: FormData) {
 }
 
 export async function createOpsConversationAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformSupportWorkspace('/ops/inbox');
   const type = String(formData.get('type') ?? 'PROJECT_BUYER_OPERATIONS') as
     | 'PROJECT_BUYER_OPERATIONS'
     | 'PROJECT_PROVIDER_OPERATIONS'
@@ -294,7 +323,7 @@ export async function saveBuyerProfileAction(formData: FormData) {
 }
 
 export async function setShortlistClarificationAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformOpsWorkspace(`/messages/${String(formData.get('conversationId') ?? '')}`);
   const conversationId = String(formData.get('conversationId') ?? '');
   const result = await setShortlistClarification(db(), {
     userId: access.userId,
@@ -309,13 +338,13 @@ export async function setShortlistClarificationAction(formData: FormData) {
 }
 
 export async function ensureDemoProgressivePolicyAction() {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   await ensureDemoProgressiveCommissionPolicy(db(), { userId: access.userId });
   await redirectWithMessage('/finance', 'notice', 'flash.policyReady');
 }
 
 export async function createProgressivePolicyAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const tiersRaw = String(formData.get('tiers') ?? '');
   const parsed = tiersRaw.trim()
     ? parseCommissionTiersInput(tiersRaw)
@@ -341,8 +370,8 @@ export async function createProgressivePolicyAction(formData: FormData) {
 }
 
 export async function createCommissionPolicyVersionAction(formData: FormData) {
-  const access = await requireUser();
   const policyId = String(formData.get('policyId') ?? '');
+  const access = await requirePlatformFinanceWorkspace(`/finance/policies/${policyId || 'unknown'}`);
   const tiersRaw = String(formData.get('tiers') ?? '');
   const parsed = parseCommissionTiersInput(tiersRaw);
   if (parsed.status !== 'ok') {
@@ -365,7 +394,7 @@ export async function createCommissionPolicyVersionAction(formData: FormData) {
 }
 
 export async function previewProgressiveCalculationAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const projectValue = String(formData.get('projectValue') ?? '500000.00');
   const tiersRaw = String(formData.get('tiers') ?? '');
   const parsed = tiersRaw.trim()
@@ -391,7 +420,7 @@ export async function previewProgressiveCalculationAction(formData: FormData) {
 }
 
 export async function createCommissionOverrideAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await createCommissionOverrideForFinance(db(), {
     userId: access.userId,
     policyId: String(formData.get('policyId') ?? ''),
@@ -408,7 +437,7 @@ export async function createCommissionOverrideAction(formData: FormData) {
 }
 
 export async function decideCommissionOverrideAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await decideCommissionOverrideForFinance(db(), {
     userId: access.userId,
     overrideId: String(formData.get('overrideId') ?? ''),
@@ -474,7 +503,7 @@ export async function createPaymentMethodAction(formData: FormData) {
 }
 
 export async function createReconciliationExceptionAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await createReconciliationException(db(), {
     userId: access.userId,
     source: String(formData.get('source') ?? 'manual'),
@@ -492,7 +521,7 @@ export async function createReconciliationExceptionAction(formData: FormData) {
 }
 
 export async function resolveReconciliationRecordAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const statusRaw = String(formData.get('status') ?? 'matched');
   const status =
     statusRaw === 'resolved' || statusRaw === 'written_off' ? statusRaw : 'matched';
@@ -511,7 +540,7 @@ export async function resolveReconciliationRecordAction(formData: FormData) {
 }
 
 export async function upsertSlaTargetAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformSupportWorkspace('/ops/inbox');
   const result = await upsertSlaTarget(db(), {
     userId: access.userId,
     priority: String(formData.get('priority') ?? 'NORMAL') as SupportTicketPriority,
@@ -526,7 +555,7 @@ export async function upsertSlaTargetAction(formData: FormData) {
 }
 
 export async function upsertChatUnlockPolicyAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformOpsWorkspace('/finance');
   const result = await upsertActiveChatUnlockPolicy(db(), {
     userId: access.userId,
     version: String(formData.get('version') ?? 'cfm-unlock-v1'),
@@ -547,7 +576,7 @@ export async function upsertChatUnlockPolicyAction(formData: FormData) {
 }
 
 export async function createTransactionFromAgreementAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const agreementId = String(formData.get('agreementId') ?? '');
   const result = await createCommerceTransactionFromAgreement(db(), {
     userId: access.userId,
@@ -573,8 +602,8 @@ export async function createTransactionFromAgreementAction(formData: FormData) {
 }
 
 export async function transitionTransactionAction(formData: FormData) {
-  const access = await requireUser();
   const transactionId = String(formData.get('transactionId') ?? '');
+  const access = await requirePlatformFinanceWorkspace(`/transactions/${transactionId || 'unknown'}`);
   const result = await transitionCommerceTransaction(db(), {
     userId: access.userId,
     transactionId,
@@ -589,8 +618,8 @@ export async function transitionTransactionAction(formData: FormData) {
 }
 
 export async function transitionMilestoneAction(formData: FormData) {
-  const access = await requireUser();
   const transactionId = String(formData.get('transactionId') ?? '');
+  const access = await requirePlatformFinanceWorkspace(`/transactions/${transactionId || 'unknown'}`);
   const result = await transitionMilestone(db(), {
     userId: access.userId,
     milestoneId: String(formData.get('milestoneId') ?? ''),
@@ -624,24 +653,46 @@ export async function createSandboxPaymentAction(formData: FormData) {
     await redirectWithMessage(`/transactions/${transactionId}`, 'error', 'flash.actionFailed');
     return;
   }
-  await processSandboxWebhook(db(), {
-    idempotencyKey: `manual_${result.intent.id}`,
-    paymentIntentId: result.intent.id,
+  await recordCommercialAuditEvent(db(), {
+    actorUserId: access.userId,
+    eventKind: 'payment_intent_created',
+    summary: `Sandbox payment intent created (PENDING) for ${result.intent.amount} ${result.intent.currency}`,
+    commerceTransactionId: transactionId,
+    payload: { paymentIntentId: result.intent.id, provider: 'sandbox', status: result.intent.status }
+  });
+  await redirectWithMessage(`/transactions/${transactionId}`, 'notice', 'flash.sandboxPaymentCreated');
+}
+
+export async function confirmSandboxPaymentAction(formData: FormData) {
+  const transactionId = String(formData.get('transactionId') ?? '');
+  const paymentIntentId = String(formData.get('paymentIntentId') ?? '');
+  const access = await requirePlatformFinanceWorkspace(`/transactions/${transactionId || 'unknown'}`);
+  if (!sandboxPaymentConfirmEnabled()) {
+    await redirectWithMessage(`/transactions/${transactionId}`, 'error', 'flash.sandboxConfirmDisabled');
+    return;
+  }
+  const result = await processSandboxWebhook(db(), {
+    idempotencyKey: `manual_${paymentIntentId}`,
+    paymentIntentId,
     eventType: 'payment.succeeded',
     signature: 'sandbox-dev-signature'
   });
+  if (result.status !== 'ok') {
+    await redirectWithMessage(`/transactions/${transactionId}`, 'error', 'flash.actionFailed');
+    return;
+  }
   await recordCommercialAuditEvent(db(), {
     actorUserId: access.userId,
     eventKind: 'payment_received',
-    summary: `Sandbox payment succeeded for ${result.intent.amount} ${result.intent.currency}`,
+    summary: `Sandbox payment confirmed (dev flag) for intent ${paymentIntentId}`,
     commerceTransactionId: transactionId,
-    payload: { paymentIntentId: result.intent.id, provider: 'sandbox' }
+    payload: { paymentIntentId, provider: 'sandbox', gated: true }
   });
   await redirectWithMessage(`/transactions/${transactionId}`, 'notice', 'flash.sandboxPaymentConfirmed');
 }
 
 export async function requestRefundAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await requestRefund(db(), {
     userId: access.userId,
     paymentIntentId: String(formData.get('paymentIntentId') ?? ''),
@@ -656,7 +707,7 @@ export async function requestRefundAction(formData: FormData) {
 }
 
 export async function approveRefundAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await approveRefundSandbox(db(), {
     userId: access.userId,
     refundId: String(formData.get('refundId') ?? '')
@@ -669,7 +720,7 @@ export async function approveRefundAction(formData: FormData) {
 }
 
 export async function createPayoutAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await createPayoutDraft(db(), {
     userId: access.userId,
     providerOrganizationId: String(formData.get('providerOrganizationId') ?? ''),
@@ -688,7 +739,7 @@ export async function createPayoutAction(formData: FormData) {
 }
 
 export async function transitionPayoutAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformFinanceWorkspace('/finance');
   const result = await transitionPayout(db(), {
     userId: access.userId,
     payoutId: String(formData.get('payoutId') ?? ''),
@@ -705,7 +756,7 @@ export async function transitionPayoutAction(formData: FormData) {
 }
 
 export async function openDisputeAction(formData: FormData) {
-  const access = await requireUser();
+  const access = await requirePlatformSupportWorkspace('/ops/inbox');
   const result = await openDispute(db(), {
     userId: access.userId,
     category: String(formData.get('category') ?? 'general_complaint') as DisputeCategory,
@@ -721,8 +772,8 @@ export async function openDisputeAction(formData: FormData) {
 }
 
 export async function transitionDisputeAction(formData: FormData) {
-  const access = await requireUser();
   const disputeId = String(formData.get('disputeId') ?? '');
+  const access = await requirePlatformOpsWorkspace(`/disputes/${disputeId || 'unknown'}`);
   const result = await transitionDispute(db(), {
     userId: access.userId,
     disputeId,

@@ -5,6 +5,7 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { emailMessages } from '@blinkera/database/schema';
 import { authSchema } from '@blinkera/database/schema';
+import { blinkeraOrgAc, blinkeraOrgRoles } from './organization-access';
 
 export const authEmailPurposes = ['verify_email', 'reset_password', 'organization_invitation'] as const;
 export type AuthEmailPurpose = (typeof authEmailPurposes)[number];
@@ -116,6 +117,8 @@ export function createBlinkeraAuth<
     },
     plugins: [
       organization({
+        ac: blinkeraOrgAc,
+        roles: blinkeraOrgRoles,
         allowUserToCreateOrganization: (accountUser) => accountUser.emailVerified,
         creatorRole: 'owner',
         membershipLimit: 50,

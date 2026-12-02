@@ -5,8 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import {
   composeDiscoveryBrief,
-  emptyDiscoveryProfile,
-  readDiscoveryProfile,
+  EMPTY_DISCOVERY_PROFILE,
+  getDiscoveryStoreSnapshot,
   writeDiscoveryProfile,
   type DiscoveryProfile
 } from '@/lib/discovery-profile';
@@ -16,11 +16,15 @@ function subscribeDiscoveryStore(onStoreChange: () => void) {
     return () => undefined;
   }
   window.addEventListener('storage', onStoreChange);
-  return () => window.removeEventListener('storage', onStoreChange);
+  window.addEventListener('blinkera-discovery-profile', onStoreChange);
+  return () => {
+    window.removeEventListener('storage', onStoreChange);
+    window.removeEventListener('blinkera-discovery-profile', onStoreChange);
+  };
 }
 
-function getDiscoverySnapshot(): DiscoveryProfile {
-  return readDiscoveryProfile() ?? emptyDiscoveryProfile();
+function getServerDiscoverySnapshot(): DiscoveryProfile {
+  return EMPTY_DISCOVERY_PROFILE;
 }
 
 const CAPITAL_OPTIONS = [
@@ -89,8 +93,8 @@ export function BusinessDiscoveryGuide({ signedIn }: { signedIn: boolean }) {
   const [stepIndex, setStepIndex] = useState(0);
   const storedProfile = useSyncExternalStore(
     subscribeDiscoveryStore,
-    getDiscoverySnapshot,
-    emptyDiscoveryProfile
+    getDiscoveryStoreSnapshot,
+    getServerDiscoverySnapshot
   );
   const [profileOverride, setProfileOverride] = useState<DiscoveryProfile | null>(null);
   const profile = profileOverride ?? storedProfile;

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@blinkera/ai": "workspace:*",
     "@blinkera/config": "workspace:*",
     "@blinkera/database": "workspace:*",
     "@blinkera/domain": "workspace:*",

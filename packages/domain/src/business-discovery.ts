@@ -43,6 +43,8 @@ export type DiscoveryQuestion = {
   whyItMatters: string;
   essential: boolean;
   options?: string[];
+  /** Soft topic tags; used for information-value prioritization, not hard gates. */
+  topics?: readonly string[];
 };
 
 /** Ordered question bank. Next question depends on missing essentials + idea keywords. */
@@ -120,6 +122,42 @@ export const discoveryQuestionBank: readonly DiscoveryQuestion[] = [
     whyItMatters: 'Risk preference changes phased execution advice.',
     essential: false,
     options: ['Lower risk', 'Balanced', 'Higher risk', 'Not sure']
+  },
+  {
+    id: 'scope_software_stack',
+    dimension: 'scope',
+    prompt: 'For software work: do you already have a product idea, wireframes, or an existing app to improve?',
+    whyItMatters: 'Avoids asking every founder the same generic build questions.',
+    essential: false,
+    topics: ['software', 'app', 'saas', 'marketplace', 'software company', 'برمجة', 'تطبيق'],
+    options: ['Idea only', 'Wireframes / mockups', 'Existing app', 'Not sure']
+  },
+  {
+    id: 'scope_apparel_moq',
+    dimension: 'scope',
+    prompt: 'For clothing/products: do you need sampling first, and do you have a minimum order quantity in mind?',
+    whyItMatters: 'Factories need MOQ and sampling clarity before quoting.',
+    essential: false,
+    topics: ['clothing', 'apparel', 'fashion', 'garment', 'textile', 'ملابس', 'أزياء'],
+    options: ['Need samples first', 'Have MOQ in mind', 'Ready-made wholesale', 'Not sure']
+  },
+  {
+    id: 'scope_construction_permits',
+    dimension: 'constraints',
+    prompt: 'For construction/fit-out: do you already have drawings, permits, or a site address?',
+    whyItMatters: 'Engineering and contractor needs change if permits/drawings are missing.',
+    essential: false,
+    topics: ['construction', 'contractor', 'building', 'fit-out', 'إنشاء', 'مقاول', 'تشطيب'],
+    options: ['Have drawings', 'Have permits', 'Have site only', 'None yet', 'Not sure']
+  },
+  {
+    id: 'scope_logistics_lanes',
+    dimension: 'location',
+    prompt: 'For logistics/shipping: which lanes matter most (local delivery, domestic freight, import/export)?',
+    whyItMatters: 'Matching carriers without inventing routes or prices.',
+    essential: false,
+    topics: ['logistics', 'shipping', 'freight', 'transport', 'شحن', 'نقل'],
+    options: ['Local delivery', 'Domestic freight', 'Import/export', 'Warehousing', 'Not sure']
   }
 ] as const;
 
@@ -200,17 +238,28 @@ export function selectNextDiscoveryQuestion(input: {
   const answeredIds = new Set(input.answers.map((row) => row.questionId));
   const idea = input.idea.toLowerCase();
 
-  const prioritized = [...discoveryQuestionBank].sort((a, b) => {
-    // Soft priority boosts from idea keywords — still deterministic.
-    const score = (q: DiscoveryQuestion) => {
-      let value = q.essential ? 10 : 0;
-      if (q.id === 'scope_make_or_buy' && /(factory|manufactur|إنتاج|مصنع|ورشة)/i.test(idea)) value += 5;
-      if (q.id === 'location_ops' && /(import|شحن|استيراد|export)/i.test(idea)) value += 3;
-      if (q.id === 'financial_budget' && /(budget|رأس مال|فلوس|egp|usd)/i.test(idea)) value += 2;
-      return value;
-    };
-    return score(b) - score(a);
-  });
+  const topicHit = (q: DiscoveryQuestion) =>
+    (q.topics ?? []).some((topic) => idea.includes(topic.toLowerCase()));
+
+  const prioritized = [...discoveryQuestionBank]
+    .filter((q) => {
+      // Topic-tagged questions only surface when the idea suggests relevance (information value).
+      if (q.topics && q.topics.length > 0 && !topicHit(q)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const score = (q: DiscoveryQuestion) => {
+        let value = q.essential ? 10 : 0;
+        if (topicHit(q)) value += 8;
+        if (q.id === 'scope_make_or_buy' && /(factory|manufactur|إنتاج|مصنع|ورشة)/i.test(idea)) value += 5;
+        if (q.id === 'location_ops' && /(import|شحن|استيراد|export)/i.test(idea)) value += 3;
+        if (q.id === 'financial_budget' && /(budget|رأس مال|فلوس|egp|usd)/i.test(idea)) value += 2;
+        return value;
+      };
+      return score(b) - score(a);
+    });
 
   return prioritized.find((q) => !answeredIds.has(q.id)) ?? null;
 }
@@ -224,8 +273,10 @@ export function composeDiscoveryContextBrief(input: {
     `Idea: ${input.idea.trim() || '(empty)'}`
   ];
   for (const answer of input.answers) {
+    // Answers only — do not embed full question prompts. Prompts contain words like
+    // "manufacture" that falsely score manufacturing for software/hire intents.
     lines.push(
-      `[${answer.dimension}/${answer.questionId}] Q: ${answer.question} | A: ${answer.skipped ? '(skipped)' : answer.answer} | source=${answer.source}`
+      `[${answer.dimension}/${answer.questionId}] A: ${answer.skipped ? '(skipped)' : answer.answer} | source=${answer.source}`
     );
   }
   return lines.join('\n');

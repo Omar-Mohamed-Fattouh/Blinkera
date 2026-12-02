@@ -51,6 +51,27 @@ describe('project and provider profile rules', () => {
     expect(analysis.completenessScore).toBeGreaterThanOrEqual(80);
   });
 
+  it('does not invent manufacturing packs for a software marketplace company brief', () => {
+    const analysis = buildDeterministicProjectAnalysis({
+      name: 'Software marketplace company',
+      objective: [
+        'AI business discovery context (structured — not a supplier quote).',
+        'Idea: I have 100000 EGP and want to start a software company building a B2B marketplace.',
+        '[goal/goal_outcome] A: Build a B2B marketplace software company | source=customer_confirmed',
+        '[scope/scope_offer] A: B2B marketplace software platform | source=customer_confirmed',
+        '[scope/scope_make_or_buy] A: Hire builders/providers | source=customer_confirmed'
+      ].join('\n'),
+      budget: 'EGP 100000',
+      deadline: 'Flexible'
+    });
+    expect(analysis.suggestedCategorySlug).toBe('software-development');
+    const slugs = analysis.suggestedRequirements.map((row) => row.categorySlug);
+    expect(slugs).toContain('software-development');
+    expect(slugs).not.toContain('manufacturing');
+    expect(slugs).not.toContain('suppliers');
+    expect(slugs).not.toContain('raw-materials');
+  });
+
   it('allows a listed profile to return to draft and nothing else', () => {
     expect(canTransitionProviderProfile('draft', 'listed')).toBe(true);
     expect(canTransitionProviderProfile('listed', 'draft')).toBe(true);

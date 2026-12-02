@@ -9,6 +9,7 @@ import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getLatestBlueprintForSession } from '@blinkera/database/ai-discovery';
 import { FormMessage } from '@/components/AuthShell';
+import { BlueprintReviewForm } from '@/components/BlueprintReviewForm';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -95,6 +96,12 @@ export default async function DiscoverBlueprintPage({
     );
   }
 
+  const approved =
+    loaded.session.stage === 'APPROVED_BY_BUYER'
+    || loaded.session.stage === 'SUBMITTED_FOR_OPERATIONS_REVIEW'
+    || blueprint.completeness.stage === 'APPROVED_BY_BUYER';
+  const graph = buildRequirementDependencyGraph(blueprint);
+
   return (
     <DashboardShell
       area="customer"
@@ -113,31 +120,56 @@ export default async function DiscoverBlueprintPage({
 
       <h2>{t('overview')}</h2>
       <ul className="summary-list">
-        <li><strong>{t('idea')}:</strong> {blueprint.overview.idea.value} <span className="muted">({blueprint.overview.idea.source})</span></li>
-        <li><strong>{t('objective')}:</strong> {blueprint.overview.objective.value}</li>
-        <li><strong>{t('model')}:</strong> {blueprint.overview.businessModel.value}</li>
-        <li><strong>{t('market')}:</strong> {blueprint.overview.targetMarket.value}</li>
+        <li>
+          <strong>{t('idea')}:</strong> {blueprint.overview.idea.value}{' '}
+          <span className="muted">({blueprint.overview.idea.source})</span>
+        </li>
+        <li>
+          <strong>{t('objective')}:</strong> {blueprint.overview.objective.value}{' '}
+          <span className="muted">({blueprint.overview.objective.source})</span>
+        </li>
+        <li>
+          <strong>{t('model')}:</strong> {blueprint.overview.businessModel.value}{' '}
+          <span className="muted">({blueprint.overview.businessModel.source})</span>
+        </li>
+        <li>
+          <strong>{t('market')}:</strong> {blueprint.overview.targetMarket.value}{' '}
+          <span className="muted">({blueprint.overview.targetMarket.source})</span>
+        </li>
       </ul>
 
       <h2>{t('context')}</h2>
       <ul className="summary-list">
-        <li><strong>{t('budget')}:</strong> {blueprint.customerContext.budget.value}</li>
-        <li><strong>{t('location')}:</strong> {blueprint.customerContext.location.value}</li>
+        <li><strong>{t('budget')}:</strong> {blueprint.customerContext.budget.value} <span className="muted">({blueprint.customerContext.budget.source})</span></li>
+        <li><strong>{t('location')}:</strong> {blueprint.customerContext.location.value} <span className="muted">({blueprint.customerContext.location.source})</span></li>
         <li><strong>{t('experience')}:</strong> {blueprint.customerContext.experience.value}</li>
         <li><strong>{t('constraints')}:</strong> {blueprint.customerContext.constraints.value}</li>
       </ul>
 
-      <h2>{t('requirements')}</h2>
-      <p className="notice">{t('requirementsHint')}</p>
-      <ul className="summary-list">
-        {blueprint.operationalNeeds.map((need) => (
-          <li key={need.title}>
-            <strong>{need.title}</strong> · {need.priority}
-            <div>{need.reason}</div>
-            {need.categoryHint ? <div className="muted">{need.categoryHint}</div> : null}
-          </li>
-        ))}
-      </ul>
+      <BlueprintReviewForm
+        sessionId={sessionId}
+        blueprint={blueprint}
+        approved={approved}
+        createProjectHref={`/projects/new?fromDiscovery=${sessionId}`}
+        backHref={`/discover/${sessionId}`}
+        labels={{
+          requirements: t('requirements'),
+          requirementsHint: t('requirementsHint'),
+          reviewHint: t('reviewHint'),
+          accept: t('accept'),
+          reject: t('reject'),
+          pending: t('pending'),
+          priority: t('priority'),
+          requiredness: t('requiredness'),
+          confidence: t('confidence'),
+          saveDecisions: t('saveDecisions'),
+          approve: t('approve'),
+          approved: t('approved'),
+          createProject: t('createProject'),
+          backDiscovery: t('backDiscovery'),
+          sourceLabel: t('sourceLabel')
+        }}
+      />
 
       <h2>{t('timeline')}</h2>
       <ul className="summary-list">
@@ -160,33 +192,27 @@ export default async function DiscoverBlueprintPage({
         ))}
       </ul>
 
-      {(() => {
-        const graph = buildRequirementDependencyGraph(blueprint);
-        return (
-          <>
-            <h2>{t('dependencies')}</h2>
-            <p className="notice">{graph.honesty}</p>
-            <ul className="summary-list">
-              {graph.nodes.map((node) => (
-                <li key={node.id}>
-                  <strong>{node.title}</strong>
-                  <div className="muted">
-                    {node.blocking ? t('blocking') : t('nonBlocking')}
-                    {node.dependsOn.length > 0 ? ` · ${t('dependsOn')}: ${node.dependsOn.join(', ')}` : ''}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        );
-      })()}
+      <h2>{t('dependencies')}</h2>
+      <p className="notice">{graph.honesty}</p>
+      <ul className="summary-list">
+        {graph.nodes.map((node) => (
+          <li key={node.id}>
+            <strong>{node.title}</strong>
+            <div className="muted">
+              {node.blocking ? t('blocking') : t('nonBlocking')}
+              {node.dependsOn.length > 0 ? ` · ${t('dependsOn')}: ${node.dependsOn.join(', ')}` : ''}
+            </div>
+          </li>
+        ))}
+      </ul>
 
       <p className="notice">{blueprint.financialNotes.disclaimer}</p>
 
-      <div className="dash-action-buttons">
-        <Link className="button primary" href={`/projects/new?fromDiscovery=${sessionId}`}>{t('createProject')}</Link>
-        <Link className="button ghost" href={`/discover/${sessionId}`}>{t('backDiscovery')}</Link>
-      </div>
+      {!approved ? (
+        <p className="muted">
+          <Link href={`/discover/${sessionId}`}>{t('backDiscovery')}</Link>
+        </p>
+      ) : null}
     </DashboardShell>
   );
 }

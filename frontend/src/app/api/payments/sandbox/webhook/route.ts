@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server';
-import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import { parseDatabaseEnvironment, sandboxPaymentConfirmEnabled } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { processSandboxWebhook } from '@blinkera/database/payments';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  if (!sandboxPaymentConfirmEnabled()) {
+    return NextResponse.json(
+      {
+        error: 'sandbox_confirm_disabled',
+        message:
+          'Sandbox payment confirmation is disabled. Set BLINKERA_SANDBOX_AUTO_CONFIRM=true in non-production only.'
+      },
+      { status: 403 }
+    );
+  }
+
   const body = await request.json().catch(() => null) as {
     idempotencyKey?: string;
     paymentIntentId?: string;

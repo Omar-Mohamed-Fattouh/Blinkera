@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { runAiWorkflow } from '@blinkera/ai/orchestrator';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { getDiscoverySessionForUser } from '@blinkera/database/ai-discovery';
+import {
+  getDiscoverySessionForUser,
+  getLatestBlueprintForSession
+} from '@blinkera/database/ai-discovery';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -98,6 +101,11 @@ export default async function DiscoverSessionPage({
     { scopeKind: 'discovery_session', scopeId: sessionId }
   );
   const researchMemory = memory.items.find((item) => item.key === 'last_research_summary');
+  const blueprint = await getLatestBlueprintForSession(
+    getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
+    { sessionId, userId: access.userId }
+  );
+  const hasBlueprint = blueprint.status === 'ok';
 
   return (
     <DashboardShell
@@ -239,7 +247,14 @@ export default async function DiscoverSessionPage({
       </section>
 
       <div className="dash-action-buttons mt-6">
-        <Link href={`/projects/new?fromDiscovery=${sessionId}`} className="button primary">{t('openProject')}</Link>
+        {hasBlueprint ? (
+          <>
+            <Link href={`/discover/${sessionId}/blueprint`} className="button ghost">{t('viewBlueprint')}</Link>
+            <Link href={`/projects/new?fromDiscovery=${sessionId}`} className="button primary">{t('openProject')}</Link>
+          </>
+        ) : readyForBlueprint ? (
+          <p className="notice">{t('generateBlueprintFirst')}</p>
+        ) : null}
         <Link href="/discover" className="button ghost">{t('newSession')}</Link>
       </div>
     </DashboardShell>

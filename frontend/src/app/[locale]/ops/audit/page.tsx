@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listCommercialAuditEventsForOps } from '@blinkera/database/commercial-audit';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -22,6 +23,7 @@ export default async function CommercialAuditPage({
   const t = await getTranslations('Cfm');
   const query = await searchParams;
   const access = await requirePlatformFinanceWorkspace('/ops/audit');
+  const staffMode = resolvePlatformStaffNavMode(access.role);
   const identity = await readDashboardIdentity();
   if (!identity) {
     throw new Error('No identity');
@@ -40,7 +42,7 @@ export default async function CommercialAuditPage({
   return (
     <DashboardShell
       area="ops"
-      staffMode="finance"
+      staffMode={staffMode}
       title={t('auditTitle')}
       lede={t('auditLede')}
       userName={identity.userName}

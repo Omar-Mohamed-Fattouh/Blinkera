@@ -4,7 +4,11 @@ import {
   selectNextDiscoveryQuestion,
   type DiscoveryAnswer
 } from '../packages/domain/src/business-discovery';
-import { buildDeterministicBusinessBlueprint } from '../packages/domain/src/business-blueprint';
+import {
+  applyBlueprintRequirementDecisions,
+  approveBusinessBlueprint,
+  buildDeterministicBusinessBlueprint
+} from '../packages/domain/src/business-blueprint';
 import { runAiWorkflow } from '../ai/src/orchestrator';
 import { createMemoryAiUsageRecorder } from '../ai/src/usage';
 import { promptVersionLabel } from '../ai/src/prompt-registry';
@@ -95,9 +99,51 @@ describe('AI business discovery foundation', () => {
       completeness
     });
     expect(blueprint.operationalNeeds.length).toBeGreaterThan(0);
+    expect(blueprint.operationalNeeds[0]?.id).toMatch(/^need-/);
+    expect(blueprint.operationalNeeds[0]?.decision).toBe('pending');
+    expect(blueprint.overview.targetMarket.source).toMatch(/AI_SUGGESTED|NEEDS_CONFIRMATION|UNKNOWN/);
     expect(blueprint.financialNotes.setupCostEstimate.source).toBe('UNKNOWN');
     expect(blueprint.honesty).toMatch(/not market research|not a supplier quote|not a promise of profit/i);
     expect(JSON.stringify(blueprint)).not.toMatch(/guaranteed profit|will succeed/i);
+
+    const pendingApprove = approveBusinessBlueprint(blueprint);
+    expect(pendingApprove.status).toBe('pending_required');
+
+    const decided = applyBlueprintRequirementDecisions(
+      blueprint,
+      blueprint.operationalNeeds.map((need) => ({
+        id: need.id,
+        decision: need.requiredness === 'optional' ? 'rejected' : 'accepted'
+      }))
+    );
+    const approved = approveBusinessBlueprint(decided);
+    expect(approved.status).toBe('ok');
+    expect(approved.blueprint.completeness.stage).toBe('APPROVED_BY_BUYER');
+    expect(approved.blueprint.operationalNeeds.every((need) => need.decision === 'accepted')).toBe(true);
+  });
+
+  it('surfaces topic-tagged discovery questions only when relevant', () => {
+    const software = selectNextDiscoveryQuestion({
+      idea: 'I want to start a software company and build a marketplace app',
+      answers: []
+    });
+    expect(software).not.toBeNull();
+
+    const clothingNext = selectNextDiscoveryQuestion({
+      idea: 'I want a clothing brand with local manufacturing',
+      answers: [
+        {
+          dimension: 'goal',
+          questionId: 'goal_outcome',
+          question: 'goal',
+          answer: 'Launch apparel',
+          skipped: false,
+          source: 'customer_confirmed'
+        }
+      ]
+    });
+    // After goal, clothing ideas should prefer make/buy or apparel MOQ over software stack.
+    expect(clothingNext?.id).not.toBe('scope_software_stack');
   });
 
   it('routes discovery through the orchestrator with usage recording', async () => {

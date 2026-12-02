@@ -1,7 +1,10 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { getPublishedProviderReputation } from './provider-reviews';
+import {
+  getPublishedProviderReputation,
+  listPublishedProviderReviews
+} from './provider-reviews';
 import {
   categories,
   organization,
@@ -82,7 +85,13 @@ export async function getListedProviderBySlug<
     ))
     .orderBy(asc(providerWorkHistory.completedAt));
 
-  const reputation = await getPublishedProviderReputation(db, row.organizationId);
+  const [reputation, reviews] = await Promise.all([
+    getPublishedProviderReputation(db, row.organizationId),
+    listPublishedProviderReviews(db, {
+      providerOrganizationId: row.organizationId,
+      limit: 8
+    })
+  ]);
 
   return {
     status: 'ok' as const,
@@ -95,6 +104,7 @@ export async function getListedProviderBySlug<
     capabilities: capabilityRows.map((entry) => entry.capability),
     portfolio,
     workHistory,
-    reputation
+    reputation,
+    reviews
   };
 }

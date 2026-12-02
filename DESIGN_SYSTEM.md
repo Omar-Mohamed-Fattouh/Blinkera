@@ -5,7 +5,7 @@
 
 ## Direction
 
-Quiet, premium B2B SaaS. Calm forest-green accent on white/off-white surfaces. Trustworthy, compact, consistent. **Not** theatrical split heroes, oversized type, pill clusters, or decorative dashboards.
+Marketplace clarity with **Blinkera identity**. Light soft-green canvas, white feed cards, forest-green actions, strong title hierarchy. Signed-in shells should feel like a living platform — not a printed document, and **not** another marketplace’s color palette.
 
 ## Constraints (hard)
 
@@ -14,6 +14,7 @@ Quiet, premium B2B SaaS. Calm forest-green accent on white/off-white surfaces. T
 - Language: one-click text toggle (`العربية` / `English`), not dropdown chrome.
 - No fake metrics, badges, or social login buttons.
 - Prefer logical CSS (`ps`/`pe`/`text-start`) for RTL.
+- Keep Blinkera forest green (`#0f5c4c` / `#1a8f74`) — do not adopt competitor greens.
 
 ## Tokens (live in `frontend/src/app/globals.css`)
 
@@ -21,44 +22,41 @@ Quiet, premium B2B SaaS. Calm forest-green accent on white/off-white surfaces. T
 |---|---|---|
 | `--color-ink` | `#0b0b0b` | Primary text |
 | `--color-muted` | `#5c5c5c` | Secondary text |
-| `--color-line` | `#e6ebe8` | Borders |
-| `--color-canvas` | `#f7faf8` | Page background |
-| `--color-paper` | `#ffffff` | Cards |
-| `--color-accent` | `#0f5c4c` | Brand / CTA |
-| `--color-accent-bright` | `#1a8f74` | Accents |
-| `--radius-sm` / `--radius-md` | `6px` / `12px` | Controls / cards |
-| `--shadow-panel` | soft emerald shadow | Elevated panels |
+| `--color-line` | `#dde5e1` | Borders |
+| `--color-canvas` | `#f4f7f5` | Page background |
+| `--color-paper` | `#ffffff` | Cards / sidebar |
+| `--color-accent` | `#0f5c4c` | Brand / primary CTA |
+| `--color-accent-bright` | `#1a8f74` | Highlights / active nav |
+| `--radius-sm` / `--radius-md` / `--radius-pill` | `8px` / `12px` / `999px` | Controls / cards / buttons |
+| `--shadow-panel` | soft emerald-neutral shadow | Elevated cards |
 
 ## Typography
 
-- Latin body: DM Sans (`--font-body`)
-- Latin display: Syne (`--font-syne`) — marketing/EN headings only
-- Arabic: IBM Plex Sans Arabic (`--font-arabic`) for body and Arabic headings
-- Auth titles: ~1.55rem, not hero-scale
-- Marketing page titles: clamp ~1.6–2rem
+- Product UI (dashboards): DM Sans / IBM Plex Arabic — **bold titles**, muted meta
+- Marketing Latin display: Syne (`--font-syne`) on public brand surfaces only
+- Auth titles: ~1.55rem
+- Feed card titles: ~1.2rem bold
 
 ## Layout
 
-- Content width: `min(1120px, calc(100% - 40px))`
-- Auth card: max ~420px (join grid ~820px)
-- Marketing article pages: max ~720px prose column inside shared shell
-- Spacing scale: 0.5 / 1 / 1.5 / 2 / 3 rem gaps; avoid dense admin-template packing on public pages
+- Dashboard: light sidebar (~232px) + soft green-grey canvas
+- Content width inside shell: max ~1180px
+- Feed cards: white on canvas, clear status → title → meta → action
+- Filters: compact horizontal bar on desktop
 
-## Components (current)
+## Components
 
-- `SiteHeader` / `SiteFooter` / `WorkspaceNav`
-- `DashboardShell` for signed-in workspaces
-- `AuthShell` for auth/ops entry (compact card)
-- `MarketingShell` for public informational pages
-- Buttons: `.primary`, `.button.ghost`
-- Forms: `.field`, `.field-control`, `.auth-form`
+- `DashboardShell` — light rail + topbar + content
+- `AuthShell` / `MarketingShell` — public surfaces
+- Buttons: pill `.primary` (forest green) / `.ghost` (outline)
+- Forms: `.field`, `.ops-req-form` filter bars
+- Lists: `.ops-mini-card`, `.ops-work-card`, `.dash-metric-card`
 
 ## RTL / LTR
 
 - `dir` from locale in `[locale]/layout.tsx`
 - Use logical properties; verify lists, nav tools, and tables in Arabic
-- Currency: explicit `EGP` labels; no locale-invented money formatting for ledger amounts
 
 ## Migration note
 
-ADR 0006 allows incremental shadcn/Radix later. CIP-2 does **not** introduce a second component library — tighten tokens and quiet pages first.
+ADR 0006 allows incremental shadcn/Radix later. Do not introduce a second component library while tightening the marketplace shell.

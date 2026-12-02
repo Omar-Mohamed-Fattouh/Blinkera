@@ -42,8 +42,12 @@ export class HealthController {
       readiness: {
         database,
         auth,
-        // Marketplace domains still live on the Next BFF until migrated (ADR 0010).
-        marketplaceApi: 'not_migrated' as const
+        // CIP-5 / RT-19: projects + provider opportunities lists are Nest-owned; writes remain on Next BFF.
+        marketplaceApi: {
+          status: 'partial' as const,
+          migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'] as const,
+          remaining: 'next_bff' as const
+        }
       }
     };
   }

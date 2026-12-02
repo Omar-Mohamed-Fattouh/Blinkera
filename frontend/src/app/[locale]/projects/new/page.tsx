@@ -7,7 +7,9 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ProjectBriefForm, type ProjectBriefDefaults } from '@/components/ProjectBriefForm';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
+import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
+import { readDiscoveryHandoff } from '@/lib/server/discovery-handoff';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readActiveOrganization } from '@/lib/server/organization-session';
@@ -42,22 +44,38 @@ export default async function NewProjectPage({
     throw new Error('Unauthenticated.');
   }
 
+  const cookieHandoff = await readDiscoveryHandoff();
+  const requestedSessionId =
+    (query.fromDiscovery && z.uuid().safeParse(query.fromDiscovery).success
+      ? query.fromDiscovery
+      : null)
+    ?? cookieHandoff;
+
   let defaults: ProjectBriefDefaults | undefined;
   let discoverySessionId: string | undefined;
   let blueprintNotice: string | null = null;
-  if (query.fromDiscovery && z.uuid().safeParse(query.fromDiscovery).success) {
+  let blueprintError: string | null = null;
+
+  if (requestedSessionId) {
     try {
       const loaded = await loadBlueprintProjectDefaults(
         getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-        { sessionId: query.fromDiscovery, userId: access.userId }
+        { sessionId: requestedSessionId, userId: access.userId }
       );
       if (loaded.status === 'ok') {
         defaults = loaded.defaults;
         discoverySessionId = loaded.sessionId;
         blueprintNotice = t('fromBlueprintNotice');
+      } else if (loaded.status === 'not_found') {
+        blueprintError = t('blueprintMissing');
+      } else if (loaded.status === 'invalid') {
+        blueprintError = t('blueprintInvalid');
+      } else {
+        blueprintError = t('blueprintUnavailable');
       }
     } catch (error) {
       logServerError('project.blueprint_prefill_failed', 'projects', error);
+      blueprintError = t('blueprintUnavailable');
     }
   }
 
@@ -71,7 +89,15 @@ export default async function NewProjectPage({
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
     >
-      <FormMessage error={query.error} notice={blueprintNotice ?? undefined} />
+      <FormMessage error={query.error ?? blueprintError ?? undefined} notice={blueprintNotice ?? undefined} />
+
+      {blueprintError && requestedSessionId ? (
+        <p className="notice">
+          <Link href={`/discover/${requestedSessionId}/blueprint`}>{t('openBlueprint')}</Link>
+          {' · '}
+          <Link href={`/discover/${requestedSessionId}`}>{t('backToDiscovery')}</Link>
+        </p>
+      ) : null}
 
       <section className="dash-action-banner">
         <div>

@@ -10,6 +10,7 @@ import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import { createOpsConversationAction, openDisputeAction, upsertSlaTargetAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { requirePlatformSupportWorkspace } from '@/lib/server/workspace-guard';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function OpsInboxPage({
   const t = await getTranslations('Cfm');
   const query = await searchParams;
   const access = await requirePlatformSupportWorkspace('/ops/inbox');
+  const staffMode = resolvePlatformStaffNavMode(access.role);
   const identity = await readDashboardIdentity();
   if (!identity) {
     throw new Error('No identity');
@@ -58,7 +60,7 @@ export default async function OpsInboxPage({
   return (
     <DashboardShell
       area="ops"
-      staffMode="support"
+      staffMode={staffMode}
       title={t('inboxTitle')}
       lede={t('inboxLede')}
       userName={identity.userName}
@@ -72,34 +74,34 @@ export default async function OpsInboxPage({
         <div className="field">
           <label htmlFor="status">{t('status')}</label>
           <select id="status" name="status" defaultValue={query.status ?? ''}>
-            <option value="">All</option>
-            <option value="NEW">NEW</option>
-            <option value="ASSIGNED">ASSIGNED</option>
-            <option value="IN_PROGRESS">IN_PROGRESS</option>
-            <option value="ESCALATED">ESCALATED</option>
-            <option value="RESOLVED">RESOLVED</option>
+            <option value="">{t('filterAll')}</option>
+            <option value="NEW">{t('statusNew')}</option>
+            <option value="ASSIGNED">{t('statusAssigned')}</option>
+            <option value="IN_PROGRESS">{t('statusInProgress')}</option>
+            <option value="ESCALATED">{t('statusEscalated')}</option>
+            <option value="RESOLVED">{t('statusResolved')}</option>
           </select>
         </div>
         <div className="field">
           <label htmlFor="priority">{t('priority')}</label>
           <select id="priority" name="priority" defaultValue={query.priority ?? ''}>
-            <option value="">All</option>
-            <option value="LOW">LOW</option>
-            <option value="NORMAL">NORMAL</option>
-            <option value="HIGH">HIGH</option>
-            <option value="URGENT">URGENT</option>
+            <option value="">{t('filterAll')}</option>
+            <option value="LOW">{t('priorityLow')}</option>
+            <option value="NORMAL">{t('priorityNormal')}</option>
+            <option value="HIGH">{t('priorityHigh')}</option>
+            <option value="URGENT">{t('priorityUrgent')}</option>
           </select>
         </div>
         <div className="field">
           <label htmlFor="team">{t('team')}</label>
           <select id="team" name="team" defaultValue={query.team ?? ''}>
-            <option value="">All</option>
-            <option value="customer_support">customer_support</option>
-            <option value="provider_support">provider_support</option>
-            <option value="technical_support">technical_support</option>
-            <option value="finance_support">finance_support</option>
-            <option value="operations">operations</option>
-            <option value="dispute_resolution">dispute_resolution</option>
+            <option value="">{t('filterAll')}</option>
+            <option value="customer_support">{t('teamCustomerSupport')}</option>
+            <option value="provider_support">{t('teamProviderSupport')}</option>
+            <option value="technical_support">{t('teamTechnicalSupport')}</option>
+            <option value="finance_support">{t('teamFinanceSupport')}</option>
+            <option value="operations">{t('teamOperations')}</option>
+            <option value="dispute_resolution">{t('teamDisputeResolution')}</option>
           </select>
         </div>
         <div className="field">
@@ -118,12 +120,32 @@ export default async function OpsInboxPage({
           <p className="muted">{t('emptyTickets')}</p>
         ) : (
           <ul className="stack-list">
-            {tickets.rows.map((ticket) => (
-              <li key={ticket.id}>
-                <Link href={`/support/${ticket.id}`} className="text-link">{ticket.title}</Link>
-                <span className="muted"> — {ticket.status} · {ticket.priority} · {ticket.categorySlug}{ticket.assigneeUserId ? '' : ` · ${t('unassigned')}`}</span>
-              </li>
-            ))}
+            {tickets.rows.map((ticket) => {
+              const statusLabels: Record<string, string> = {
+                NEW: t('statusNew'),
+                ASSIGNED: t('statusAssigned'),
+                IN_PROGRESS: t('statusInProgress'),
+                ESCALATED: t('statusEscalated'),
+                RESOLVED: t('statusResolved')
+              };
+              const priorityLabels: Record<string, string> = {
+                LOW: t('priorityLow'),
+                NORMAL: t('priorityNormal'),
+                HIGH: t('priorityHigh'),
+                URGENT: t('priorityUrgent')
+              };
+              return (
+                <li key={ticket.id}>
+                  <Link href={`/support/${ticket.id}`} className="text-link">{ticket.title}</Link>
+                  <span className="muted">
+                    {' '}
+                    — {statusLabels[ticket.status] ?? ticket.status} · {priorityLabels[ticket.priority] ?? ticket.priority}
+                    {ticket.categorySlug ? ` · ${ticket.categorySlug.replaceAll('_', ' ')}` : ''}
+                    {ticket.assigneeUserId ? '' : ` · ${t('unassigned')}`}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -134,12 +156,21 @@ export default async function OpsInboxPage({
           <p className="muted">{t('emptyMessages')}</p>
         ) : (
           <ul className="stack-list">
-            {conversations.rows.map((conversation) => (
-              <li key={conversation.id}>
-                <Link href={`/messages/${conversation.id}`} className="text-link">{conversation.type}</Link>
-                <span className="muted"> — {conversation.status} · {conversation.subject || t('untitled')}</span>
-              </li>
-            ))}
+            {conversations.rows.map((conversation) => {
+              const typeLabels: Record<string, string> = {
+                INTERNAL_OPERATIONS: t('conversationInternal'),
+                BUYER_PROVIDER: t('conversationBuyerProvider'),
+                SUPPORT: t('conversationSupport')
+              };
+              return (
+                <li key={conversation.id}>
+                  <Link href={`/messages/${conversation.id}`} className="text-link">
+                    {typeLabels[conversation.type] ?? conversation.type.replaceAll('_', ' ')}
+                  </Link>
+                  <span className="muted"> — {conversation.status} · {conversation.subject || t('untitled')}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
         <form action={createOpsConversationAction} className="journey-form dash-panel mt-4">
@@ -150,7 +181,7 @@ export default async function OpsInboxPage({
           </div>
           <div className="field">
             <label htmlFor="subject">{t('ticketTitle')}</label>
-            <input id="subject" name="subject" required defaultValue="Internal ops note" />
+            <input id="subject" name="subject" required defaultValue={t('internalOpsNoteDefault')} />
           </div>
           <button type="submit" className="button ghost">{t('startInternalConversation')}</button>
         </form>
@@ -162,23 +193,34 @@ export default async function OpsInboxPage({
           <p className="muted">{t('emptyDisputes')}</p>
         ) : (
           <ul className="stack-list">
-            {disputes.rows.map((dispute) => (
-              <li key={dispute.id}>
-                <Link href={`/disputes/${dispute.id}`} className="text-link">{dispute.category}</Link>
-                <span className="muted"> — {dispute.status}</span>
-              </li>
-            ))}
+            {disputes.rows.map((dispute) => {
+              const categoryLabels: Record<string, string> = {
+                general_complaint: t('disputeCat.general_complaint'),
+                payment_dispute: t('disputeCat.payment_dispute'),
+                quality_dispute: t('disputeCat.quality_dispute'),
+                delivery_dispute: t('disputeCat.delivery_dispute'),
+                fraud_concern: t('disputeCat.fraud_concern')
+              };
+              return (
+                <li key={dispute.id}>
+                  <Link href={`/disputes/${dispute.id}`} className="text-link">
+                    {categoryLabels[dispute.category] ?? dispute.category}
+                  </Link>
+                  <span className="muted"> — {dispute.status}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
         <form action={openDisputeAction} className="journey-form dash-panel mt-4">
           <div className="field">
             <label htmlFor="category">{t('category')}</label>
             <select id="category" name="category" defaultValue="general_complaint">
-              <option value="general_complaint">general_complaint</option>
-              <option value="payment_dispute">payment_dispute</option>
-              <option value="quality_dispute">quality_dispute</option>
-              <option value="delivery_dispute">delivery_dispute</option>
-              <option value="fraud_concern">fraud_concern</option>
+              <option value="general_complaint">{t('disputeCat.general_complaint')}</option>
+              <option value="payment_dispute">{t('disputeCat.payment_dispute')}</option>
+              <option value="quality_dispute">{t('disputeCat.quality_dispute')}</option>
+              <option value="delivery_dispute">{t('disputeCat.delivery_dispute')}</option>
+              <option value="fraud_concern">{t('disputeCat.fraud_concern')}</option>
             </select>
           </div>
           <div className="field">
@@ -195,10 +237,10 @@ export default async function OpsInboxPage({
           <div className="field">
             <label htmlFor="slaPriority">{t('priority')}</label>
             <select id="slaPriority" name="priority" defaultValue="NORMAL">
-              <option value="LOW">LOW</option>
-              <option value="NORMAL">NORMAL</option>
-              <option value="HIGH">HIGH</option>
-              <option value="URGENT">URGENT</option>
+              <option value="LOW">{t('priorityLow')}</option>
+              <option value="NORMAL">{t('priorityNormal')}</option>
+              <option value="HIGH">{t('priorityHigh')}</option>
+              <option value="URGENT">{t('priorityUrgent')}</option>
             </select>
           </div>
           <div className="field">
@@ -215,11 +257,23 @@ export default async function OpsInboxPage({
           <p className="muted">{t('slaUnknown')}</p>
         ) : (
           <ul className="stack-list">
-            {sla.rows.map((row) => (
-              <li key={row.id}>
-                {row.priority}: first {row.firstResponseHours}h / resolve {row.resolutionHours}h
-              </li>
-            ))}
+            {sla.rows.map((row) => {
+              const priorityLabels: Record<string, string> = {
+                LOW: t('priorityLow'),
+                NORMAL: t('priorityNormal'),
+                HIGH: t('priorityHigh'),
+                URGENT: t('priorityUrgent')
+              };
+              return (
+                <li key={row.id}>
+                  {t('slaRow', {
+                    priority: priorityLabels[row.priority] ?? row.priority,
+                    first: row.firstResponseHours,
+                    resolve: row.resolutionHours
+                  })}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

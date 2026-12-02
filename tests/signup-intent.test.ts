@@ -34,10 +34,26 @@ describe('signup intent contracts', () => {
 
   it('allows ops and organization create destinations after auth', () => {
     expect(safeWorkspacePath('/ops')).toBe('/ops');
+    expect(safeWorkspacePath('/ops/inbox')).toBe('/ops/inbox');
+    expect(safeWorkspacePath('/finance')).toBe('/finance');
     expect(safeWorkspacePath('/blinkera-ceo')).toBe('/blinkera-ceo');
     expect(safeWorkspacePath('/organizations/new?kind=customer')).toBe('/organizations/new?kind=customer');
     expect(safeWorkspacePath('/organizations/new?kind=platform')).toBeNull();
     expect(safePostAuthPath('/ops')).toBe('/ops');
     expect(safePostAuthPath('/blinkera-ceo')).toBe('/blinkera-ceo');
+    expect(safePostAuthPath('/finance')).toBe('/finance');
+  });
+
+  it('preserves discovery → project handoff query on safe workspace paths', () => {
+    const sessionId = 'a1b2c3d4-e5f6-4789-a012-3456789abcde';
+    expect(safeWorkspacePath(`/projects/new?fromDiscovery=${sessionId}`)).toBe(
+      `/projects/new?fromDiscovery=${sessionId}`
+    );
+    expect(safeWorkspacePath('/projects/new?fromDiscovery=not-a-uuid')).toBeNull();
+    expect(safeWorkspacePath('/projects/new?fromDiscovery=a1b2c3d4-e5f6-4789-a012-3456789abcde&x=1')).toBeNull();
+    expect(safePostAuthPath(`/projects/new?fromDiscovery=${sessionId}`)).toBe(
+      `/projects/new?fromDiscovery=${sessionId}`
+    );
   });
 });
+

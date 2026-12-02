@@ -1,9 +1,6 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { cosineSimilarity, embedText } from '@blinkera/ai/embeddings';
-import { extractDocumentText } from '@blinkera/ai/multimodal';
-import { runResearchAgent } from '@blinkera/ai/research';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import {
   aiDiscoveryDocuments,
@@ -22,6 +19,53 @@ type Database<
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
 
+/** Embedding payload produced by @blinkera/ai before persistence. */
+export type EmbeddingDraft = {
+  adapter: string;
+  model: string;
+  vector: number[];
+  dimensions: number;
+  contentHash: string;
+  estimatedCostUsd?: string | null;
+};
+
+/** Research payload produced by @blinkera/ai before persistence. */
+export type ResearchDraft = {
+  adapter: string;
+  summary: string;
+  estimatedCostUsd?: string | null;
+  sources: Array<{
+    title: string;
+    url: string;
+    snippet: string;
+    reliability: string;
+  }>;
+};
+
+/** Document extraction payload produced by @blinkera/ai before persistence. */
+export type DocumentExtractionDraft = {
+  adapter: string;
+  extractedText: string;
+  reviewStatus: string;
+};
+
+/** AI run executors live in worker/web — database only persists results. */
+export type AiRunHandlers = {
+  runEmbedding: (input: {
+    text: string;
+    ownerKind: string;
+    ownerId: string;
+    organizationId: string | null;
+    projectId: string | null;
+  }) => Promise<EmbeddingDraft>;
+  runResearch: (input: {
+    query: string;
+    contextHints: string[];
+    organizationId: string | null;
+    projectId: string | null;
+  }) => Promise<ResearchDraft>;
+};
+
 function parseVector(json: string): number[] {
   try {
     const parsed: unknown = JSON.parse(json);
@@ -33,6 +77,22 @@ function parseVector(json: string): number[] {
   }
 }
 
+function cosineSimilarity(a: number[], b: number[]): number {
+  const length = Math.min(a.length, b.length);
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < length; i += 1) {
+    dot += a[i]! * b[i]!;
+    normA += a[i]! * a[i]!;
+    normB += b[i]! * b[i]!;
+  }
+  if (normA === 0 || normB === 0) {
+    return 0;
+  }
+  return Number((dot / (Math.sqrt(normA) * Math.sqrt(normB))).toFixed(6));
+}
+
 export async function upsertAiEmbedding<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,
@@ -42,15 +102,10 @@ export async function upsertAiEmbedding<
   input: {
     ownerKind: string;
     ownerId: string;
-    text: string;
-    organizationId?: string | null;
-    projectId?: string | null;
+    embedding: EmbeddingDraft;
   }
 ) {
-  const embedded = await embedText(input.text, {
-    organizationId: input.organizationId ?? null,
-    projectId: input.projectId ?? null
-  });
+  const embedded = input.embedding;
   const existing = await db
     .select({ id: aiEmbeddings.id })
     .from(aiEmbeddings)
@@ -232,10 +287,10 @@ export async function gatherAndStoreResearch<
   input: {
     userId: string;
     query: string;
+    research: ResearchDraft;
     sessionId?: string | null;
     projectId?: string | null;
     organizationId?: string | null;
-    contextHints?: string[];
   }
 ) {
   if (input.sessionId) {
@@ -259,11 +314,7 @@ export async function gatherAndStoreResearch<
     }
   }
 
-  const research = await runResearchAgent(
-    { query: input.query, contextHints: input.contextHints },
-    { organizationId: input.organizationId ?? null, projectId: input.projectId ?? null }
-  );
-
+  const research = input.research;
   const insertedIds: string[] = [];
   for (const source of research.sources) {
     const [row] = await db
@@ -299,7 +350,7 @@ export async function uploadDiscoveryDocument<
     sessionId: string;
     fileName: string;
     mimeType: string;
-    content: string;
+    extraction: DocumentExtractionDraft;
     storageRef?: string;
   }
 ) {
@@ -312,11 +363,7 @@ export async function uploadDiscoveryDocument<
     return { status: 'forbidden' as const };
   }
 
-  const extracted = extractDocumentText({
-    fileName: input.fileName,
-    mimeType: input.mimeType,
-    content: input.content
-  });
+  const extracted = input.extraction;
 
   const [inserted] = await db
     .insert(aiDiscoveryDocuments)
@@ -393,7 +440,8 @@ export async function processQueuedAiRun<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  runId: string
+  runId: string,
+  handlers: AiRunHandlers
 ) {
   const [run] = await db.select().from(aiRuns).where(eq(aiRuns.id, runId)).limit(1);
   if (!run) {
@@ -416,24 +464,31 @@ export async function processQueuedAiRun<
       const text = String(payload.text ?? '');
       const ownerKind = String(payload.ownerKind ?? 'generic');
       const ownerId = String(payload.ownerId ?? runId);
-      const result = await upsertAiEmbedding(db, {
+      const embedding = await handlers.runEmbedding({
+        text,
         ownerKind,
         ownerId,
-        text,
         organizationId: run.organizationId,
         projectId: run.projectId
       });
+      const result = await upsertAiEmbedding(db, {
+        ownerKind,
+        ownerId,
+        embedding
+      });
       output = { embeddingId: result.id, adapter: result.embedding.adapter };
       adapter = result.embedding.adapter;
-      estimatedCostUsd = result.embedding.estimatedCostUsd;
+      estimatedCostUsd = result.embedding.estimatedCostUsd ?? null;
     } else if (run.workflow === 'research_gather') {
-      const research = await runResearchAgent(
-        { query: String(payload.query ?? ''), contextHints: Array.isArray(payload.contextHints) ? payload.contextHints.map(String) : [] },
-        { organizationId: run.organizationId, projectId: run.projectId }
-      );
+      const research = await handlers.runResearch({
+        query: String(payload.query ?? ''),
+        contextHints: Array.isArray(payload.contextHints) ? payload.contextHints.map(String) : [],
+        organizationId: run.organizationId,
+        projectId: run.projectId
+      });
       output = research;
       adapter = research.adapter;
-      estimatedCostUsd = research.estimatedCostUsd;
+      estimatedCostUsd = research.estimatedCostUsd ?? null;
     } else {
       throw new Error(`Unsupported ai run workflow: ${run.workflow}`);
     }

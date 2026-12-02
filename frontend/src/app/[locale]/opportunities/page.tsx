@@ -11,6 +11,7 @@ import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listOpportunitiesViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export default async function ProviderOpportunitiesPage({
 
   let unavailable = false;
   let forbidden = false;
+  let listSource: 'nest' | 'bff' = 'bff';
   let profileStatus: string | null = null;
   let categoryLabels: string[] = [];
   let rows: Array<{
@@ -58,22 +60,40 @@ export default async function ProviderOpportunitiesPage({
 
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [result, profileResult] = await Promise.all([
-      listMatchedOpportunitiesForProvider(database, {
-        userId: access.userId,
-        organizationId: access.organizationId,
-        limit: 50
-      }),
+    const [apiResult, profileResult] = await Promise.all([
+      listOpportunitiesViaMarketplaceApi({ limit: 50 }),
       getProviderProfile(database, {
         userId: access.userId,
         organizationId: access.organizationId
       })
     ]);
-    if (result.status === 'forbidden') {
+
+    if (apiResult.status === 'ok') {
+      listSource = 'nest';
+      rows = apiResult.rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        publicBrief: row.publicBrief,
+        categorySlug: row.categorySlug,
+        matchStatus: row.matchStatus,
+        publishedAt: row.publishedAt ? new Date(row.publishedAt) : null,
+        eligibilityReason: row.eligibilityReason
+      }));
+    } else if (apiResult.status === 'forbidden') {
       forbidden = true;
     } else {
-      rows = result.rows;
+      const result = await listMatchedOpportunitiesForProvider(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else {
+        rows = result.rows;
+      }
     }
+
     if (profileResult.status === 'ok') {
       profileStatus = profileResult.profile.status;
       categoryLabels = profileResult.categories;
@@ -100,6 +120,11 @@ export default async function ProviderOpportunitiesPage({
       <FormMessage error={query.error} notice={query.notice} />
       {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
       {forbidden ? <p className="error" role="alert">{t('listForbidden')}</p> : null}
+      {!unavailable && !forbidden && listSource === 'nest' ? (
+        <p className="muted" role="status">{t('loadedViaApi')}</p>
+      ) : !unavailable && !forbidden ? (
+        <p className="muted" role="status">{t('loadedViaBff')}</p>
+      ) : null}
 
       <section className="dash-metrics" aria-label={t('queueLabel')}>
         <article className="dash-metric-card">

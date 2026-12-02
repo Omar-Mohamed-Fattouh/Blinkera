@@ -8,9 +8,12 @@ import {
   prepareOpportunityFromProject,
   publishOpportunity
 } from '@blinkera/database/opportunities';
+import { evaluateProposalWithAi } from '@blinkera/ai/proposal-evaluation';
 import {
   evaluateProposalForOps,
-  shortlistProposalForOps
+  prepareProposalEvaluationForOps,
+  shortlistProposalForOps,
+  type ProposalEvaluationDraft
 } from '@blinkera/database/proposals';
 import {
   cancelRequirementForOps,
@@ -131,9 +134,42 @@ export async function evaluateProposalAction(formData: FormData) {
   const access = await requirePlatformUser(path);
 
   try {
-    const result = await evaluateProposalForOps(database(), {
+    const prepared = await prepareProposalEvaluationForOps(database(), {
       userId: access.userId,
       proposalId
+    });
+    if (prepared.status === 'forbidden') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalEvaluateForbidden');
+    }
+    if (prepared.status === 'not_found') {
+      await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalNotFound');
+    }
+    if (prepared.status === 'invalid_transition') {
+      await redirectWithMessage(path, 'error', 'flash.proposalEvaluateInvalid');
+    }
+    if (prepared.status !== 'ready') {
+      return;
+    }
+
+    const scored = await evaluateProposalWithAi(prepared.scoreInput, {
+      organizationId: prepared.organizationId
+    }).catch(() => null);
+
+    const evaluationDraft: ProposalEvaluationDraft | null = scored
+      ? {
+          adapter: scored.adapter,
+          totalScore: scored.totalScore,
+          criteria: scored.criteria,
+          risks: scored.risks,
+          summary: scored.summary,
+          fallbackReason: scored.fallbackReason
+        }
+      : null;
+
+    const result = await evaluateProposalForOps(database(), {
+      userId: access.userId,
+      proposalId,
+      evaluationDraft
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage('/admin/proposals', 'error', 'flash.proposalEvaluateForbidden');

@@ -95,6 +95,33 @@ export function parseApiEnvironment(environment: Readonly<Record<string, string 
   return parsed.data;
 }
 
+/**
+ * Base URL the Next.js web uses to call Nest for migrated marketplace reads.
+ * Defaults to local Nest when unset (`http://127.0.0.1:${API_PORT}`).
+ * Set to empty string to force interim BFF-only mode.
+ */
+export function readMarketplaceApiBaseUrl(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): string | null {
+  if (environment.BLINKERA_API_BASE_URL === '') {
+    return null;
+  }
+  const explicit = environment.BLINKERA_API_BASE_URL?.trim();
+  if (explicit) {
+    try {
+      const url = new URL(explicit);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return null;
+      }
+      return url.origin;
+    } catch {
+      return null;
+    }
+  }
+  const port = parseApiEnvironment(environment).API_PORT;
+  return `http://127.0.0.1:${port}`;
+}
+
 export function readApiRuntimeEnvironment(environment: Readonly<Record<string, string | undefined>>) {
   return {
     api: parseApiEnvironment(environment),
@@ -108,6 +135,16 @@ export function readApiRuntimeEnvironment(environment: Readonly<Record<string, s
 
 export function devEmailOutboxEnabled(environment: Readonly<Record<string, string | undefined>>): boolean {
   return environment.NODE_ENV !== 'production' && environment.BLINKERA_DEV_EMAIL_OUTBOX === 'true';
+}
+
+/**
+ * Sandbox payment confirmation / webhook processing.
+ * Never enabled in production. Requires an explicit opt-in flag in non-production.
+ */
+export function sandboxPaymentConfirmEnabled(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  return environment.NODE_ENV !== 'production' && environment.BLINKERA_SANDBOX_AUTO_CONFIRM === 'true';
 }
 
 export function getRedisConnectionOptions(redisUrl: string) {

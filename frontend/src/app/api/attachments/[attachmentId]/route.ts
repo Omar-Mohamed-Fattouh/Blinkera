@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getMessageAttachmentForDownload } from '@blinkera/database/conversations';
+import { createLocalAttachmentStore } from '@/lib/server/local-attachment-store';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
 
 export const runtime = 'nodejs';
@@ -33,15 +34,31 @@ export async function GET(
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
 
-  // Metadata-only local keys until object storage is configured.
-  // Never invent file bytes for a key that does not exist on disk.
+  const store = createLocalAttachmentStore();
+  const object = await store.get(result.attachment.storageKey);
+  if (object.status === 'ok') {
+    return new NextResponse(Buffer.from(object.object.bytes), {
+      status: 200,
+      headers: {
+        'Content-Type': object.object.mimeType || result.attachment.mimeType,
+        'Content-Disposition': `attachment; filename="${result.attachment.fileName.replace(/"/g, '')}"`,
+        'Cache-Control': 'private, no-store',
+        'X-Blinkera-Attachment-Store': store.mode
+      }
+    });
+  }
+
+  // Honest metadata fallback — never invent file bytes.
   const body = [
-    `Blinkera attachment metadata`,
+    'Blinkera attachment metadata',
     `fileName=${result.attachment.fileName}`,
     `mimeType=${result.attachment.mimeType}`,
     `storageKey=${result.attachment.storageKey}`,
     `sizeBytes=${result.attachment.sizeBytes}`,
-    `note=Object storage download is not configured; ACL gate passed for this principal.`
+    `storeMode=${store.mode}`,
+    object.status === 'missing'
+      ? 'note=ACL passed but object bytes are not on the local store for this key.'
+      : `note=${object.reason}`
   ].join('\n');
 
   return new NextResponse(body, {
@@ -49,7 +66,8 @@ export async function GET(
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Content-Disposition': `attachment; filename="${result.attachment.fileName.replace(/"/g, '')}.txt"`,
-      'Cache-Control': 'private, no-store'
+      'Cache-Control': 'private, no-store',
+      'X-Blinkera-Attachment-Store': store.mode
     }
   });
 }

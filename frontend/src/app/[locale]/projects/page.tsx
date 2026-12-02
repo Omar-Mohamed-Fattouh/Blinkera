@@ -10,6 +10,7 @@ import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listProjectsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { submitProjectAnalysisAction } from '@/lib/server/workspace-actions';
 
@@ -62,25 +63,38 @@ export default async function ProjectsPage({
   let projects: Array<{ id: string; name: string; objective: string; status: string }> = [];
   let recommendationCount = 0;
   let unavailable = false;
+  let projectsSource: 'nest' | 'bff' | null = null;
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [result, recommendations] = await Promise.all([
-      listProjects(database, {
-        userId: access.userId,
-        organizationId: access.organizationId,
-        limit: 50
-      }),
+    const [apiProjects, recommendations] = await Promise.all([
+      listProjectsViaMarketplaceApi({ limit: 50 }),
       listCustomerRecommendations(database, {
         userId: access.userId,
         organizationId: access.organizationId,
         limit: 50
       })
     ]);
-    if (result.status === 'ok') {
-      projects = result.rows;
-    } else {
+
+    if (apiProjects.status === 'ok') {
+      projects = apiProjects.rows;
+      projectsSource = 'nest';
+    } else if (apiProjects.status === 'forbidden') {
       unavailable = true;
+    } else {
+      // Nest disabled/unreachable — interim BFF fallback until local API is up.
+      const result = await listProjects(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (result.status === 'ok') {
+        projects = result.rows;
+        projectsSource = 'bff';
+      } else {
+        unavailable = true;
+      }
     }
+
     if (recommendations.status === 'ok') {
       recommendationCount = recommendations.rows.length;
     }
@@ -112,6 +126,11 @@ export default async function ProjectsPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       {unavailable ? <p className="error auth-alert" role="alert">{t('listUnavailable')}</p> : null}
+      {projectsSource === 'nest' ? (
+        <p className="muted" role="status">{t('loadedViaApi')}</p>
+      ) : projectsSource === 'bff' ? (
+        <p className="muted" role="status">{t('loadedViaBff')}</p>
+      ) : null}
       {recommendationCount > 0 ? (
         <p className="auth-notice" role="status">
           {t('recsReady', { count: recommendationCount })}{' '}

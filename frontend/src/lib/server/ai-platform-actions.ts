@@ -3,7 +3,9 @@
 import { unstable_rethrow } from 'next/navigation';
 import { and, count, eq } from 'drizzle-orm';
 import { assistBuyerProject } from '@blinkera/ai/buyer-assistant';
+import { extractDocumentText } from '@blinkera/ai/multimodal';
 import { draftProviderProposal } from '@blinkera/ai/proposal-draft';
+import { runResearchAgent } from '@blinkera/ai/research';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
@@ -55,12 +57,21 @@ export async function uploadDiscoveryDocumentAction(formData: FormData) {
     return;
   }
   try {
+    const extraction = extractDocumentText({
+      fileName,
+      mimeType,
+      content
+    });
     const result = await uploadDiscoveryDocument(database(), {
       userId: access.userId,
       sessionId,
       fileName,
       mimeType,
-      content
+      extraction: {
+        adapter: extraction.adapter,
+        extractedText: extraction.extractedText,
+        reviewStatus: extraction.reviewStatus
+      }
     });
     if (result.status !== 'ok') {
       await redirectLocalized(`/discover/${sessionId}?error=` + encodeURIComponent('Upload not allowed for this session.'));
@@ -91,10 +102,17 @@ export async function runDiscoveryResearchAction(formData: FormData) {
     return;
   }
   try {
+    const research = await runResearchAgent({ query });
     const result = await gatherAndStoreResearch(database(), {
       userId: access.userId,
       sessionId,
-      query
+      query,
+      research: {
+        adapter: research.adapter,
+        summary: research.summary,
+        estimatedCostUsd: research.estimatedCostUsd,
+        sources: research.sources
+      }
     });
     if (result.status !== 'ok') {
       await redirectLocalized(`/discover/${sessionId}?error=` + encodeURIComponent('Research not allowed.'));

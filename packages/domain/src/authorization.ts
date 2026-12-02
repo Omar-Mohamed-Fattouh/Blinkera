@@ -134,6 +134,22 @@ export function isPlatformOpsRole(roleList: string): boolean {
   return parseOrganizationRoles(roleList).some((role) => role === 'owner' || role === 'admin');
 }
 
+/** Dashboard staff navigation tree for a platform membership role list. */
+export type PlatformStaffNavMode = 'ops' | 'ceo' | 'finance' | 'support';
+
+export function resolvePlatformStaffNavMode(roleList: string): PlatformStaffNavMode {
+  if (isPlatformOpsRole(roleList)) {
+    return 'ops';
+  }
+  if (isPlatformFinanceRole(roleList)) {
+    return 'finance';
+  }
+  if (isPlatformSupportRole(roleList)) {
+    return 'support';
+  }
+  return 'ceo';
+}
+
 /** CEO intelligence seat — platform member without ops write grants. */
 export function isPlatformCeoRole(roleList: string): boolean {
   const roles = parseOrganizationRoles(roleList);

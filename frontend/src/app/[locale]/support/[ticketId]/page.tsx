@@ -1,8 +1,10 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
+import { listUserOrganizations } from '@blinkera/database/access';
 import { getConversationDetail } from '@blinkera/database/conversations';
 import { getSupportTicketDetail } from '@blinkera/database/support-tickets';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -40,6 +42,9 @@ export default async function SupportTicketDetailPage({
   }
 
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+  const memberships = await listUserOrganizations(db, { userId: access.userId });
+  const platform = memberships.find((org) => org.kind === 'platform');
+  const staffMode = platform ? resolvePlatformStaffNavMode(platform.role) : undefined;
   const detail = await getSupportTicketDetail(db, {
     userId: access.userId,
     ticketId,
@@ -65,7 +70,7 @@ export default async function SupportTicketDetailPage({
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
-      staffMode={detail.isStaff ? 'ops' : undefined}
+      staffMode={detail.isStaff ? staffMode ?? 'support' : undefined}
     >
       <FormMessage error={query.error} notice={query.notice} />
       <p><strong>{t('status')}:</strong> {detail.ticket.status} · {detail.ticket.priority}</p>

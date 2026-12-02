@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attributeFieldsForType,
   computeProviderProfileCompleteness,
   isKnownProviderTypeSlug,
   providerTypeCatalog,
+  sanitizeProviderTypeAttributes,
   verificationBadgeLabel
 } from '../packages/domain/src/provider-types';
 import { categoryTaxonomyCatalog, categoryCatalog } from '../packages/domain/src/categories';
@@ -56,5 +58,24 @@ describe('provider ecosystem domain foundations', () => {
 
     expect(verificationBadgeLabel('verified')).toContain('Verified');
     expect(verificationBadgeLabel('unverified')).toBe('Unverified');
+  });
+
+  it('exposes richer typed attribute fields and sanitizes unknown keys', () => {
+    const software = attributeFieldsForType('software-company');
+    expect(software.some((field) => field.key === 'stack')).toBe(true);
+    expect(software.some((field) => field.key === 'security')).toBe(true);
+
+    const logistics = attributeFieldsForType('logistics');
+    expect(logistics.some((field) => field.key === 'vehicleTypes')).toBe(true);
+    expect(logistics.some((field) => field.key === 'cargoTypes')).toBe(true);
+
+    expect(sanitizeProviderTypeAttributes('manufacturer', {
+      moq: ' 500 units ',
+      inventPrice: 'EGP 999999',
+      capacity: '10k/mo'
+    })).toEqual({
+      moq: '500 units',
+      capacity: '10k/mo'
+    });
   });
 });

@@ -117,7 +117,10 @@ export default async function ProposalDetailPage({
       priceAmount: current.priceAmount,
       currency: current.currency,
       deliveryTimeline: current.deliveryTimeline,
-      commercialTerms: current.commercialTerms
+      commercialTerms: current.commercialTerms,
+      providerHasType: result.providerHasType,
+      categoryFit: result.categoryFit,
+      opportunityPublicBrief: result.opportunityPublicBrief
     })
     : null;
 
@@ -143,17 +146,25 @@ export default async function ProposalDetailPage({
         ) : null}
       </ul>
       {assistant ? (
-        <section className="notice" aria-label={t('assistantHeading')}>
+        <section className="dash-panel" aria-label={t('assistantHeading')}>
           <h2>{t('assistantHeading')}</h2>
-          <p className="muted">{t('assistantHonesty')} · {t('assistantAdapter')}: {assistant.adapter} · {t('assistantScore')}: {assistant.readinessScore}</p>
-          {assistant.strengths.length > 0 ? (
-            <>
-              <p><strong>{t('assistantStrengths')}</strong></p>
-              <ul className="summary-list">
-                {assistant.strengths.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-            </>
-          ) : null}
+          <p className="notice">{assistant.honesty}</p>
+          <p className="muted">
+            {t('assistantHonesty')} · {t('assistantAdapter')}: {assistant.adapter} · {t('assistantScore')}: {assistant.readinessScore}
+          </p>
+          <ul className="summary-list">
+            {assistant.dimensions.map((dimension) => (
+              <li key={dimension.key}>
+                <strong>
+                  {dimension.passed ? t('assistantPass') : t('assistantFail')}
+                  {' · '}
+                  {dimension.label}
+                </strong>
+                {': '}
+                {dimension.evidence}
+              </li>
+            ))}
+          </ul>
           {assistant.gaps.length > 0 ? (
             <>
               <p><strong>{t('assistantGaps')}</strong></p>

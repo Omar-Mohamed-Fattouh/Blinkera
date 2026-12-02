@@ -3,6 +3,7 @@ import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getCommissionPolicyDetailForOps } from '@blinkera/database/commerce';
 import { DEMO_PROGRESSIVE_EGP_TIERS, type CommissionTier } from '@blinkera/domain/commerce';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -34,6 +35,7 @@ export default async function FinancePolicyDetailPage({
   const t = await getTranslations('Cfm');
   const query = await searchParams;
   const access = await requirePlatformFinanceWorkspace(`/finance/policies/${policyId}`);
+  const staffMode = resolvePlatformStaffNavMode(access.role);
   const identity = await readDashboardIdentity();
   if (!identity) {
     throw new Error('No identity');
@@ -57,7 +59,7 @@ export default async function FinancePolicyDetailPage({
   return (
     <DashboardShell
       area="ops"
-      staffMode="finance"
+      staffMode={staffMode}
       title={`${t('policyDetailTitle')}: ${detail.policy.name}`}
       lede={t('policyDetailLede')}
       userName={identity.userName}

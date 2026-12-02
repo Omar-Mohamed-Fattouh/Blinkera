@@ -9,6 +9,7 @@ import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listProposalsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,7 @@ export default async function ProposalsPage({
 
   let forbidden = false;
   let unavailable = false;
+  let listSource: 'nest' | 'bff' = 'bff';
   let rows: Array<{
     id: string;
     status: string;
@@ -51,16 +53,30 @@ export default async function ProposalsPage({
   }> = [];
 
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const result = await listProviderProposals(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      limit: 50
-    });
-    if (result.status === 'forbidden') {
+    const apiResult = await listProposalsViaMarketplaceApi({ limit: 50 });
+    if (apiResult.status === 'ok') {
+      listSource = 'nest';
+      rows = apiResult.rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        currentVersion: row.currentVersion,
+        opportunityTitle: row.opportunityTitle,
+        opportunityId: row.opportunityId
+      }));
+    } else if (apiResult.status === 'forbidden') {
       forbidden = true;
     } else {
-      rows = result.rows;
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const result = await listProviderProposals(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else {
+        rows = result.rows;
+      }
     }
   } catch (error) {
     logServerError('proposal.list_failed', 'proposals', error);
@@ -78,6 +94,11 @@ export default async function ProposalsPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
+      {!unavailable && !forbidden && listSource === 'nest' ? (
+        <p className="muted" role="status">{t('loadedViaApi')}</p>
+      ) : !unavailable && !forbidden ? (
+        <p className="muted" role="status">{t('loadedViaBff')}</p>
+      ) : null}
       {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
       {forbidden ? <p className="error" role="alert">{t('listForbidden')}</p> : null}
       {!forbidden && rows.length === 0 ? <p className="notice">{t('empty')}</p> : null}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from '@/i18n/navigation';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -23,21 +23,23 @@ function isActive(pathname: string, item: DashboardNavItem): boolean {
   return Boolean(item.children?.some((child) => isActive(pathname, child)));
 }
 
+/**
+ * Pathname-dependent active/expanded UI must wait until after mount.
+ * next-intl usePathname can disagree between SSR and the first client paint,
+ * which previously caused DashboardShell hydration overlays.
+ */
 export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
   const pathname = usePathname();
   const t = useTranslations('Common');
   const [open, setOpen] = useState(false);
-  // Manual open/closed overrides; route-active groups stay open unless explicitly collapsed.
+  const [routeReady, setRouteReady] = useState(false);
   const [expandedOverride, setExpandedOverride] = useState<Record<string, boolean>>({});
-  const initiallyExpanded = useMemo(() => {
-    const keys = new Set<string>();
-    for (const item of items) {
-      if (item.children?.some((child) => isActive(pathname, child))) {
-        keys.add(item.href);
-      }
-    }
-    return keys;
-  }, [items, pathname]);
+
+  useEffect(() => {
+    setRouteReady(true);
+  }, []);
+
+  const activePath = routeReady ? pathname : '';
 
   return (
     <div className="dash-nav-wrap">
@@ -52,12 +54,18 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
 
       <nav className={`dash-nav${open ? ' is-open' : ''}`} aria-label="Dashboard">
         {items.map((item) => {
-          const active = isActive(pathname, item);
+          const active = Boolean(activePath) && isActive(activePath, item);
           const hasChildren = Boolean(item.children && item.children.length > 0);
+          const routeExpanded =
+            Boolean(activePath)
+            && (
+              item.children?.some((child) => isActive(activePath, child))
+              || active
+            );
           const groupOpen =
             item.href in expandedOverride
               ? expandedOverride[item.href]!
-              : initiallyExpanded.has(item.href) || active;
+              : routeExpanded;
 
           if (!hasChildren) {
             return (
@@ -94,7 +102,7 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
               {groupOpen ? (
                 <div className="dash-nav-children">
                   {item.children!.map((child) => {
-                    const childActive = isActive(pathname, child);
+                    const childActive = Boolean(activePath) && isActive(activePath, child);
                     return (
                       <Link
                         key={child.href}

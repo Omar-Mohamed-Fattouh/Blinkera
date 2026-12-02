@@ -19,11 +19,16 @@
     "./buyer-assistant": "./src/buyer-assistant.ts",
     "./proposal-draft": "./src/proposal-draft.ts",
     "./ceo-insights": "./src/ceo-insights.ts",
-    "./multimodal": "./src/multimodal.ts"
+    "./multimodal": "./src/multimodal.ts",
+    "./golden": "./src/golden/index.ts"
   },
   "scripts": {
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eval:golden": "tsx scripts/run-golden.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   },
   "dependencies": {
     "@blinkera/config": "workspace:*",

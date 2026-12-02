@@ -1,7 +1,9 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import {
+  attributeFieldsForType,
   isProviderVerificationStatus,
+  sanitizeProviderTypeAttributes,
   verificationBadgeLabel
 } from '@blinkera/domain/provider-types';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
@@ -15,6 +17,21 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+function parseStoredAttributes(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return {};
+  }
+  return {};
+}
 
 export default async function PublicProviderProfilePage({
   params
@@ -56,6 +73,19 @@ export default async function PublicProviderProfilePage({
     notFound();
   }
 
+  const typeSlug = result.profile.providerTypeSlug;
+  const attributeFields = attributeFieldsForType(typeSlug);
+  const cleanedAttributes = sanitizeProviderTypeAttributes(
+    typeSlug,
+    parseStoredAttributes(result.profile.attributesJson)
+  );
+  const filledAttributes = attributeFields
+    .map((field) => {
+      const value = cleanedAttributes[field.key];
+      return value ? { field, value } : null;
+    })
+    .filter((row): row is { field: (typeof attributeFields)[number]; value: string } => row != null);
+
   return (
     <AuthShell area="marketing" title={result.name} lede={result.typeLabel ?? t('providerFallback')} wide>
       <ul className="summary-list">
@@ -77,6 +107,19 @@ export default async function PublicProviderProfilePage({
 
       <h2>{t('about')}</h2>
       <p className="notice" style={{ whiteSpace: 'pre-wrap' }}>{result.profile.summary}</p>
+
+      <h2>{t('typeDetails')}</h2>
+      {filledAttributes.length === 0 ? (
+        <p className="notice">{t('typeDetailsEmpty')}</p>
+      ) : (
+        <ul className="summary-list">
+          {filledAttributes.map(({ field, value }) => (
+            <li key={field.key}>
+              <strong>{field.label}:</strong> {value}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <h2>{t('services')}</h2>
       <p>{result.categories.map((row) => row.label).join(', ') || t('none')}</p>
@@ -119,6 +162,39 @@ export default async function PublicProviderProfilePage({
           ? ` · ${t('average')}: ${result.reputation.averageRating}`
           : ''}
       </p>
+      {result.reputation.reviewCount > 0 ? (
+        <ul className="summary-list">
+          {result.reputation.dimensions.quality != null ? (
+            <li><strong>{t('dimQuality')}:</strong> {result.reputation.dimensions.quality}</li>
+          ) : null}
+          {result.reputation.dimensions.communication != null ? (
+            <li><strong>{t('dimCommunication')}:</strong> {result.reputation.dimensions.communication}</li>
+          ) : null}
+          {result.reputation.dimensions.professionalism != null ? (
+            <li><strong>{t('dimProfessionalism')}:</strong> {result.reputation.dimensions.professionalism}</li>
+          ) : null}
+          {result.reputation.dimensions.timeliness != null ? (
+            <li><strong>{t('dimTimeliness')}:</strong> {result.reputation.dimensions.timeliness}</li>
+          ) : null}
+          {result.reputation.dimensions.value != null ? (
+            <li><strong>{t('dimValue')}:</strong> {result.reputation.dimensions.value}</li>
+          ) : null}
+        </ul>
+      ) : null}
+      {result.reviews.length > 0 ? (
+        <>
+          <h3>{t('recentReviews')}</h3>
+          <ul className="summary-list">
+            {result.reviews.map((review) => (
+              <li key={review.id}>
+                <strong>{t('average')}: {review.rating}</strong>
+                <span className="muted"> · {review.createdAt.toISOString().slice(0, 10)}</span>
+                {review.body ? <div>{review.body}</div> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
 
       <div className="dash-action-buttons mt-6">
         <Link href="/support/new" className="button ghost">

@@ -397,10 +397,21 @@ export default async function AdminPage({
         )}
       </section>
 
-      <div className="dash-action-buttons">
-        <Link className="button ghost" href="/admin/opportunities">{t('allOpportunities')}</Link>
-        <Link className="button ghost" href="/admin/proposals">{t('allProposals')}</Link>
-      </div>
+      <section className="dash-section" aria-label={t('deskLinksLabel')}>
+        <div className="dash-section-head">
+          <h2>{t('deskLinksTitle')}</h2>
+          <p>{t('deskLinksCopy')}</p>
+        </div>
+        <div className="dash-action-buttons">
+          <Link className="button ghost" href="/admin/opportunities">{t('allOpportunities')}</Link>
+          <Link className="button ghost" href="/admin/opportunities?status=draft">{t('quickFilterDraft')}</Link>
+          <Link className="button ghost" href="/admin/proposals">{t('allProposals')}</Link>
+          <Link className="button ghost" href="/admin/proposals?status=submitted">{t('quickFilterSubmitted')}</Link>
+          <Link className="button ghost" href="/admin/verification">{t('openVerification')}</Link>
+          <Link className="button ghost" href="/admin/commerce">{t('openCommerce')}</Link>
+          <Link className="button ghost" href="/admin/platform">{t('openPlatformAdmin')}</Link>
+        </div>
+      </section>
     </DashboardShell>
   );
 }

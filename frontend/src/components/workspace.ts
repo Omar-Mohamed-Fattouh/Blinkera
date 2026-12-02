@@ -63,11 +63,35 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   ops: [
     { href: '/admin', labelKey: 'operationsHome' },
     { href: '/ops/inbox', labelKey: 'opsInbox' },
-    { href: '/ops/audit', labelKey: 'adminCommerce' },
+    { href: '/ops/audit', labelKey: 'commercialAudit' },
     { href: '/admin/opportunities', labelKey: 'adminOpportunities' },
     { href: '/admin/proposals', labelKey: 'adminProposals' },
     { href: '/admin/commerce', labelKey: 'adminCommerce' },
+    { href: '/admin/platform', labelKey: 'platformAdmin' },
     { href: '/finance', labelKey: 'finance' },
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/account', labelKey: 'workspaces' }
+  ]
+};
+
+/** Role-aware platform staff links (SiteHeader / legacy shells). Ops-only destinations omitted for finance/support/CEO. */
+export const platformStaffNavByMode: Record<'ops' | 'ceo' | 'finance' | 'support', NavLink[]> = {
+  ops: workspaceNav.ops,
+  finance: [
+    { href: '/finance', labelKey: 'finance' },
+    { href: '/ops/audit', labelKey: 'commercialAudit' },
+    { href: '/blinkera-ceo', labelKey: 'ceoCenter' },
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/account', labelKey: 'workspaces' }
+  ],
+  support: [
+    { href: '/ops/inbox', labelKey: 'opsInbox' },
+    { href: '/support', labelKey: 'support' },
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/account', labelKey: 'workspaces' }
+  ],
+  ceo: [
+    { href: '/blinkera-ceo', labelKey: 'ceoCenter' },
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/account', labelKey: 'workspaces' }
   ]

@@ -1,13 +1,15 @@
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { inviteRolesForOrganizationKind } from '@blinkera/contracts/auth';
 import { countUnreadNotifications } from '@blinkera/database/notifications';
 import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listUserOrganizations } from '@blinkera/database/access';
+import { resolvePlatformStaffNavMode, roleAllows } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
-import { setActiveOrganizationAction, signOutAction } from '@/lib/server/auth-actions';
+import { inviteMemberAction, setActiveOrganizationAction, signOutAction } from '@/lib/server/auth-actions';
 import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -80,6 +82,10 @@ export default async function AccountPage({
   const providerOrgs = organizations.filter((org) => org.kind === 'provider');
   const platformOrgs = organizations.filter((org) => org.kind === 'platform');
   const canCreateOrg = session.user.emailVerified;
+  const canInviteMembers = Boolean(
+    activeOrganization && roleAllows(activeOrganization.role, 'member:invite')
+  );
+  const inviteRoles = inviteRolesForOrganizationKind(activeOrganization?.kind);
   const firstName = session.user.name.split(' ')[0] || session.user.name;
   const preferredKind = intent ?? (providerOrgs.length > 0 && customerOrgs.length === 0 ? 'provider' : 'customer');
 
@@ -95,10 +101,15 @@ export default async function AccountPage({
         : activeOrganization?.kind === 'customer'
           ? 'customer'
           : 'hub';
+  const staffMode =
+    activeOrganization?.kind === 'platform'
+      ? resolvePlatformStaffNavMode(activeOrganization.role)
+      : undefined;
 
   return (
     <DashboardShell
       area={shellArea}
+      staffMode={staffMode}
       title={t('welcomeTitle', { name: firstName })}
       lede={t('ledeSeparated')}
       userName={session.user.name}
@@ -192,22 +203,81 @@ export default async function AccountPage({
           <h2 className="dash-panel-title">{t('opsWorkspaceTitle')}</h2>
           <p className="dash-panel-copy">{t('opsWorkspaceCopy')}</p>
           <ul className="dash-member-list">
-            {platformOrgs.map((org) => (
-              <li key={org.id}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong>{org.name}</strong>
-                    <span>{org.slug}</span>
+            {platformOrgs.map((org) => {
+              const mode = resolvePlatformStaffNavMode(org.role);
+              const nextPath =
+                mode === 'finance'
+                  ? '/finance'
+                  : mode === 'support'
+                    ? '/ops/inbox'
+                    : mode === 'ceo'
+                      ? '/blinkera-ceo'
+                      : '/admin';
+              const enterLabel =
+                mode === 'finance'
+                  ? t('enterFinance')
+                  : mode === 'support'
+                    ? t('enterSupport')
+                    : mode === 'ceo'
+                      ? t('enterCeo')
+                      : t('enterOps');
+              return (
+                <li key={org.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <strong>{org.name}</strong>
+                      <span>{org.slug} · {org.role}</span>
+                    </div>
+                    <form action={setActiveOrganizationAction}>
+                      <input type="hidden" name="organizationId" value={org.id} />
+                      <input type="hidden" name="next" value={nextPath} />
+                      <button className="primary" type="submit">{enterLabel}</button>
+                    </form>
                   </div>
-                  <form action={setActiveOrganizationAction}>
-                    <input type="hidden" name="organizationId" value={org.id} />
-                    <input type="hidden" name="next" value="/admin" />
-                    <button className="primary" type="submit">{t('enterOps')}</button>
-                  </form>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
+        </section>
+      ) : null}
+
+      {canInviteMembers && activeOrganization ? (
+        <section className="dash-panel">
+          <h2 className="dash-panel-title">{t('inviteHeading')}</h2>
+          <p className="dash-panel-copy">
+            {activeOrganization.kind === 'platform' ? t('invitePlatformCopy') : t('inviteTenantCopy')}
+          </p>
+          <p className="muted">
+            {t('inviteActiveOrg', {
+              name: activeOrganization.name,
+              role: activeOrganization.role
+            })}
+          </p>
+          <form action={inviteMemberAction} className="journey-form dash-invite-form mt-4">
+            <div className="field">
+              <label htmlFor="inviteEmail">{tCommon('email')}</label>
+              <input
+                id="inviteEmail"
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="colleague@company.com"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="inviteRole">{t('role')}</label>
+              <select id="inviteRole" name="role" defaultValue={inviteRoles.includes('member') ? 'member' : inviteRoles[0]}>
+                {inviteRoles.map((role) => (
+                  <option key={role} value={role}>
+                    {t(`inviteRole.${role}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button className="primary" type="submit">{t('createInvitation')}</button>
+          </form>
+          <p className="muted mt-3">{t('inviteDeliveryHint')}</p>
         </section>
       ) : null}
 

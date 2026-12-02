@@ -19,6 +19,7 @@
     "./business-discovery": "./src/business-discovery.ts",
     "./business-blueprint": "./src/business-blueprint.ts",
     "./provider-matching": "./src/provider-matching.ts",
+    "./attachment-storage": "./src/attachment-storage.ts",
     "./negotiations": "./src/negotiations.ts",
     "./notifications": "./src/notifications.ts",
     "./requirements": "./src/requirements.ts",

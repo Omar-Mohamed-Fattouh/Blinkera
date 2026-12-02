@@ -35,6 +35,7 @@
     "./provider-recommendations": "./src/provider-recommendations.ts",
     "./provider-reviews": "./src/provider-reviews.ts",
     "./ceo-intelligence": "./src/ceo-intelligence.ts",
+    "./platform-admin": "./src/platform-admin.ts",
     "./ai-discovery": "./src/ai-discovery.ts",
     "./ai-platform": "./src/ai-platform.ts",
     "./blueprint-project": "./src/blueprint-project.ts",
@@ -48,11 +49,11 @@
     "db:seed-platform-owner": "tsx scripts/seed-platform-owner.ts",
     "db:seed-demo-marketplace": "tsx scripts/seed-demo-marketplace.ts",
     "db:seed-synthetic-pe8": "tsx scripts/seed-synthetic-pe8.ts",
+    "db:wipe-local": "tsx scripts/wipe-local-database.ts",
     "lint": "eslint src scripts drizzle.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@blinkera/ai": "workspace:*",
     "@blinkera/config": "workspace:*",
     "@blinkera/domain": "workspace:*",
     "better-auth": "1.7.18",

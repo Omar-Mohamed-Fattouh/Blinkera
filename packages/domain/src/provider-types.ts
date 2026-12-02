@@ -229,49 +229,99 @@ export function previousOnboardingStep(step: ProviderOnboardingStep): ProviderOn
   return providerOnboardingSteps[index - 1]!;
 }
 
+export type ProviderTypeAttributeField = {
+  key: string;
+  label: string;
+  hint: string;
+  /** Soft guidance only — UI may mark as recommended, never invent answers. */
+  recommended?: boolean;
+};
+
 /** Type-specific attribute keys shown in onboarding "capabilities" step. */
-export const providerTypeAttributeFields: Record<string, Array<{ key: string; label: string; hint: string }>> = {
+export const providerTypeAttributeFields: Record<string, ProviderTypeAttributeField[]> = {
   manufacturer: [
-    { key: 'moq', label: 'Minimum order quantity', hint: 'e.g. 500 units' },
-    { key: 'leadTime', label: 'Typical production lead time', hint: 'e.g. 4–6 weeks' },
+    { key: 'products', label: 'Primary products', hint: 'What you make', recommended: true },
+    { key: 'processes', label: 'Production processes', hint: 'Cut/sew, injection, assembly…' },
+    { key: 'moq', label: 'Minimum order quantity', hint: 'e.g. 500 units', recommended: true },
+    { key: 'leadTime', label: 'Typical production lead time', hint: 'e.g. 4–6 weeks', recommended: true },
     { key: 'oemOdm', label: 'OEM / ODM / private label', hint: 'What you support' },
-    { key: 'capacity', label: 'Monthly capacity', hint: 'Honest range' }
+    { key: 'capacity', label: 'Monthly capacity', hint: 'Honest range', recommended: true },
+    { key: 'qualityStandards', label: 'Quality standards', hint: 'ISO, AQL, in-house QC — do not invent certifications' },
+    { key: 'sampling', label: 'Sampling', hint: 'Sample lead time / policy' }
   ],
   workshop: [
-    { key: 'processes', label: 'Fabrication processes', hint: 'CNC, welding, etc.' },
+    { key: 'specialization', label: 'Specialization', hint: 'Primary shop specialty', recommended: true },
+    { key: 'processes', label: 'Fabrication processes', hint: 'CNC, welding, etc.', recommended: true },
+    { key: 'equipment', label: 'Key equipment', hint: 'Machines buyers care about' },
     { key: 'materials', label: 'Materials handled', hint: 'Steel, wood, aluminum…' },
-    { key: 'maxSize', label: 'Max job size / dimensions', hint: 'Optional' }
+    { key: 'capacity', label: 'Daily / monthly capacity', hint: 'Honest range' },
+    { key: 'maxSize', label: 'Max job size / dimensions', hint: 'Optional' },
+    { key: 'delivery', label: 'Delivery', hint: 'Pickup / local delivery notes' }
   ],
   'raw-material-supplier': [
-    { key: 'materialTypes', label: 'Material types', hint: 'Grades / families' },
-    { key: 'moq', label: 'MOQ', hint: 'Units or tons' },
-    { key: 'stock', label: 'Stock availability', hint: 'In stock / lead time' }
+    { key: 'materialTypes', label: 'Material types', hint: 'Grades / families', recommended: true },
+    { key: 'moq', label: 'MOQ', hint: 'Units or tons', recommended: true },
+    { key: 'stock', label: 'Stock availability', hint: 'In stock / lead time' },
+    { key: 'grades', label: 'Grades / specs', hint: 'Do not invent certifications' }
+  ],
+  'product-supplier': [
+    { key: 'productLines', label: 'Product lines', hint: 'Categories / SKUs', recommended: true },
+    { key: 'moq', label: 'MOQ', hint: 'Per SKU or order', recommended: true },
+    { key: 'brands', label: 'Brands carried', hint: 'Optional' },
+    { key: 'fulfillment', label: 'Fulfillment', hint: 'Warehouse / dropship notes' }
+  ],
+  distributor: [
+    { key: 'tradeLanes', label: 'Trade lanes', hint: 'Import / export corridors', recommended: true },
+    { key: 'productFocus', label: 'Product focus', hint: 'What you distribute' },
+    { key: 'customs', label: 'Customs support', hint: 'Yes / limited / partner' },
+    { key: 'warehousing', label: 'Warehousing', hint: 'Own / partner / none' }
   ],
   logistics: [
-    { key: 'modes', label: 'Transport modes', hint: 'Road, sea, air…' },
-    { key: 'coverage', label: 'Coverage', hint: 'Cities / corridors' },
-    { key: 'fleet', label: 'Fleet / capacity notes', hint: 'Honest capacity' }
+    { key: 'modes', label: 'Transport modes', hint: 'Road, sea, air…', recommended: true },
+    { key: 'coverage', label: 'Geographic routes', hint: 'Cities / corridors', recommended: true },
+    { key: 'vehicleTypes', label: 'Vehicle / asset types', hint: 'Trucks, reefers, containers…' },
+    { key: 'cargoTypes', label: 'Cargo types', hint: 'General, cold chain, hazardous limits' },
+    { key: 'capacity', label: 'Weight / volume capacity', hint: 'Honest range' },
+    { key: 'warehousing', label: 'Warehousing', hint: 'Yes / partner / none' },
+    { key: 'customs', label: 'Customs services', hint: 'If offered' },
+    { key: 'insurance', label: 'Insurance notes', hint: 'Do not invent coverage claims' }
   ],
   'software-company': [
-    { key: 'stack', label: 'Primary technologies', hint: 'Languages / frameworks' },
-    { key: 'deliveryModel', label: 'Delivery model', hint: 'Fixed scope, squad, support…' },
-    { key: 'teamSize', label: 'Delivery team size', hint: 'Range is fine' }
+    { key: 'stack', label: 'Primary technologies', hint: 'Languages / frameworks', recommended: true },
+    { key: 'projectTypes', label: 'Project types', hint: 'MVP, enterprise, mobile…', recommended: true },
+    { key: 'deliveryModel', label: 'Delivery model', hint: 'Fixed scope, squad, support…', recommended: true },
+    { key: 'teamSize', label: 'Delivery team size', hint: 'Range is fine' },
+    { key: 'methodology', label: 'Delivery methodology', hint: 'Agile / waterfall / hybrid' },
+    { key: 'support', label: 'Support & maintenance', hint: 'SLA ranges — honest only' },
+    { key: 'security', label: 'Security capabilities', hint: 'Do not invent certifications' }
   ],
   'digital-agency': [
-    { key: 'channels', label: 'Channels / specialties', hint: 'SEO, paid, brand…' },
-    { key: 'packages', label: 'Engagement model', hint: 'Retainer / project' }
+    { key: 'channels', label: 'Channels / specialties', hint: 'SEO, paid, brand…', recommended: true },
+    { key: 'industries', label: 'Industries served', hint: 'Optional' },
+    { key: 'campaignTypes', label: 'Campaign types', hint: 'Launch, always-on…' },
+    { key: 'packages', label: 'Engagement model', hint: 'Retainer / project', recommended: true },
+    { key: 'platforms', label: 'Platforms', hint: 'Meta, Google, TikTok…' },
+    { key: 'reporting', label: 'Reporting', hint: 'Cadence / dashboards' }
   ],
   construction: [
-    { key: 'disciplines', label: 'Disciplines', hint: 'MEP, fit-out, civil…' },
-    { key: 'coverage', label: 'Geographic coverage', hint: 'Cities / regions' },
-    { key: 'licenses', label: 'Licenses / insurance notes', hint: 'Do not claim unverified licenses' }
+    { key: 'disciplines', label: 'Disciplines', hint: 'MEP, fit-out, civil…', recommended: true },
+    { key: 'coverage', label: 'Geographic coverage', hint: 'Cities / regions', recommended: true },
+    { key: 'licenses', label: 'Licenses / insurance notes', hint: 'Do not claim unverified licenses' },
+    { key: 'projectScale', label: 'Typical project scale', hint: 'Honest range' }
+  ],
+  maintenance: [
+    { key: 'serviceTypes', label: 'Service types', hint: 'Preventive, emergency…', recommended: true },
+    { key: 'equipmentFocus', label: 'Equipment focus', hint: 'What you service or supply' },
+    { key: 'coverage', label: 'Coverage', hint: 'Cities / sites' },
+    { key: 'sla', label: 'Response notes', hint: 'Honest response windows only' }
   ],
   'professional-services': [
-    { key: 'specializations', label: 'Specializations', hint: 'Tax, formation, HR…' },
-    { key: 'jurisdictions', label: 'Jurisdictions served', hint: 'Where you can practice' }
+    { key: 'specializations', label: 'Specializations', hint: 'Tax, formation, HR…', recommended: true },
+    { key: 'jurisdictions', label: 'Jurisdictions served', hint: 'Where you can practice', recommended: true },
+    { key: 'engagement', label: 'Engagement model', hint: 'Hourly / fixed / retainer' }
   ],
   other: [
-    { key: 'specialty', label: 'Primary specialty', hint: 'What buyers should know first' }
+    { key: 'specialty', label: 'Primary specialty', hint: 'What buyers should know first', recommended: true }
   ]
 };
 
@@ -280,4 +330,26 @@ export function attributeFieldsForType(providerTypeSlug: string | null | undefin
     return providerTypeAttributeFields.other;
   }
   return providerTypeAttributeFields[providerTypeSlug] ?? providerTypeAttributeFields.other;
+}
+
+/**
+ * Sanitize type-specific attributes: keep known keys only, clip values, never invent data.
+ */
+export function sanitizeProviderTypeAttributes(
+  providerTypeSlug: string | null | undefined,
+  raw: Record<string, unknown>
+): Record<string, string> {
+  const fields = attributeFieldsForType(providerTypeSlug);
+  const allowed = new Set(fields.map((field) => field.key));
+  const cleaned: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!allowed.has(key) || typeof value !== 'string') {
+      continue;
+    }
+    const clipped = value.trim().slice(0, 500);
+    if (clipped) {
+      cleaned[key] = clipped;
+    }
+  }
+  return cleaned;
 }

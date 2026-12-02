@@ -170,7 +170,11 @@ async function requireWorkspaceKind(kind: Exclude<OrgKind, 'platform'>, path: st
 
   if (memberships.length === 0) {
     const intent = (await readSignupIntent()) ?? kind;
-    await redirectLocalized(organizationPathForIntent(intent === 'provider' ? 'provider' : 'customer'));
+    const createPath = organizationPathForIntent(intent === 'provider' ? 'provider' : 'customer');
+    const separator = createPath.includes('?') ? '&' : '?';
+    await redirectLocalized(
+      `${createPath}${separator}next=${encodeURIComponent(path)}`
+    );
     throw new Error('Organization required.');
   }
 

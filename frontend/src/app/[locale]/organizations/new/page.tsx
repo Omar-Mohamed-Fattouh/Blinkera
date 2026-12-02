@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { safeWorkspacePath } from '@blinkera/contracts/auth';
 import { readAuthEnvironment } from '@blinkera/config/env';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
@@ -17,7 +18,7 @@ export default async function NewOrganizationPage({
   searchParams
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string; kind?: string }>;
+  searchParams: Promise<{ error?: string; kind?: string; next?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -28,6 +29,7 @@ export default async function NewOrganizationPage({
     query.kind === 'provider' || (!query.kind && intent === 'provider')
       ? 'provider'
       : 'customer';
+  const nextPath = safeWorkspacePath(query.next);
 
   if (readAuthEnvironment(process.env).status !== 'configured') {
     await redirectLocalized('/account');
@@ -73,7 +75,7 @@ export default async function NewOrganizationPage({
         </div>
       </section>
 
-      <OrganizationCreateForm preferredKind={preferredKind} lockedKind />
+      <OrganizationCreateForm preferredKind={preferredKind} lockedKind nextPath={nextPath} />
     </DashboardShell>
   );
 }

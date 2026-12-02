@@ -26,6 +26,7 @@ import { getListedProviderBySlug } from '../database/src/provider-public';
 import { listAiOpportunityRecommendationsForProvider } from '../database/src/provider-recommendations';
 import { getProviderWorkspaceOverview } from '../database/src/provider-overview';
 import { getCeoIntelligenceSnapshot } from '../database/src/ceo-intelligence';
+import { getPlatformAdminDirectory } from '../database/src/platform-admin';
 import {
   saveProviderOnboardingStep,
   saveProviderProfile,
@@ -291,7 +292,24 @@ describe('provider ecosystem 2.0 slices', () => {
     expect(snapshot.ledger.honesty).toMatch(/earned commission|gmv|collected/i);
     expect(snapshot.ledger.entryCount).toBeGreaterThanOrEqual(0);
     expect(Array.isArray(snapshot.ledger.byCurrency)).toBe(true);
+    expect(snapshot.recentActivity.weeks).toHaveLength(4);
+    expect(snapshot.recentActivity.honesty).toMatch(/not a forecast|gmv trend/i);
     expect(snapshot.insights.honesty.toLowerCase()).toMatch(/do not invent|revenue|win rates/);
     expect(snapshot.insights.narrative.toLowerCase()).toContain('gmv');
+  });
+
+  it('exposes a read-only platform admin directory for ops', async () => {
+    await expect(getPlatformAdminDirectory(db, { userId: 'user-owner' })).resolves.toEqual({
+      status: 'forbidden'
+    });
+    const directory = await getPlatformAdminDirectory(db, { userId: 'user-ops' });
+    expect(directory.status).toBe('ok');
+    if (directory.status !== 'ok') {
+      return;
+    }
+    expect(directory.honesty).toMatch(/does not invent/i);
+    expect(directory.totals.providers).toBeGreaterThanOrEqual(1);
+    expect(directory.organizations.length).toBeGreaterThanOrEqual(1);
+    expect(directory.users.length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -3,7 +3,7 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { scoreProviderMatch } from '@blinkera/domain/provider-matching';
 import { authorizeOrganizationAction } from './access';
-import { getEmbeddingSimilarity, upsertAiEmbedding } from './ai-platform';
+import { getEmbeddingSimilarity } from './ai-platform';
 import { syncPublishedMatchesForProvider } from './opportunities';
 import {
   opportunities,
@@ -71,11 +71,6 @@ export async function listAiOpportunityRecommendationsForProvider<
     .where(eq(providerProfileCategories.organizationId, input.organizationId));
   const categorySlugs = providerCategories.map((row) => row.categorySlug);
 
-  const capabilities = await db
-    .select({ capability: providerProfileCapabilities.capability })
-    .from(providerProfileCapabilities)
-    .where(eq(providerProfileCapabilities.organizationId, input.organizationId));
-
   const [portfolioCountRow] = await db
     .select({ value: count() })
     .from(providerPortfolioItems)
@@ -85,24 +80,7 @@ export async function listAiOpportunityRecommendationsForProvider<
     .from(providerProfileCapabilities)
     .where(eq(providerProfileCapabilities.organizationId, input.organizationId));
 
-  const providerEmbedText = [
-    profile?.legalName ?? '',
-    profile?.typeLabel ?? '',
-    profile?.serviceArea ?? '',
-    profile?.summary ?? '',
-    categorySlugs.join(' '),
-    capabilities.map((row) => row.capability).join(' ')
-  ].join('\n').trim();
-
-  if (providerEmbedText.length >= 8) {
-    await upsertAiEmbedding(db, {
-      ownerKind: 'provider_profile',
-      ownerId: input.organizationId,
-      text: providerEmbedText,
-      organizationId: input.organizationId
-    });
-  }
-
+  // Soft embedding similarity uses vectors persisted by worker/web AI orchestration.
   const rows = await db
     .select({
       id: opportunities.id,
@@ -129,15 +107,6 @@ export async function listAiOpportunityRecommendationsForProvider<
 
   const recommendations = [];
   for (const row of rows) {
-    const opportunityText = `${row.title}\n${row.publicBrief}\n${row.categorySlug ?? ''}`.trim();
-    if (opportunityText.length >= 8) {
-      await upsertAiEmbedding(db, {
-        ownerKind: 'opportunity',
-        ownerId: row.id,
-        text: opportunityText,
-        organizationId: input.organizationId
-      });
-    }
     const embeddingSimilarity = await getEmbeddingSimilarity(
       db,
       { ownerKind: 'provider_profile', ownerId: input.organizationId },

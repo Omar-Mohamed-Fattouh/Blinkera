@@ -85,6 +85,20 @@ export async function createProjectFromBlueprintSession<
     return { status: 'blueprint_not_found' as const };
   }
 
+  const latest = await getLatestBlueprintForSession(db, {
+    sessionId: input.sessionId,
+    userId: input.userId
+  });
+  if (latest.status !== 'ok') {
+    return { status: 'blueprint_not_found' as const };
+  }
+  if (
+    latest.session.stage !== 'APPROVED_BY_BUYER'
+    && latest.session.stage !== 'SUBMITTED_FOR_OPERATIONS_REVIEW'
+  ) {
+    return { status: 'blueprint_not_approved' as const };
+  }
+
   const created = await createProject(db, {
     userId: input.userId,
     organizationId: input.organizationId,

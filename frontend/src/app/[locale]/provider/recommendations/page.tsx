@@ -98,12 +98,23 @@ export default async function ProviderRecommendationsPage({
               <p className="muted">
                 {t('score')}: {item.matchScore} · {item.categorySlug ?? t('uncategorized')}
               </p>
+              <p className="notice">{item.honesty}</p>
               <p>{item.publicBrief.slice(0, 280)}{item.publicBrief.length > 280 ? '…' : ''}</p>
-              <ul className="summary-list">
-                {item.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
+              {item.scoreBreakdown?.length ? (
+                <ul className="summary-list">
+                  {item.scoreBreakdown.map((part) => (
+                    <li key={part.key}>
+                      <strong>{part.key}</strong>: {part.evidence} ({part.score}/100 · w{part.weight}%)
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="summary-list">
+                  {item.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              )}
               {item.missingQualifications.length > 0 ? (
                 <p className="notice"><strong>{t('missing')}:</strong> {item.missingQualifications.join(' · ')}</p>
               ) : null}

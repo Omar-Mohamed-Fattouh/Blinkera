@@ -1,6 +1,8 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
+import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { startDiscoveryAction } from '@/lib/server/discovery-actions';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
@@ -32,8 +34,22 @@ export default async function DiscoverStartPage({
     );
   }
 
+  const identity = await readDashboardIdentity();
+  if (!identity) {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated.');
+  }
+
   return (
-    <AuthShell area="marketing" title={t('title')} lede={t('lede')} wide>
+    <DashboardShell
+      area="customer"
+      title={t('title')}
+      lede={t('lede')}
+      userName={identity.userName}
+      userEmail={identity.userEmail}
+      organizationName={identity.organizationName}
+      unreadNotificationCount={identity.unreadNotificationCount}
+    >
       <FormMessage error={query.error} notice={query.notice} />
       <p className="notice">{t('honesty')}</p>
       <form action={startDiscoveryAction} className="ops-req-form">
@@ -54,6 +70,6 @@ export default async function DiscoverStartPage({
       <div className="dash-action-buttons mt-6">
         <Link href="/start" className="button ghost">{t('legacyGuide')}</Link>
       </div>
-    </AuthShell>
+    </DashboardShell>
   );
 }

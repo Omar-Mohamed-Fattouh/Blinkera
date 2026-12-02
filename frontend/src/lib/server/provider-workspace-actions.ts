@@ -1,7 +1,11 @@
 'use server';
 
 import { unstable_rethrow } from 'next/navigation';
-import { isProviderOnboardingStep, nextOnboardingStep } from '@blinkera/domain/provider-types';
+import {
+  isProviderOnboardingStep,
+  nextOnboardingStep,
+  sanitizeProviderTypeAttributes
+} from '@blinkera/domain/provider-types';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { submitProviderVerificationDocument } from '@blinkera/database/provider-documents';
@@ -53,12 +57,14 @@ export async function saveOnboardingStepAction(formData: FormData) {
     .filter(Boolean);
   const categorySlugs = formData.getAll('categorySlugs').filter((value): value is string => typeof value === 'string');
 
-  const attributes: Record<string, string> = {};
+  const providerTypeSlug = formString(formData, 'providerTypeSlug') || null;
+  const rawAttributes: Record<string, string> = {};
   for (const [key, value] of formData.entries()) {
     if (typeof value === 'string' && key.startsWith('attr_')) {
-      attributes[key.slice(5)] = value.trim().slice(0, 300);
+      rawAttributes[key.slice(5)] = value;
     }
   }
+  const attributes = sanitizeProviderTypeAttributes(providerTypeSlug, rawAttributes);
 
   try {
     const result = await saveProviderOnboardingStep(database(), {
@@ -66,7 +72,7 @@ export async function saveOnboardingStepAction(formData: FormData) {
       organizationId: access.organizationId,
       step,
       patch: {
-        providerTypeSlug: formString(formData, 'providerTypeSlug') || null,
+        providerTypeSlug,
         legalName: formString(formData, 'legalName'),
         websiteUrl: formString(formData, 'websiteUrl'),
         hqCountry: formString(formData, 'hqCountry'),

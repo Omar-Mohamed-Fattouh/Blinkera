@@ -8,7 +8,9 @@ import {
   parseDatabaseEnvironment,
   parseWorkerEnvironment,
   readApiRuntimeEnvironment,
-  readAuthEnvironment
+  readAuthEnvironment,
+  readMarketplaceApiBaseUrl,
+  sandboxPaymentConfirmEnabled
 } from '../packages/config/src/env';
 
 describe('server environment validation', () => {
@@ -72,6 +74,22 @@ describe('server environment validation', () => {
       BLINKERA_DEV_EMAIL_OUTBOX: 'true'
     })).toBe(false);
 
+    expect(sandboxPaymentConfirmEnabled({
+      NODE_ENV: 'development',
+      BLINKERA_SANDBOX_AUTO_CONFIRM: 'true'
+    })).toBe(true);
+    expect(sandboxPaymentConfirmEnabled({
+      NODE_ENV: 'development',
+      BLINKERA_SANDBOX_AUTO_CONFIRM: 'false'
+    })).toBe(false);
+    expect(sandboxPaymentConfirmEnabled({
+      NODE_ENV: 'development'
+    })).toBe(false);
+    expect(sandboxPaymentConfirmEnabled({
+      NODE_ENV: 'production',
+      BLINKERA_SANDBOX_AUTO_CONFIRM: 'true'
+    })).toBe(false);
+
     expect(readAuthEnvironment({
       NODE_ENV: 'production',
       BETTER_AUTH_SECRET: localAuthSecretExample,
@@ -103,5 +121,16 @@ describe('server environment validation', () => {
       auth: { status: 'configured' }
     });
   });
+
+  it('resolves marketplace API base URL with opt-out and explicit override', () => {
+    expect(readMarketplaceApiBaseUrl({})).toBe('http://127.0.0.1:3001');
+    expect(readMarketplaceApiBaseUrl({ API_PORT: '3010' })).toBe('http://127.0.0.1:3010');
+    expect(readMarketplaceApiBaseUrl({ BLINKERA_API_BASE_URL: '' })).toBeNull();
+    expect(readMarketplaceApiBaseUrl({
+      BLINKERA_API_BASE_URL: 'https://api.blinkera.example/v1'
+    })).toBe('https://api.blinkera.example');
+    expect(readMarketplaceApiBaseUrl({ BLINKERA_API_BASE_URL: 'not-a-url' })).toBeNull();
+  });
 });
+
 

@@ -27,6 +27,14 @@ const CEO_EMAIL = 'ceo@blinkera.local';
 const CEO_PASSWORD = 'BlinkeraCeoLocal1!';
 const CEO_NAME = 'Blinkera CEO';
 
+const FINANCE_EMAIL = 'finance@blinkera.local';
+const FINANCE_PASSWORD = 'BlinkeraFinanceLocal1!';
+const FINANCE_NAME = 'Blinkera Finance';
+
+const SUPPORT_EMAIL = 'support@blinkera.local';
+const SUPPORT_PASSWORD = 'BlinkeraSupportLocal1!';
+const SUPPORT_NAME = 'Blinkera Support';
+
 function newId(prefix: string): string {
   return `${prefix}_${createHash('sha256').update(randomBytes(24)).digest('hex').slice(0, 24)}`;
 }
@@ -37,7 +45,7 @@ async function upsertStaffUser(
     email: string;
     password: string;
     name: string;
-    role: 'admin' | 'member' | 'owner';
+    role: 'admin' | 'member' | 'owner' | 'finance' | 'support';
   }
 ) {
   const hashedPassword = await hashPassword(input.password);
@@ -165,6 +173,20 @@ async function main() {
       role: 'member'
     });
 
+    const finance = await upsertStaffUser(db, {
+      email: FINANCE_EMAIL,
+      password: FINANCE_PASSWORD,
+      name: FINANCE_NAME,
+      role: 'finance'
+    });
+
+    const support = await upsertStaffUser(db, {
+      email: SUPPORT_EMAIL,
+      password: SUPPORT_PASSWORD,
+      name: SUPPORT_NAME,
+      role: 'support'
+    });
+
     const commerce = await ensureDefaultCommissionPolicies(db, {
       createdByUserId: admin.id,
       currency: 'EGP'
@@ -188,8 +210,22 @@ async function main() {
         userId: ceo.id,
         purpose: 'CEO Intelligence — reports and insights only'
       },
+      finance: {
+        email: FINANCE_EMAIL,
+        password: FINANCE_PASSWORD,
+        role: 'finance',
+        userId: finance.id,
+        purpose: 'Finance desk — commissions, payouts, sandbox payments'
+      },
+      support: {
+        email: SUPPORT_EMAIL,
+        password: SUPPORT_PASSWORD,
+        role: 'support',
+        userId: support.id,
+        purpose: 'Support desk — tickets, inbox, disputes intake'
+      },
       commerceDefaultsCreated: commerce.created,
-      next: 'Admin → /ops · CEO → /login?next=/blinkera-ceo'
+      next: 'Admin → /ops · Finance → /finance · Support → /ops/inbox · CEO → /blinkera-ceo'
     }, null, 2));
   } finally {
     await closeDatabase();

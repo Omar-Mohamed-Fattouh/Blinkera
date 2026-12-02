@@ -5,6 +5,7 @@ import { getDisputeDetail } from '@blinkera/database/disputes';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { transitionDisputeAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { requirePlatformSupportWorkspace } from '@/lib/server/workspace-guard';
@@ -22,7 +23,8 @@ export default async function DisputeDetailPage({
   setRequestLocale(locale);
   const t = await getTranslations('Cfm');
   const query = await searchParams;
-  await requirePlatformSupportWorkspace(`/disputes/${disputeId}`);
+  const access = await requirePlatformSupportWorkspace(`/disputes/${disputeId}`);
+  const staffMode = resolvePlatformStaffNavMode(access.role);
   const identity = await readDashboardIdentity();
   if (!identity) {
     throw new Error('No identity');
@@ -39,7 +41,7 @@ export default async function DisputeDetailPage({
   return (
     <DashboardShell
       area="ops"
-      staffMode="support"
+      staffMode={staffMode}
       title={`${t('disputeDetail')}: ${detail.dispute.category}`}
       lede={t('disputeLede')}
       userName={identity.userName}

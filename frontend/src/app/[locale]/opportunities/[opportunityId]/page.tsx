@@ -1,10 +1,12 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { scoreProviderMatch } from '@blinkera/domain/provider-matching';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { listAiMemoryItems } from '@blinkera/database/ai-platform';
+import { getEmbeddingSimilarity, listAiMemoryItems } from '@blinkera/database/ai-platform';
 import { getMatchedOpportunityForProvider } from '@blinkera/database/opportunities';
+import { getProviderProfile } from '@blinkera/database/providers';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
@@ -50,13 +52,44 @@ export default async function ProviderOpportunityDetailPage({
   }
 
   let result: Awaited<ReturnType<typeof getMatchedOpportunityForProvider>> | { status: 'unavailable' };
+  let matchExplanation: ReturnType<typeof scoreProviderMatch> | null = null;
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    result = await getMatchedOpportunityForProvider(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      opportunityId
-    });
+    const [matched, profileResult, embeddingSimilarity] = await Promise.all([
+      getMatchedOpportunityForProvider(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        opportunityId
+      }),
+      getProviderProfile(database, {
+        userId: access.userId,
+        organizationId: access.organizationId
+      }),
+      getEmbeddingSimilarity(
+        database,
+        { ownerKind: 'provider_profile', ownerId: access.organizationId },
+        { ownerKind: 'opportunity', ownerId: opportunityId }
+      )
+    ]);
+    result = matched;
+    if (matched.status === 'ok' && profileResult.status === 'ok') {
+      const profile = profileResult.profile;
+      matchExplanation = scoreProviderMatch({
+        providerOrganizationId: access.organizationId,
+        customerOrganizationId: matched.opportunity.customerOrganizationId,
+        profileStatus: profile.status,
+        categorySlugs: profileResult.categorySlugs,
+        opportunityCategorySlug: matched.opportunity.categorySlug,
+        providerTypeSlug: profile.providerTypeSlug,
+        serviceArea: profile.serviceArea,
+        opportunityServiceAreaHint: matched.opportunity.publicBrief.slice(0, 120),
+        profileCompleteness: profile.profileCompleteness,
+        verificationStatus: profile.verificationStatus,
+        portfolioCount: null,
+        capabilityOverlapCount: profileResult.capabilities.length,
+        embeddingSimilarity
+      });
+    }
   } catch (error) {
     logServerError('opportunity.provider_read_failed', 'opportunities', error);
     result = { status: 'unavailable' };
@@ -98,6 +131,15 @@ export default async function ProviderOpportunityDetailPage({
 
   const opportunity = result.opportunity;
   const canPropose = opportunity.matchStatus === 'eligible' || opportunity.matchStatus === 'invited';
+  const matchSignalLabels: Record<string, string> = {
+    categoryFit: t('matchSignal.categoryFit'),
+    verification: t('matchSignal.verification'),
+    profileCompleteness: t('matchSignal.profileCompleteness'),
+    portfolio: t('matchSignal.portfolio'),
+    capabilities: t('matchSignal.capabilities'),
+    location: t('matchSignal.location'),
+    embeddingSimilarity: t('matchSignal.embeddingSimilarity')
+  };
 
   type AiProposalDraft = {
     summary?: string;
@@ -141,6 +183,36 @@ export default async function ProviderOpportunityDetailPage({
         ) : null}
         <li><strong>{t('eligibility')}:</strong> {opportunity.eligibilityReason}</li>
       </ul>
+      {matchExplanation ? (
+        <section className="dash-panel mt-4" aria-labelledby="match-explain-heading">
+          <h2 id="match-explain-heading">{t('matchExplainTitle')}</h2>
+          <p className="notice">{matchExplanation.honesty}</p>
+          <p>
+            <strong>{t('matchScore')}:</strong> {matchExplanation.totalScore}
+            {' · '}
+            <strong>{t('matchHardGate')}:</strong>{' '}
+            {matchExplanation.eligible ? t('matchEligible') : t('matchIneligible')}
+          </p>
+          <p className="muted">{matchExplanation.hardReason}</p>
+          {matchExplanation.missingMandatory.length > 0 ? (
+            <p className="notice" role="status">
+              <strong>{t('matchGaps')}:</strong> {matchExplanation.missingMandatory.join(' · ')}
+            </p>
+          ) : null}
+          <ul className="summary-list">
+            {matchExplanation.breakdown.map((part) => (
+              <li key={part.key}>
+                <strong>{matchSignalLabels[part.key] ?? part.key}</strong>
+                {': '}
+                {part.evidence}
+                {' '}
+                ({t('matchWeightedScore', { score: part.score, weight: part.weight })})
+              </li>
+            ))}
+          </ul>
+          <p className="muted">{t('matchNotWinRate')}</p>
+        </section>
+      ) : null}
       <h2>{t('publicBrief')}</h2>
       <p className="notice whitespace-pre-wrap">{opportunity.publicBrief}</p>
 

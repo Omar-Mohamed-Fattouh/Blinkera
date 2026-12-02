@@ -104,7 +104,7 @@ export async function DashboardShell({
       if (staffMode === 'finance') {
         return [
           { href: '/finance', label: tNav('finance'), exact: true },
-          { href: '/admin/commerce', label: tNav('adminCommerce') },
+          { href: '/ops/audit', label: tNav('commercialAudit') },
           { href: '/blinkera-ceo', label: tNav('ceoCenter') },
           { href: '/notifications', label: tNav('notifications'), badge: unreadNotificationCount },
           { href: '/account', label: t('navOverview') }
@@ -130,6 +130,7 @@ export async function DashboardShell({
           ]
         },
         { href: '/admin/commerce', label: tNav('adminCommerce') },
+        { href: '/admin/platform', label: tNav('platformAdmin') },
         { href: '/finance', label: tNav('finance') },
         { href: '/admin/verification', label: tNav('adminVerification') },
         { href: '/blinkera-ceo', label: tNav('ceoCenter') },
@@ -161,8 +162,8 @@ export async function DashboardShell({
             <BrandLogo
               label={tCommon('brand')}
               size="md"
-              tone="on-dark"
-              wordmarkClassName="text-[1.3rem]"
+              tone="default"
+              wordmarkClassName="text-[1.15rem]"
             />
           </Link>
           <p className="dash-brand-sub">{areaLabel}</p>

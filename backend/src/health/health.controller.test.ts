@@ -25,7 +25,11 @@ describe('HealthController', () => {
         readiness: {
           database: 'missing',
           auth: 'disabled',
-          marketplaceApi: 'not_migrated'
+          marketplaceApi: {
+            status: 'partial',
+            migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'],
+            remaining: 'next_bff'
+          }
         }
       });
     } finally {
@@ -56,7 +60,11 @@ describe('HealthController', () => {
       const health = await controller.getHealth();
       expect(health.readiness.auth).toBe('ready');
       expect(health.readiness.database).toBe('missing');
-      expect(health.readiness.marketplaceApi).toBe('not_migrated');
+      expect(health.readiness.marketplaceApi).toEqual({
+        status: 'partial',
+        migrated: ['projects', 'opportunities', 'proposals', 'ops-opportunities', 'ops-proposals'],
+        remaining: 'next_bff'
+      });
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) {

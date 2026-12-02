@@ -9,6 +9,7 @@ import {
   createOrganizationFormSchema,
   invitationFormSchema,
   invitationIdSchema,
+  isInviteRoleAllowedForOrganizationKind,
   loginFormSchema,
   passwordResetRequestSchema,
   passwordResetSchema,
@@ -19,7 +20,7 @@ import {
 } from '@blinkera/contracts/auth';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { listUserOrganizations } from '@blinkera/database/access';
+import { authorizeOrganizationAction, listUserOrganizations } from '@blinkera/database/access';
 import { organization } from '@blinkera/database/schema';
 import { eq } from 'drizzle-orm';
 import { workspaceHomeForKind } from '@/components/workspace';
@@ -32,6 +33,7 @@ import {
   readSignupIntent,
   writeSignupIntent
 } from './signup-intent';
+import { readActiveOrganization, readVerifiedAccount } from './organization-session';
 
 function formString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -247,7 +249,10 @@ export async function createOrganizationAction(formData: FormData) {
   const intent = await readSignupIntent();
   const preferredKind =
     formString(formData, 'kind') === 'provider' || intent === 'provider' ? 'provider' : 'customer';
-  const formPath = `/organizations/new?kind=${preferredKind}`;
+  const requestedNext = safeWorkspacePath(formString(formData, 'next'));
+  const formPath = requestedNext
+    ? `/organizations/new?kind=${preferredKind}&next=${encodeURIComponent(requestedNext)}`
+    : `/organizations/new?kind=${preferredKind}`;
   const parsed = createOrganizationFormSchema.safeParse({
     name: formString(formData, 'name'),
     slug: formString(formData, 'slug'),
@@ -304,11 +309,12 @@ export async function createOrganizationAction(formData: FormData) {
   });
   await clearSignupIntent();
 
-  const nextPath = parsed.data.kind === 'customer'
-    ? '/projects/new'
-    : parsed.data.kind === 'provider'
-      ? '/provider'
-      : workspaceHomeForKind(parsed.data.kind);
+  const nextPath = requestedNext
+    ?? (parsed.data.kind === 'customer'
+      ? '/projects/new'
+      : parsed.data.kind === 'provider'
+        ? '/provider'
+        : workspaceHomeForKind(parsed.data.kind));
   await redirectLocalized(nextPath);
 }
 
@@ -332,28 +338,62 @@ export async function setActiveOrganizationAction(formData: FormData) {
 }
 
 export async function inviteMemberAction(formData: FormData) {
+  const access = await readVerifiedAccount();
+  if (access.status !== 'ready') {
+    await redirectWithMessage('/login', 'error', 'flash.signInRequired');
+    return;
+  }
+
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+
   const parsed = invitationFormSchema.safeParse({
     email: formString(formData, 'email'),
     role: formString(formData, 'role')
   });
   if (!parsed.success) {
-    await redirectWithMessage('/account', 'error', parsed.error.issues[0]?.message ?? 'Check the invitation and try again.');
-    throw new Error('Invalid form input.');
+    await redirectWithMessage('/account', 'error', 'flash.invitationInvalid');
+    return;
+  }
+
+  const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+  const membership = await authorizeOrganizationAction(db, {
+    userId: access.userId,
+    organizationId: active.organizationId,
+    permission: 'member:invite'
+  });
+  if (!membership) {
+    await redirectWithMessage('/account', 'error', 'flash.invitationForbidden');
+    return;
+  }
+
+  if (!isInviteRoleAllowedForOrganizationKind(membership.kind, parsed.data.role)) {
+    await redirectWithMessage('/account', 'error', 'flash.invitationRoleForbidden');
+    return;
   }
 
   try {
     await getAuth().api.createInvitation({
       body: {
         email: parsed.data.email,
-        role: parsed.data.role
+        role: parsed.data.role,
+        organizationId: active.organizationId
       },
       headers: await headers()
     });
   } catch (error) {
-    await redirectWithMessage('/account', 'error', failureMessage(error, 'The invitation could not be created.'));
+    await redirectWithMessage(
+      '/account',
+      'error',
+      failureMessage(error, 'flash.invitationFailed')
+    );
+    return;
   }
 
-  await redirectWithMessage('/account', 'notice', 'Invitation created. It is delivered only through the configured email channel.');
+  await redirectWithMessage('/account', 'notice', 'flash.invitationCreated');
 }
 
 export async function acceptInvitationAction(formData: FormData) {

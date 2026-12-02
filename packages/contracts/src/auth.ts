@@ -67,6 +67,8 @@ export function safeWorkspacePath(value: string | undefined): string | null {
     '/account',
     '/join',
     '/ops',
+    '/ops/inbox',
+    '/ops/audit',
     '/projects',
     '/projects/new',
     '/recommendations',
@@ -79,11 +81,27 @@ export function safeWorkspacePath(value: string | undefined): string | null {
     '/admin/opportunities',
     '/admin/proposals',
     '/admin/commerce',
+    '/finance',
+    '/support',
     '/blinkera-ceo'
   ];
   if (allowed.includes(pathname) && !search) {
     return pathname;
   }
+
+  // Preserve discovery → project continuity across org creation / login.
+  // `search` is the query without a leading `?` (from split).
+  if (pathname === '/projects/new' && search) {
+    const params = new URLSearchParams(search);
+    const keys = [...params.keys()];
+    if (keys.length === 1 && keys[0] === 'fromDiscovery') {
+      const sessionId = params.get('fromDiscovery') ?? '';
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+        return `/projects/new?fromDiscovery=${sessionId}`;
+      }
+    }
+  }
+
   return null;
 }
 
@@ -91,10 +109,32 @@ export function safePostAuthPath(value: string | undefined): string | null {
   return safeInvitationPath(value) ?? safeWorkspacePath(value);
 }
 
+/** Roles that can be invited into a customer/provider organization. */
+export const tenantInviteRoles = ['admin', 'member'] as const;
+/** Extra seats only valid on the platform organization. */
+export const platformInviteRoles = ['admin', 'member', 'finance', 'support'] as const;
+
+export type TenantInviteRole = (typeof tenantInviteRoles)[number];
+export type PlatformInviteRole = (typeof platformInviteRoles)[number];
+export type InviteRole = PlatformInviteRole;
+
 export const invitationFormSchema = z.object({
   email: emailSchema,
-  role: z.enum(['admin', 'member'])
+  role: z.enum(platformInviteRoles)
 }).strict();
+
+export function inviteRolesForOrganizationKind(
+  kind: string | null | undefined
+): readonly InviteRole[] {
+  return kind === 'platform' ? platformInviteRoles : tenantInviteRoles;
+}
+
+export function isInviteRoleAllowedForOrganizationKind(
+  kind: string | null | undefined,
+  role: string
+): role is InviteRole {
+  return (inviteRolesForOrganizationKind(kind) as readonly string[]).includes(role);
+}
 
 export const invitationIdSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{8,128}$/);
 

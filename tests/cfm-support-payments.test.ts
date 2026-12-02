@@ -13,8 +13,11 @@ import { canTransitionDispute } from '../packages/domain/src/disputes';
 import {
   isPlatformFinanceRole,
   isPlatformSupportRole,
-  platformRoleAllows
+  platformRoleAllows,
+  resolvePlatformStaffNavMode
 } from '../packages/domain/src/authorization';
+import { processSandboxWebhook } from '../database/src/payments';
+import { platformStaffNavByMode } from '../frontend/src/components/workspace';
 
 describe('CFM lifecycle machines', () => {
   it('enforces support ticket transitions', () => {
@@ -53,6 +56,36 @@ describe('CFM lifecycle machines', () => {
     expect(canMarkPayoutPaid({ from: 'PROCESSING', evidenceReference: 'bank-ref-1' })).toBe(true);
   });
 
+  it('rejects sandbox webhook confirmation when auto-confirm flag is off', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousFlag = process.env.BLINKERA_SANDBOX_AUTO_CONFIRM;
+    process.env.NODE_ENV = 'development';
+    process.env.BLINKERA_SANDBOX_AUTO_CONFIRM = 'false';
+    try {
+      const result = await processSandboxWebhook({} as never, {
+        idempotencyKey: 'test-key',
+        paymentIntentId: 'pi_test',
+        eventType: 'payment.succeeded',
+        signature: 'sandbox-dev-signature'
+      });
+      expect(result.status).toBe('invalid');
+      if (result.status === 'invalid') {
+        expect(result.reason).toMatch(/BLINKERA_SANDBOX_AUTO_CONFIRM/);
+      }
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+      if (previousFlag === undefined) {
+        delete process.env.BLINKERA_SANDBOX_AUTO_CONFIRM;
+      } else {
+        process.env.BLINKERA_SANDBOX_AUTO_CONFIRM = previousFlag;
+      }
+    }
+  });
+
   it('enforces transaction and dispute transitions', () => {
     expect(canTransitionCommerceTransaction('DRAFT', 'PENDING_AGREEMENT')).toBe(true);
     expect(canTransitionCommerceTransaction('COMPLETED', 'ACTIVE')).toBe(false);
@@ -68,5 +101,17 @@ describe('CFM lifecycle machines', () => {
     expect(platformRoleAllows('finance', 'payout:approve')).toBe(true);
     expect(platformRoleAllows('finance', 'opportunity:publish')).toBe(false);
     expect(platformRoleAllows('member', 'payout:approve')).toBe(false);
+  });
+
+  it('keeps finance staff navigation free of ops-only destinations', () => {
+    expect(resolvePlatformStaffNavMode('finance')).toBe('finance');
+    expect(resolvePlatformStaffNavMode('support')).toBe('support');
+    expect(resolvePlatformStaffNavMode('owner')).toBe('ops');
+    expect(resolvePlatformStaffNavMode('member')).toBe('ceo');
+    const financeHrefs = platformStaffNavByMode.finance.map((item) => item.href);
+    expect(financeHrefs).not.toContain('/admin');
+    expect(financeHrefs).not.toContain('/admin/opportunities');
+    expect(financeHrefs).not.toContain('/admin/commerce');
+    expect(financeHrefs).toContain('/finance');
   });
 });

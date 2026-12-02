@@ -9,6 +9,7 @@ out/
 .env.*
 !.env.example
 .local-pgdata/
+.local-attachments/
 .DS_Store
 Thumbs.db
 *.log
@@ -19,3 +20,7 @@ Thumbs.db
 !.vscode/extensions.json
 .vercel
 .env*
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

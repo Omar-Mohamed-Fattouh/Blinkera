@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { signOutAction } from '@/lib/server/auth-actions';
@@ -16,8 +16,10 @@ export function AccountMenu({
   const tHub = useTranslations('Hub');
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const initials = (userName || t('account'))
+  // Stable id — avoid useId mismatches across RSC/client boundaries in the shell.
+  const menuId = 'blinkera-account-menu-panel';
+  const displayName = userName?.trim() || t('account');
+  const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -57,7 +59,7 @@ export function AccountMenu({
       >
         <span className="account-menu-avatar" aria-hidden>{initials}</span>
         <span className="account-menu-trigger-copy">
-          <span className="account-menu-trigger-label">{userName || t('account')}</span>
+          <span className="account-menu-trigger-label">{displayName}</span>
           {organizationName ? (
             <span className="account-menu-trigger-meta">{organizationName}</span>
           ) : null}

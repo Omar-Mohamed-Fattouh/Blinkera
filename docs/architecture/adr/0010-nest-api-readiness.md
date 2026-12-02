@@ -19,3 +19,10 @@ SYSTEM_DESIGN targets Next.js web + NestJS API + worker. Today the working marke
 - Local Nest without `.env` still shows missing/disabled — correct.
 - With the same auth/DB env as web, Nest health can show `auth:ready` and `database:ok`.
 - Marketplace IDOR coverage stays on database helpers (BL-009) until Nest owns those routes.
+
+## Update — 2026-12-02 (CIP-5 / BL-030)
+
+- First marketplace read domain migrated: `GET /v1/projects` (session + active org + `project:read` via `listProjects`).
+- Health reports `marketplaceApi: { status: 'partial', migrated: ['projects'], remaining: 'next_bff' }`.
+- Web `/projects` prefers Nest via `BLINKERA_API_BASE_URL` (default local `:3001`) and falls back to the interim BFF when Nest is unreachable.
+- `database` → `@blinkera/ai` inversion remains open for a follow-up slice (analysis still called from database repositories).

@@ -1,7 +1,6 @@
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, gte, lt, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { interpretCeoMetrics } from '@blinkera/ai/ceo-insights';
 import { authorizePlatformAction } from './access';
 import {
   agreements,
@@ -13,6 +12,33 @@ import {
   providerProfiles,
   providerReviews
 } from './schema';
+
+/** Insights payload produced by @blinkera/ai before attachment to the CEO snapshot. */
+export type CeoInsightsDraft = {
+  adapter: 'deterministic_dev' | 'openai';
+  narrative: string;
+  observations: string[];
+  attentionItems: string[];
+  honesty: string;
+  fallbackReason?: string | null;
+  estimatedCostUsd?: string | null;
+};
+
+function countsOnlyInsightsStub(): CeoInsightsDraft {
+  return {
+    adapter: 'deterministic_dev',
+    narrative:
+      'Interpretive summary of live operational counts only. No GMV, conversion rates, or forecasts were computed because ledger commerce metrics for those claims are not wired here.',
+    observations: [
+      'Counts-only snapshot; richer commentary is attached at the web/Nest AI orchestration boundary.'
+    ],
+    attentionItems: ['No automated attention flags from these counts alone.'],
+    honesty:
+      'CEO insights restate live counts with operational commentary. They do not invent revenue, win rates, or market share.',
+    fallbackReason: null,
+    estimatedCostUsd: '0.000000'
+  };
+}
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
@@ -55,7 +81,11 @@ export async function getCeoIntelligenceSnapshot<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string }
+  input: {
+    userId: string;
+    /** When omitted, attaches a counts-only honesty stub (no @blinkera/ai import). */
+    insightsDraft?: CeoInsightsDraft | null;
+  }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -222,19 +252,53 @@ export async function getCeoIntelligenceSnapshot<
         : 'Collected amounts come only from verified payment_receipt ledger entries.'
   };
 
-  const insights = await interpretCeoMetrics({
-    customerOrganizations: metrics.customerOrganizations,
-    providerOrganizations: metrics.providerOrganizations,
-    listedProviders: metrics.listedProviders,
-    verifiedProviders: metrics.verifiedProviders,
-    projects: metrics.projects,
-    opportunities: metrics.opportunities,
-    publishedOpportunities: metrics.publishedOpportunities,
-    proposals: metrics.proposals,
-    agreements: metrics.agreements,
-    recordedAgreements: metrics.recordedAgreements,
-    publishedReviews: metrics.publishedReviews
-  });
+  const utcWeekStarts = (() => {
+    const now = new Date();
+    const current = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const day = current.getUTCDay();
+    const mondayOffset = day === 0 ? -6 : 1 - day;
+    current.setUTCDate(current.getUTCDate() + mondayOffset);
+    current.setUTCHours(0, 0, 0, 0);
+    return [3, 2, 1, 0].map((weeksAgo) => {
+      const start = new Date(current);
+      start.setUTCDate(start.getUTCDate() - weeksAgo * 7);
+      const end = new Date(start);
+      end.setUTCDate(end.getUTCDate() + 7);
+      return { start, end };
+    });
+  })();
+
+  const recentActivityWeeks = [];
+  for (const bucket of utcWeekStarts) {
+    const [[projectWeek], [opportunityWeek], [proposalWeek]] = await Promise.all([
+      db.select({ value: count() }).from(projects).where(and(
+        gte(projects.createdAt, bucket.start),
+        lt(projects.createdAt, bucket.end)
+      )),
+      db.select({ value: count() }).from(opportunities).where(and(
+        gte(opportunities.createdAt, bucket.start),
+        lt(opportunities.createdAt, bucket.end)
+      )),
+      db.select({ value: count() }).from(proposals).where(and(
+        gte(proposals.createdAt, bucket.start),
+        lt(proposals.createdAt, bucket.end)
+      ))
+    ]);
+    recentActivityWeeks.push({
+      weekStart: bucket.start.toISOString().slice(0, 10),
+      projectsCreated: Number(projectWeek?.value ?? 0),
+      opportunitiesCreated: Number(opportunityWeek?.value ?? 0),
+      proposalsCreated: Number(proposalWeek?.value ?? 0)
+    });
+  }
+
+  const recentActivity = {
+    honesty:
+      'Weekly creation counts from live rows only (UTC week start). Not a forecast, pipeline value, or GMV trend.',
+    weeks: recentActivityWeeks
+  };
+
+  const insights = input.insightsDraft ?? countsOnlyInsightsStub();
 
   return {
     status: 'ok' as const,
@@ -246,14 +310,15 @@ export async function getCeoIntelligenceSnapshot<
     funnel,
     breakdowns,
     ledger,
+    recentActivity,
     insights: {
       adapter: insights.adapter,
       narrative: insights.narrative,
       observations: insights.observations,
       attentionItems: insights.attentionItems,
       honesty: insights.honesty,
-      fallbackReason: insights.fallbackReason,
-      estimatedCostUsd: insights.estimatedCostUsd
+      fallbackReason: insights.fallbackReason ?? null,
+      estimatedCostUsd: insights.estimatedCostUsd ?? null
     }
   };
 }

@@ -1,15 +1,19 @@
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { evaluateProposalWithAi } from '@blinkera/ai/proposal-evaluation';
-import { scoreProposalDeterministic } from '@blinkera/domain/proposal-scoring';
+import {
+  scoreProposalDeterministic,
+  type DeterministicProposalScore,
+  type DeterministicProposalScoreInput
+} from '@blinkera/domain/proposal-scoring';
 import {
   canEvaluateProposal,
   canShortlistProposal,
   canSubmitProposal,
   canWithdrawProposal,
   isProposalStatus,
-  normalizeMoneyAmount
+  normalizeMoneyAmount,
+  type ProposalStatus
 } from '@blinkera/domain/proposals';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import {
@@ -34,6 +38,11 @@ type Database<
   TFullSchema extends Record<string, unknown>,
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
+
+/** Score payload produced by @blinkera/ai (or domain deterministic fallback) before persistence. */
+export type ProposalEvaluationDraft = DeterministicProposalScore & {
+  fallbackReason?: string | null;
+};
 
 export async function upsertProposalDraft<
   TQueryResult extends PgQueryResultHKT,
@@ -376,7 +385,9 @@ export async function getProviderProposal<
     .select({
       proposal: proposals,
       opportunityTitle: opportunities.title,
-      opportunityId: opportunities.id
+      opportunityId: opportunities.id,
+      opportunityPublicBrief: opportunities.publicBrief,
+      opportunityCategorySlug: opportunities.categorySlug
     })
     .from(proposals)
     .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
@@ -395,7 +406,30 @@ export async function getProviderProposal<
     .where(eq(proposalVersions.proposalId, proposal.proposal.id))
     .orderBy(asc(proposalVersions.versionNumber));
 
-  return { status: 'ok' as const, ...proposal, versions };
+  const [providerProfile] = await db
+    .select({
+      providerTypeSlug: providerProfiles.providerTypeSlug
+    })
+    .from(providerProfiles)
+    .where(eq(providerProfiles.organizationId, input.organizationId))
+    .limit(1);
+
+  const categoryRows = await db
+    .select({ categorySlug: providerProfileCategories.categorySlug })
+    .from(providerProfileCategories)
+    .where(eq(providerProfileCategories.organizationId, input.organizationId));
+
+  const categoryFit = proposal.opportunityCategorySlug
+    ? categoryRows.some((row) => row.categorySlug === proposal.opportunityCategorySlug)
+    : null;
+
+  return {
+    status: 'ok' as const,
+    ...proposal,
+    versions,
+    providerHasType: Boolean(providerProfile?.providerTypeSlug),
+    categoryFit
+  };
 }
 
 export async function listProposalsForOps<
@@ -404,7 +438,13 @@ export async function listProposalsForOps<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; limit: number; opportunityId?: string }
+  input: {
+    userId: string;
+    limit: number;
+    offset?: number;
+    opportunityId?: string;
+    status?: ProposalStatus;
+  }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -413,6 +453,20 @@ export async function listProposalsForOps<
   if (!staff) {
     return { status: 'forbidden' as const };
   }
+
+  const limit = Math.min(Math.max(input.limit, 1), 200);
+  const offset = Math.max(input.offset ?? 0, 0);
+  const statusFilter = input.status && isProposalStatus(input.status) ? input.status : null;
+  const filters = [
+    input.opportunityId ? eq(proposals.opportunityId, input.opportunityId) : undefined,
+    statusFilter ? eq(proposals.status, statusFilter) : undefined
+  ].filter(Boolean);
+  const whereClause = filters.length > 0 ? and(...filters) : undefined;
+
+  const [totalRow] = await db
+    .select({ total: count() })
+    .from(proposals)
+    .where(whereClause);
 
   const rows = await db
     .select({
@@ -432,11 +486,18 @@ export async function listProposalsForOps<
     .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
     .innerJoin(projects, eq(projects.id, opportunities.projectId))
     .innerJoin(organization, eq(organization.id, proposals.providerOrganizationId))
-    .where(input.opportunityId ? eq(proposals.opportunityId, input.opportunityId) : undefined)
+    .where(whereClause)
     .orderBy(desc(proposals.updatedAt))
-    .limit(input.limit);
+    .limit(limit)
+    .offset(offset);
 
-  return { status: 'ok' as const, rows };
+  return {
+    status: 'ok' as const,
+    rows,
+    total: Number(totalRow?.total ?? 0),
+    limit,
+    offset
+  };
 }
 
 export async function getProposalForOps<
@@ -501,7 +562,100 @@ export async function getProposalForOps<
   };
 }
 
-export async function evaluateProposalForOps<
+async function loadProposalEvaluationScoreInput<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  proposalId: string
+) {
+  const [row] = await db
+    .select({
+      proposal: proposals,
+      opportunityCategorySlug: opportunities.categorySlug
+    })
+    .from(proposals)
+    .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+    .where(eq(proposals.id, proposalId))
+    .limit(1);
+  if (!row || !isProposalStatus(row.proposal.status)) {
+    return { status: 'not_found' as const };
+  }
+  if (!canEvaluateProposal(row.proposal.status)) {
+    return { status: 'invalid_transition' as const };
+  }
+
+  const [version] = await db
+    .select()
+    .from(proposalVersions)
+    .where(and(
+      eq(proposalVersions.proposalId, row.proposal.id),
+      eq(proposalVersions.versionNumber, row.proposal.currentVersion)
+    ))
+    .limit(1);
+  if (!version) {
+    return { status: 'not_found' as const };
+  }
+
+  const peerRows = await db
+    .select({
+      priceAmount: proposalVersions.priceAmount,
+      currency: proposalVersions.currency
+    })
+    .from(proposals)
+    .innerJoin(proposalVersions, and(
+      eq(proposalVersions.proposalId, proposals.id),
+      eq(proposalVersions.versionNumber, proposals.currentVersion)
+    ))
+    .where(and(
+      eq(proposals.opportunityId, row.proposal.opportunityId),
+      ne(proposals.id, row.proposal.id),
+      ne(proposals.status, 'draft'),
+      ne(proposals.status, 'withdrawn')
+    ));
+
+  const peerPriceAmounts = peerRows
+    .filter((peer) => peer.currency === version.currency)
+    .map((peer) => peer.priceAmount);
+
+  const [profile] = await db
+    .select({ status: providerProfiles.status })
+    .from(providerProfiles)
+    .where(eq(providerProfiles.organizationId, row.proposal.providerOrganizationId))
+    .limit(1);
+
+  const categoryRows = await db
+    .select({ categorySlug: providerProfileCategories.categorySlug })
+    .from(providerProfileCategories)
+    .where(eq(providerProfileCategories.organizationId, row.proposal.providerOrganizationId));
+
+  const providerCategoryMatch = Boolean(
+    row.opportunityCategorySlug &&
+    categoryRows.some((entry) => entry.categorySlug === row.opportunityCategorySlug)
+  );
+
+  const scoreInput: DeterministicProposalScoreInput = {
+    summary: version.summary,
+    priceAmount: version.priceAmount,
+    currency: version.currency,
+    deliveryTimeline: version.deliveryTimeline,
+    commercialTerms: version.commercialTerms,
+    peerPriceAmounts,
+    providerListed: profile?.status === 'listed',
+    providerCategoryMatch,
+    opportunityCategorySlug: row.opportunityCategorySlug
+  };
+
+  return {
+    status: 'ready' as const,
+    proposal: row.proposal,
+    scoreInput
+  };
+}
+
+/** Load score inputs for ops evaluation. AI orchestration belongs in web/Nest/worker. */
+export async function prepareProposalEvaluationForOps<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,
   TSchema extends TablesRelationalConfig
@@ -517,101 +671,51 @@ export async function evaluateProposalForOps<
     return { status: 'forbidden' as const };
   }
 
+  const loaded = await loadProposalEvaluationScoreInput(db, input.proposalId);
+  if (loaded.status !== 'ready') {
+    return loaded;
+  }
+
+  return {
+    status: 'ready' as const,
+    organizationId: staff.organizationId,
+    scoreInput: loaded.scoreInput
+  };
+}
+
+export async function evaluateProposalForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    proposalId: string;
+    /** When omitted, persists domain deterministic scoring only (no @blinkera/ai import). */
+    evaluationDraft?: ProposalEvaluationDraft | null;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'proposal:evaluate'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
   return db.transaction(async (transaction) => {
-    const [row] = await transaction
-      .select({
-        proposal: proposals,
-        opportunityCategorySlug: opportunities.categorySlug
-      })
-      .from(proposals)
-      .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
-      .where(eq(proposals.id, input.proposalId))
-      .limit(1);
-    if (!row || !isProposalStatus(row.proposal.status)) {
-      return { status: 'not_found' as const };
-    }
-    if (!canEvaluateProposal(row.proposal.status)) {
-      return { status: 'invalid_transition' as const };
+    const loaded = await loadProposalEvaluationScoreInput(transaction as typeof db, input.proposalId);
+    if (loaded.status !== 'ready') {
+      return loaded;
     }
 
-    const [version] = await transaction
-      .select()
-      .from(proposalVersions)
-      .where(and(
-        eq(proposalVersions.proposalId, row.proposal.id),
-        eq(proposalVersions.versionNumber, row.proposal.currentVersion)
-      ))
-      .limit(1);
-    if (!version) {
-      return { status: 'not_found' as const };
-    }
-
-    const peerRows = await transaction
-      .select({
-        priceAmount: proposalVersions.priceAmount,
-        currency: proposalVersions.currency
-      })
-      .from(proposals)
-      .innerJoin(proposalVersions, and(
-        eq(proposalVersions.proposalId, proposals.id),
-        eq(proposalVersions.versionNumber, proposals.currentVersion)
-      ))
-      .where(and(
-        eq(proposals.opportunityId, row.proposal.opportunityId),
-        ne(proposals.id, row.proposal.id),
-        ne(proposals.status, 'draft'),
-        ne(proposals.status, 'withdrawn')
-      ));
-
-    const peerPriceAmounts = peerRows
-      .filter((peer) => peer.currency === version.currency)
-      .map((peer) => peer.priceAmount);
-
-    const [profile] = await transaction
-      .select({ status: providerProfiles.status })
-      .from(providerProfiles)
-      .where(eq(providerProfiles.organizationId, row.proposal.providerOrganizationId))
-      .limit(1);
-
-    const categoryRows = await transaction
-      .select({ categorySlug: providerProfileCategories.categorySlug })
-      .from(providerProfileCategories)
-      .where(eq(providerProfileCategories.organizationId, row.proposal.providerOrganizationId));
-
-    const providerCategoryMatch = Boolean(
-      row.opportunityCategorySlug &&
-      categoryRows.some((entry) => entry.categorySlug === row.opportunityCategorySlug)
-    );
-
-    const scoreInput = {
-      summary: version.summary,
-      priceAmount: version.priceAmount,
-      currency: version.currency,
-      deliveryTimeline: version.deliveryTimeline,
-      commercialTerms: version.commercialTerms,
-      peerPriceAmounts,
-      providerListed: profile?.status === 'listed',
-      providerCategoryMatch,
-      opportunityCategorySlug: row.opportunityCategorySlug
-    };
-    // Prefer AI path; falls back to deterministic with honesty labels.
-    const score = await evaluateProposalWithAi(scoreInput, {
-      organizationId: staff.organizationId,
-      usage: {
-        async record() {
-          // Usage persistence for proposal eval is best-effort outside ledger constraints.
-        }
-      }
-    }).catch(() => ({
-      ...scoreProposalDeterministic(scoreInput),
-      requestedProvider: 'deterministic_dev' as const,
-      fallbackReason: 'AI evaluation threw; deterministic fallback used.',
-      promptVersion: 'proposal-evaluation.v1'
-    }));
+    const score: ProposalEvaluationDraft = input.evaluationDraft
+      ?? scoreProposalDeterministic(loaded.scoreInput);
 
     const [evaluation] = await transaction.insert(proposalEvaluations).values({
-      proposalId: row.proposal.id,
-      proposalVersion: row.proposal.currentVersion,
+      proposalId: loaded.proposal.id,
+      proposalVersion: loaded.proposal.currentVersion,
       adapter: score.adapter === 'openai' ? 'openai' : 'deterministic_dev',
       totalScore: score.totalScore,
       criteriaJson: JSON.stringify(score.criteria),
@@ -622,20 +726,20 @@ export async function evaluateProposalForOps<
       createdByUserId: input.userId
     }).returning();
 
-    if (row.proposal.status === 'submitted') {
+    if (loaded.proposal.status === 'submitted') {
       await transaction
         .update(proposals)
         .set({ status: 'under_review', updatedAt: new Date() })
-        .where(eq(proposals.id, row.proposal.id));
+        .where(eq(proposals.id, loaded.proposal.id));
     } else {
       await transaction
         .update(proposals)
         .set({ updatedAt: new Date() })
-        .where(eq(proposals.id, row.proposal.id));
+        .where(eq(proposals.id, loaded.proposal.id));
     }
 
     await transaction.insert(proposalEvents).values({
-      proposalId: row.proposal.id,
+      proposalId: loaded.proposal.id,
       actorUserId: input.userId,
       eventType: 'evaluated'
     });

@@ -1,10 +1,10 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { analyzeProjectRequest } from '@blinkera/ai/project-analysis';
 import {
   buildDeterministicProjectAnalysis,
-  type AnalysisItemDecision
+  type AnalysisItemDecision,
+  type DeterministicProjectAnalysis
 } from '@blinkera/domain/project-analysis';
 import { canReviewProjectAnalysis, canSubmitProject, isProjectStatus } from '@blinkera/domain/projects';
 import { authorizeOrganizationAction } from './access';
@@ -25,13 +25,41 @@ type Database<
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
 
+/** Analysis payload produced by @blinkera/ai (or domain deterministic fallback) before persistence. */
+export type ProjectAnalysisDraft = Omit<DeterministicProjectAnalysis, 'adapter'> & {
+  adapter: 'deterministic_dev' | 'openai' | 'python_nlp';
+};
+
+export type AiUsageRecordInput = {
+  provider: string;
+  model: string | null;
+  promptVersion: string;
+  requestType: string;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  estimatedCostUsd?: string | null;
+  durationMs?: number | null;
+  success: boolean;
+  errorCode?: string | null;
+  organizationId?: string | null;
+  projectId?: string | null;
+  createdAt?: Date;
+};
+
 export async function submitProjectForAnalysis<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; organizationId: string; projectId: string }
+  input: {
+    userId: string;
+    organizationId: string;
+    projectId: string;
+    /** When omitted, persists domain deterministic analysis only (no @blinkera/ai import). */
+    analysisDraft?: ProjectAnalysisDraft | null;
+    usageRecords?: AiUsageRecordInput[];
+  }
 ) {
   const membership = await authorizeOrganizationAction(db, {userId: input.userId,
     organizationId: input.organizationId,
@@ -95,38 +123,26 @@ export async function submitProjectForAnalysis<
       deadline: project.deadline,
       attachedDraftObjectives: attachedDrafts.map((draft) => draft.customerObjective)
     };
-    const resolved = await analyzeProjectRequest(analysisInput, {
-      organizationId: input.organizationId,
-      projectId: project.id,
-      usage: {
-        async record(entry) {
-          await transaction.insert(aiUsageRecords).values({
-            provider: entry.provider,
-            model: entry.model,
-            promptVersion: entry.promptVersion,
-            requestType: entry.requestType,
-            inputTokens: entry.inputTokens,
-            outputTokens: entry.outputTokens,
-            estimatedCostUsd: entry.estimatedCostUsd,
-            durationMs: entry.durationMs,
-            success: entry.success,
-            errorCode: entry.errorCode,
-            organizationId: entry.organizationId,
-            projectId: entry.projectId,
-            createdAt: entry.createdAt
-          });
-        }
-      }
-    });
-    const analysisDraft = resolved.status === 'ok'
-      ? resolved.analysis
-      : (() => {
-          const fallback = buildDeterministicProjectAnalysis(analysisInput);
-          return {
-            ...fallback,
-            summary: `${fallback.summary} Live AI unavailable: ${resolved.reason}`
-          };
-        })();
+    // Orchestration belongs in web/Nest/worker; this repository only persists an analysis draft.
+    const analysisDraft: ProjectAnalysisDraft = input.analysisDraft ?? buildDeterministicProjectAnalysis(analysisInput);
+
+    if (input.usageRecords && input.usageRecords.length > 0) {
+      await transaction.insert(aiUsageRecords).values(input.usageRecords.map((entry) => ({
+        provider: entry.provider,
+        model: entry.model,
+        promptVersion: entry.promptVersion,
+        requestType: entry.requestType,
+        inputTokens: entry.inputTokens ?? undefined,
+        outputTokens: entry.outputTokens ?? undefined,
+        estimatedCostUsd: entry.estimatedCostUsd ?? undefined,
+        durationMs: entry.durationMs ?? 0,
+        success: entry.success,
+        errorCode: entry.errorCode ?? undefined,
+        organizationId: entry.organizationId ?? input.organizationId,
+        projectId: entry.projectId ?? project.id,
+        createdAt: entry.createdAt ?? new Date()
+      })));
+    }
 
     const summary = analysisDraft.summary.trim().replace(/\s+/g, ' ').slice(0, 1000);
     let suggestedCategorySlug = analysisDraft.suggestedCategorySlug;

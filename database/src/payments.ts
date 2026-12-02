@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { sandboxPaymentConfirmEnabled } from '@blinkera/config/env';
 import {
   canTransitionPayment,
   paymobStubCapabilities,
@@ -158,7 +159,15 @@ export async function processSandboxWebhook<
     signature: string;
   }
 ) {
-  // Sandbox signature: HMAC-less shared secret placeholder — reject empty.
+  if (!sandboxPaymentConfirmEnabled()) {
+    return {
+      status: 'invalid' as const,
+      reason:
+        'Sandbox payment confirmation is disabled. Set BLINKERA_SANDBOX_AUTO_CONFIRM=true in non-production only.'
+    };
+  }
+
+  // Sandbox signature: HMAC-less shared secret placeholder — reject empty / mismatched.
   if (input.signature !== 'sandbox-dev-signature') {
     return { status: 'invalid' as const, reason: 'Invalid webhook signature.' };
   }

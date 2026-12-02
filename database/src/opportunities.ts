@@ -1,11 +1,12 @@
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
   buildOpportunityPublicBrief,
   canPublishOpportunity,
   evaluateProviderEligibility,
-  isOpportunityStatus
+  isOpportunityStatus,
+  type OpportunityStatus
 } from '@blinkera/domain/opportunities';
 import {
   canPrepareFromRequirement,
@@ -398,7 +399,12 @@ export async function listOpportunitiesForOps<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; limit: number }
+  input: {
+    userId: string;
+    limit: number;
+    offset?: number;
+    status?: OpportunityStatus;
+  }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -407,6 +413,16 @@ export async function listOpportunitiesForOps<
   if (!staff) {
     return { status: 'forbidden' as const };
   }
+
+  const limit = Math.min(Math.max(input.limit, 1), 200);
+  const offset = Math.max(input.offset ?? 0, 0);
+  const statusFilter = input.status && isOpportunityStatus(input.status) ? input.status : null;
+  const whereClause = statusFilter ? eq(opportunities.status, statusFilter) : undefined;
+
+  const [totalRow] = await db
+    .select({ total: count() })
+    .from(opportunities)
+    .where(whereClause);
 
   const rows = await db
     .select({
@@ -423,10 +439,18 @@ export async function listOpportunitiesForOps<
     .from(opportunities)
     .innerJoin(projects, eq(projects.id, opportunities.projectId))
     .innerJoin(organization, eq(organization.id, projects.organizationId))
+    .where(whereClause)
     .orderBy(desc(opportunities.createdAt))
-    .limit(input.limit);
+    .limit(limit)
+    .offset(offset);
 
-  return { status: 'ok' as const, rows };
+  return {
+    status: 'ok' as const,
+    rows,
+    total: Number(totalRow?.total ?? 0),
+    limit,
+    offset
+  };
 }
 
 export async function getOpportunityForOps<
@@ -670,10 +694,12 @@ export async function getMatchedOpportunityForProvider<
       status: opportunities.status,
       publishedAt: opportunities.publishedAt,
       matchStatus: opportunityMatches.status,
-      eligibilityReason: opportunityMatches.eligibilityReason
+      eligibilityReason: opportunityMatches.eligibilityReason,
+      customerOrganizationId: projects.organizationId
     })
     .from(opportunityMatches)
     .innerJoin(opportunities, eq(opportunities.id, opportunityMatches.opportunityId))
+    .innerJoin(projects, eq(projects.id, opportunities.projectId))
     .where(and(
       eq(opportunityMatches.providerOrganizationId, input.organizationId),
       eq(opportunityMatches.opportunityId, input.opportunityId),

@@ -124,7 +124,12 @@ export async function getPublishedProviderReputation<
   const [aggregate] = await db
     .select({
       reviewCount: count(),
-      averageRating: avg(providerReviews.rating)
+      averageRating: avg(providerReviews.rating),
+      averageQuality: avg(providerReviews.qualityRating),
+      averageCommunication: avg(providerReviews.communicationRating),
+      averageProfessionalism: avg(providerReviews.professionalismRating),
+      averageTimeliness: avg(providerReviews.timelinessRating),
+      averageValue: avg(providerReviews.valueRating)
     })
     .from(providerReviews)
     .where(and(
@@ -133,15 +138,25 @@ export async function getPublishedProviderReputation<
     ));
 
   const reviewCount = Number(aggregate?.reviewCount ?? 0);
-  const averageRating = reviewCount > 0 && aggregate?.averageRating != null
-    ? Number(Number(aggregate.averageRating).toFixed(2))
-    : null;
+  const roundOrNull = (value: string | null | undefined) => (
+    reviewCount > 0 && value != null ? Number(Number(value).toFixed(2)) : null
+  );
+
+  const averageRating = roundOrNull(aggregate?.averageRating);
+  const dimensions = {
+    quality: roundOrNull(aggregate?.averageQuality),
+    communication: roundOrNull(aggregate?.averageCommunication),
+    professionalism: roundOrNull(aggregate?.averageProfessionalism),
+    timeliness: roundOrNull(aggregate?.averageTimeliness),
+    value: roundOrNull(aggregate?.averageValue)
+  };
 
   return {
     averageRating,
     reviewCount,
+    dimensions,
     note: reviewCount > 0
-      ? 'Average from published buyer reviews on recorded agreements only.'
+      ? 'Averages from published buyer reviews on recorded agreements only — not platform endorsement.'
       : 'Verified reviews appear only after eligible completed transactions.'
   };
 }
@@ -158,6 +173,11 @@ export async function listPublishedProviderReviews<
     .select({
       id: providerReviews.id,
       rating: providerReviews.rating,
+      qualityRating: providerReviews.qualityRating,
+      communicationRating: providerReviews.communicationRating,
+      professionalismRating: providerReviews.professionalismRating,
+      timelinessRating: providerReviews.timelinessRating,
+      valueRating: providerReviews.valueRating,
       body: providerReviews.body,
       createdAt: providerReviews.createdAt
     })

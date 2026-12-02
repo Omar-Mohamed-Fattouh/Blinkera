@@ -193,6 +193,55 @@ function scoreCategories(text: string): Array<{ slug: string; label: string; hit
     .sort((left, right) => right.hits - left.hits);
 }
 
+const digitalFamily = new Set([
+  'software-development',
+  'ui-ux-design',
+  'digital-marketing',
+  'technology'
+]);
+
+const physicalFamily = new Set([
+  'manufacturing',
+  'packaging-and-printing',
+  'raw-materials',
+  'equipment',
+  'suppliers'
+]);
+
+/**
+ * Drop incoherent secondary categories when the brief is clearly digital or clearly physical.
+ * Example: software company briefs must not invent manufacturing / wholesale packs.
+ */
+function filterCoherentCategories(
+  ranked: Array<{ slug: string; label: string; hits: number }>,
+  corpus: string
+): Array<{ slug: string; label: string; hits: number }> {
+  if (ranked.length === 0) {
+    return ranked;
+  }
+
+  const normalized = corpus.toLowerCase();
+  const wantsManufacture = /\bmanufactur|\bfactory|\bإنتاج|\bمصنع|\bprivate label\b/.test(normalized)
+    && !/\bhire builders|\bhire providers|\bnot sure\b/.test(normalized);
+  const primary = ranked[0]!;
+  const primaryDigital = digitalFamily.has(primary.slug);
+  const primaryPhysical = physicalFamily.has(primary.slug);
+  const strongSoftware = /\bsoftware\b|\bsaas\b|\bmarketplace\b|\bweb app\b|\bmobile app\b|\bتطبيق\b|\bسوفتوير\b/.test(normalized);
+
+  return ranked.filter((entry, index) => {
+    if (index === 0) {
+      return true;
+    }
+    if ((primaryDigital || strongSoftware) && physicalFamily.has(entry.slug) && !wantsManufacture) {
+      return false;
+    }
+    if (primaryPhysical && digitalFamily.has(entry.slug) && !strongSoftware) {
+      return false;
+    }
+    return true;
+  });
+}
+
 function hasSignal(text: string, patterns: RegExp[]): boolean {
   return patterns.some((pattern) => pattern.test(text));
 }
@@ -344,7 +393,7 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
     });
   }
 
-  const rankedCategories = scoreCategories(corpus);
+  const rankedCategories = filterCoherentCategories(scoreCategories(corpus), corpus);
   const suggestedCategorySlug = rankedCategories[0]?.slug ?? null;
   const focus = brief.product || brief.idea || input.name.trim() || 'this project';
   const suggestedRequirements: SuggestedProjectRequirement[] = rankedCategories.slice(0, 5).map((entry, index) => {

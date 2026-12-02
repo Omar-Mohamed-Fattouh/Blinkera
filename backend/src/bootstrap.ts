@@ -16,6 +16,7 @@ export async function createBlinkeraApiApp(options?: { logger?: false | ('error'
     .addCookieAuth('better-auth.session_token')
     .addTag('health')
     .addTag('identity')
+    .addTag('projects')
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, openApi));
 

@@ -17,10 +17,13 @@ function toSlug(value: string): string {
 
 export function OrganizationCreateForm({
   preferredKind,
-  lockedKind = true
+  lockedKind = true,
+  nextPath
 }: {
   preferredKind: 'customer' | 'provider';
   lockedKind?: boolean;
+  /** Safe post-create destination (e.g. discovery → project handoff). */
+  nextPath?: string | null;
 }) {
   const t = useTranslations('Org');
   const tCommon = useTranslations('Common');
@@ -35,6 +38,7 @@ export function OrganizationCreateForm({
 
   return (
     <form action={createOrganizationAction} className="journey-form">
+      {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
       {lockedKind ? (
         <input type="hidden" name="kind" value={preferredKind} />
       ) : (

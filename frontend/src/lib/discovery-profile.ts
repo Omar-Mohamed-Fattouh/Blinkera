@@ -13,20 +13,23 @@ export type DiscoveryProfile = {
   updatedAt: string;
 };
 
+/** Stable empty snapshot for `useSyncExternalStore` getServerSnapshot / client fallback. */
+export const EMPTY_DISCOVERY_PROFILE: DiscoveryProfile = Object.freeze({
+  interests: Object.freeze([]) as unknown as string[],
+  updatedAt: '1970-01-01T00:00:00.000Z'
+});
+
+/** Fresh mutable empty profile for edits (do not use as a store snapshot). */
 export const emptyDiscoveryProfile = (): DiscoveryProfile => ({
   interests: [],
   updatedAt: new Date().toISOString()
 });
 
-export function readDiscoveryProfile(): DiscoveryProfile | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
+let cachedRaw: string | null | undefined;
+let cachedProfile: DiscoveryProfile | null = null;
+
+function parseDiscoveryProfile(raw: string): DiscoveryProfile | null {
   try {
-    const raw = window.localStorage.getItem(DISCOVERY_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
     const parsed = JSON.parse(raw) as Partial<DiscoveryProfile>;
     return {
       capital: parsed.capital,
@@ -45,14 +48,33 @@ export function readDiscoveryProfile(): DiscoveryProfile | null {
   }
 }
 
+export function readDiscoveryProfile(): DiscoveryProfile | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const raw = window.localStorage.getItem(DISCOVERY_STORAGE_KEY);
+  if (raw === cachedRaw) {
+    return cachedProfile;
+  }
+  cachedRaw = raw;
+  cachedProfile = raw ? parseDiscoveryProfile(raw) : null;
+  return cachedProfile;
+}
+
+/** Stable store snapshot for `useSyncExternalStore` (same reference until storage changes). */
+export function getDiscoveryStoreSnapshot(): DiscoveryProfile {
+  return readDiscoveryProfile() ?? EMPTY_DISCOVERY_PROFILE;
+}
+
 export function writeDiscoveryProfile(profile: DiscoveryProfile) {
   if (typeof window === 'undefined') {
     return;
   }
-  window.localStorage.setItem(
-    DISCOVERY_STORAGE_KEY,
-    JSON.stringify({ ...profile, updatedAt: new Date().toISOString() })
-  );
+  const next = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() });
+  window.localStorage.setItem(DISCOVERY_STORAGE_KEY, next);
+  cachedRaw = next;
+  cachedProfile = parseDiscoveryProfile(next);
+  window.dispatchEvent(new Event('blinkera-discovery-profile'));
 }
 
 export function composeDiscoveryBrief(profile: DiscoveryProfile, labels: Record<string, string>): string {

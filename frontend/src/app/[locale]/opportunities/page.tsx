@@ -1,0 +1,169 @@
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getCategorySourcingRole } from '@blinkera/domain/categories';
+import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import { getDatabase } from '@blinkera/database';
+import { listMatchedOpportunitiesForProvider } from '@blinkera/database/opportunities';
+import { getProviderProfile } from '@blinkera/database/providers';
+import { FormMessage } from '@/components/AuthShell';
+import { DashboardShell } from '@/components/DashboardShell';
+import { WorkspaceNotice } from '@/components/WorkspaceNotice';
+import { Link } from '@/i18n/navigation';
+import { readDashboardIdentity } from '@/lib/server/dashboard';
+import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { logServerError } from '@/lib/server/logger';
+import { readActiveOrganization } from '@/lib/server/organization-session';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+export default async function ProviderOpportunitiesPage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('Opportunities');
+  const query = await searchParams;
+  const access = await readActiveOrganization();
+  if (access.status === 'anonymous') {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated.');
+  }
+  if (access.status !== 'ready') {
+    return <WorkspaceNotice title={t('title')} status={access.status} area="provider" />;
+  }
+
+  const identity = await readDashboardIdentity();
+  if (!identity) {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated.');
+  }
+
+  let unavailable = false;
+  let forbidden = false;
+  let profileStatus: string | null = null;
+  let categoryLabels: string[] = [];
+  let rows: Array<{
+    id: string;
+    title: string;
+    publicBrief: string;
+    categorySlug: string | null;
+    matchStatus: string;
+    publishedAt: Date | null;
+    eligibilityReason: string;
+  }> = [];
+
+  try {
+    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const [result, profileResult] = await Promise.all([
+      listMatchedOpportunitiesForProvider(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      }),
+      getProviderProfile(database, {
+        userId: access.userId,
+        organizationId: access.organizationId
+      })
+    ]);
+    if (result.status === 'forbidden') {
+      forbidden = true;
+    } else {
+      rows = result.rows;
+    }
+    if (profileResult.status === 'ok') {
+      profileStatus = profileResult.profile.status;
+      categoryLabels = profileResult.categories;
+    } else if (profileResult.status === 'missing') {
+      profileStatus = null;
+    }
+  } catch (error) {
+    logServerError('opportunity.provider_list_failed', 'opportunities', error);
+    unavailable = true;
+  }
+
+  const needsListing = profileStatus !== 'listed';
+
+  return (
+    <DashboardShell
+      area="provider"
+      title={t('title')}
+      lede={t('lede')}
+      userName={identity.userName}
+      userEmail={identity.userEmail}
+      organizationName={identity.organizationName}
+      unreadNotificationCount={identity.unreadNotificationCount}
+    >
+      <FormMessage error={query.error} notice={query.notice} />
+      {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
+      {forbidden ? <p className="error" role="alert">{t('listForbidden')}</p> : null}
+
+      <section className="dash-metrics" aria-label={t('queueLabel')}>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricMatches')}</p>
+          <p className="dash-metric-value">{rows.length}</p>
+          <p className="dash-metric-hint">{t('metricMatchesHint')}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricProfile')}</p>
+          <p className="dash-metric-value">{profileStatus ?? t('profileMissing')}</p>
+          <p className="dash-metric-hint">
+            {categoryLabels.length > 0 ? categoryLabels.join(' · ') : t('noCategoriesYet')}
+          </p>
+        </article>
+      </section>
+
+      {needsListing && !forbidden ? (
+        <section className="dash-action-banner">
+          <div>
+            <p className="dash-action-kicker">{t('listNeededKicker')}</p>
+            <h2 className="dash-action-title">{t('listNeededTitle')}</h2>
+            <p className="dash-action-copy">{t('listNeededCopy')}</p>
+          </div>
+          <div className="dash-action-buttons">
+            <Link className="button primary" href="/provider">{t('openProfile')}</Link>
+          </div>
+        </section>
+      ) : null}
+
+      {!forbidden && rows.length === 0 ? (
+        <p className="notice">
+          {needsListing ? t('emptyNeedsList') : t('emptyListed')}
+        </p>
+      ) : null}
+
+      {rows.length > 0 ? (
+        <ul className="ops-card-list">
+          {rows.map((row) => (
+            <li key={row.id} className="ops-work-card">
+              <div className="ops-work-card-head">
+                <div>
+                  <p className="ops-status-pill is-ok">{row.matchStatus}</p>
+                  <h3>{row.title}</h3>
+                  <p className="ops-work-meta">
+                    {row.categorySlug ?? t('notSet')}
+                    {' · '}
+                    {getCategorySourcingRole(row.categorySlug)}
+                    {row.publishedAt ? ` · ${row.publishedAt.toISOString().slice(0, 10)}` : ''}
+                  </p>
+                </div>
+                <Link className="button primary" href={`/opportunities/${row.id}`}>
+                  {t('openOpportunity')}
+                </Link>
+              </div>
+              <p className="ops-work-brief">{row.publicBrief}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="dash-action-buttons">
+        <Link className="button ghost" href="/provider">{t('openProfile')}</Link>
+        <Link className="button ghost" href="/proposals">{t('viewProposals')}</Link>
+      </div>
+    </DashboardShell>
+  );
+}

@@ -30,6 +30,27 @@ describe('project and provider profile rules', () => {
     expect(analysis.suggestedCategorySlug).toBe('packaging-and-printing');
   });
 
+  it('extracts apparel needs and recommends manufacturing for provider matching', () => {
+    const analysis = buildDeterministicProjectAnalysis({
+      name: 'Private label tees',
+      objective: [
+        'Business idea: Launch a clothing brand in Egypt.',
+        'Product or service: Cotton T-shirts with custom print',
+        'Quantity / scope: 5,000 units first run',
+        'Preferred location: Manufacture in Egypt, deliver to Cairo',
+        'Materials / specifications: 180 GSM cotton, sizes S-XL',
+        'Quality / certifications: Need samples before mass production',
+        'Additional requirements: Private label packaging and hang tags'
+      ].join('\n\n'),
+      budget: 'EGP 500,000',
+      deadline: '8 weeks'
+    });
+    expect(analysis.suggestedCategorySlug).toBe('manufacturing');
+    expect(analysis.items.some((item) => item.kind === 'suggested' && item.content.includes('provider matching'))).toBe(true);
+    expect(analysis.items.some((item) => item.kind === 'confirmed' && item.content.includes('5,000'))).toBe(true);
+    expect(analysis.completenessScore).toBeGreaterThanOrEqual(80);
+  });
+
   it('allows a listed profile to return to draft and nothing else', () => {
     expect(canTransitionProviderProfile('draft', 'listed')).toBe(true);
     expect(canTransitionProviderProfile('listed', 'draft')).toBe(true);
@@ -55,5 +76,30 @@ describe('project and provider profile rules', () => {
       categorySlugs: ['not-a-category'],
       capabilities: ['Offset printing']
     }).success).toBe(false);
+  });
+
+  it('accepts a software provider pack with many capabilities', () => {
+    const parsed = providerProfileInputSchema.safeParse({
+      summary:
+        'We are a software development company helping startups and businesses build digital products and custom software solutions. Our services include web development, mobile applications, UI/UX design, backend systems, APIs, and software consulting.',
+      serviceArea: 'Cairo, Giza, Alexandria, Ismailia, and all Egypt. Remote services available worldwide.',
+      categorySlugs: ['technology', 'software-development', 'ui-ux-design'],
+      capabilities: [
+        'Web Development',
+        'Mobile App Development',
+        'Custom Software',
+        'SaaS Development',
+        'Backend Development',
+        'Frontend Development',
+        'API Integration',
+        'Database Design',
+        'UI/UX Design',
+        'MVP Development',
+        'Software Architecture',
+        'System Integration',
+        'Maintenance and Technical Support'
+      ]
+    });
+    expect(parsed.success).toBe(true);
   });
 });

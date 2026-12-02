@@ -1,0 +1,88 @@
+export const workspaceAreas = ['marketing', 'auth', 'hub', 'customer', 'provider', 'ops'] as const;
+
+export type WorkspaceArea = (typeof workspaceAreas)[number];
+
+/** Keys into the Workspace message namespace */
+export const workspaceLabels: Record<WorkspaceArea, 'marketing' | 'auth' | 'hub' | 'customer' | 'provider' | 'ops'> = {
+  marketing: 'marketing',
+  auth: 'auth',
+  hub: 'hub',
+  customer: 'customer',
+  provider: 'provider',
+  ops: 'ops'
+};
+
+type NavLink = { href: string; labelKey: string };
+
+/** Used when a signed-in user hits a public/marketing shell by mistake */
+export const marketingSignedInNav: NavLink[] = [
+  { href: '/account', labelKey: 'workspaces' },
+  { href: '/organizations/new', labelKey: 'newOrganization' },
+  { href: '/projects/new', labelKey: 'submitProject' }
+];
+
+/** labelKey maps into the Nav / Common message namespaces */
+export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
+  marketing: [
+    { href: '/start', labelKey: 'startJourney' },
+    { href: '/#how-it-works', labelKey: 'howItWorks' }
+  ],
+  auth: [],
+  hub: [
+    { href: '/account', labelKey: 'workspaces' },
+    { href: '/organizations/new', labelKey: 'newOrganization' },
+    { href: '/projects/new', labelKey: 'submitProject' }
+  ],
+  customer: [
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/support', labelKey: 'support' },
+    { href: '/projects', labelKey: 'myProjects' },
+    { href: '/projects/new', labelKey: 'newProject' },
+    { href: '/clarifications', labelKey: 'clarifications' },
+    { href: '/recommendations', labelKey: 'recommendations' },
+    { href: '/negotiations', labelKey: 'negotiations' },
+    { href: '/agreements', labelKey: 'agreements' },
+    { href: '/account/finance', labelKey: 'accountFinance' },
+    { href: '/intake', labelKey: 'describeNeed' },
+    { href: '/account', labelKey: 'workspaces' }
+  ],
+  provider: [
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/support', labelKey: 'support' },
+    { href: '/opportunities', labelKey: 'opportunities' },
+    { href: '/proposals', labelKey: 'myProposals' },
+    { href: '/provider', labelKey: 'companyProfile' },
+    { href: '/account/finance', labelKey: 'accountFinance' },
+    { href: '/account', labelKey: 'workspaces' }
+  ],
+  ops: [
+    { href: '/admin', labelKey: 'operationsHome' },
+    { href: '/ops/inbox', labelKey: 'opsInbox' },
+    { href: '/admin/opportunities', labelKey: 'adminOpportunities' },
+    { href: '/admin/proposals', labelKey: 'adminProposals' },
+    { href: '/admin/commerce', labelKey: 'adminCommerce' },
+    { href: '/finance', labelKey: 'finance' },
+    { href: '/notifications', labelKey: 'notifications' },
+    { href: '/account', labelKey: 'workspaces' }
+  ]
+};
+
+export function workspaceHomeForKind(kind: string): string {
+  if (kind === 'provider') {
+    return '/opportunities';
+  }
+  if (kind === 'platform') {
+    return '/admin';
+  }
+  return '/projects';
+}
+
+export function workspaceLabelForKind(kind: string): 'customerLabel' | 'providerLabel' | 'opsLabel' {
+  if (kind === 'provider') {
+    return 'providerLabel';
+  }
+  if (kind === 'platform') {
+    return 'opsLabel';
+  }
+  return 'customerLabel';
+}

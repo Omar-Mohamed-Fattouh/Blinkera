@@ -4,25 +4,25 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { syncCategoryCatalog } from '../packages/database/src/catalog';
+import { syncCategoryCatalog, syncProviderTypeCatalog } from '../database/src/catalog';
 import {
   approveProjectAnalysis,
   submitProjectForAnalysis
-} from '../packages/database/src/analysis';
+} from '../database/src/analysis';
 import {
   attachDraftToProject,
   createProject,
   getProject,
   transitionProject
-} from '../packages/database/src/projects';
+} from '../database/src/projects';
 import {
   listListedProviderProfiles,
   saveProviderProfile,
   transitionProviderProfile
-} from '../packages/database/src/providers';
-import * as schema from '../packages/database/src/schema';
+} from '../database/src/providers';
+import * as schema from '../database/src/schema';
 
-const migrationDirectory = join(process.cwd(), 'packages', 'database', 'drizzle');
+const migrationDirectory = join(process.cwd(), 'database', 'drizzle');
 const migrationFiles = readdirSync(migrationDirectory)
   .filter((name) => /^\d+_.*\.sql$/.test(name))
   .sort();
@@ -48,12 +48,15 @@ describe('organization projects and provider profiles', () => {
       { id: 'user-outsider', name: 'Jonah Ellis', email: 'jonah@example.test', emailVerified: true }
     ]);
     await db.insert(schema.organization).values([
-      { id: 'org-a', name: 'Northwind Atelier', slug: 'northwind-atelier', createdAt: new Date() },
-      { id: 'org-b', name: 'Harbor Candle', slug: 'harbor-candle', createdAt: new Date() }
+      { id: 'org-a', name: 'Northwind Atelier', slug: 'northwind-atelier', kind: 'customer', createdAt: new Date() },
+      { id: 'org-provider', name: 'Cairo Cartons', slug: 'cairo-cartons', kind: 'provider', createdAt: new Date() },
+      { id: 'org-b', name: 'Harbor Candle', slug: 'harbor-candle', kind: 'customer', createdAt: new Date() }
     ]);
     await db.insert(schema.member).values([
       { id: 'member-owner', organizationId: 'org-a', userId: 'user-owner', role: 'owner' },
       { id: 'member-user', organizationId: 'org-a', userId: 'user-member', role: 'member' },
+      { id: 'member-provider-owner', organizationId: 'org-provider', userId: 'user-owner', role: 'owner' },
+      { id: 'member-provider-user', organizationId: 'org-provider', userId: 'user-member', role: 'member' },
       { id: 'member-outsider', organizationId: 'org-b', userId: 'user-outsider', role: 'owner' }
     ]);
   });
@@ -198,8 +201,17 @@ describe('organization projects and provider profiles', () => {
 
   it('hides draft provider profiles and blocks members from managing them', async () => {
     await expect(saveProviderProfile(db, {
-      userId: 'user-member',
+      userId: 'user-owner',
       organizationId: 'org-a',
+      summary: 'Customer orgs cannot save a provider profile.',
+      serviceArea: 'Cairo',
+      categorySlugs: ['packaging-and-printing'],
+      capabilities: ['Carton printing']
+    })).resolves.toEqual({ status: 'forbidden' });
+
+    await expect(saveProviderProfile(db, {
+      userId: 'user-member',
+      organizationId: 'org-provider',
       summary: 'Members cannot publish a provider profile.',
       serviceArea: 'Cairo',
       categorySlugs: ['packaging-and-printing'],
@@ -208,7 +220,7 @@ describe('organization projects and provider profiles', () => {
 
     await expect(saveProviderProfile(db, {
       userId: 'user-owner',
-      organizationId: 'org-a',
+      organizationId: 'org-provider',
       summary: 'We print export cartons for manufacturers.',
       serviceArea: 'Cairo',
       categorySlugs: ['packaging-and-printing'],
@@ -218,20 +230,20 @@ describe('organization projects and provider profiles', () => {
 
     await expect(transitionProviderProfile(db, {
       userId: 'user-member',
-      organizationId: 'org-a',
+      organizationId: 'org-provider',
       nextStatus: 'listed'
     })).resolves.toEqual({ status: 'forbidden' });
     await expect(transitionProviderProfile(db, {
       userId: 'user-owner',
-      organizationId: 'org-a',
+      organizationId: 'org-provider',
       nextStatus: 'listed'
-    })).resolves.toEqual({ status: 'updated' });
+    })).resolves.toMatchObject({ status: 'updated' });
 
     const listed = await listListedProviderProfiles(db, { limit: 50 });
     expect(listed).toEqual([
       expect.objectContaining({
-        name: 'Northwind Atelier',
-        slug: 'northwind-atelier',
+        name: 'Cairo Cartons',
+        slug: 'cairo-cartons',
         serviceArea: 'Cairo',
         categories: ['Packaging and Printing'],
         capabilities: ['Carton printing']

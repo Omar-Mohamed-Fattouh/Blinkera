@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { permissionsForRoles, roleAllows } from '../packages/domain/src/authorization';
-import { safeInvitationPath } from '../packages/contracts/src/auth';
+import {
+  isPlatformCeoRole,
+  isPlatformFinanceRole,
+  isPlatformOpsRole,
+  isPlatformSupportRole,
+  permissionsForRoles,
+  platformRoleAllows,
+  roleAllows
+} from '../packages/domain/src/authorization';
+import { safeInvitationPath, safePostAuthPath } from '../packages/contracts/src/auth';
 
 describe('organization authorization', () => {
   it('grants request access to members and keeps destructive organization access with the owner', () => {
@@ -22,6 +30,35 @@ describe('organization authorization', () => {
     expect(roleAllows('', 'request:read')).toBe(false);
     expect(roleAllows('member,not-a-role', 'request:read')).toBe(true);
     expect(roleAllows('member,not-a-role', 'organization:delete')).toBe(false);
+  });
+
+  it('splits Ops Admin writes from CEO intelligence reads', () => {
+    expect(isPlatformOpsRole('admin')).toBe(true);
+    expect(isPlatformOpsRole('owner')).toBe(true);
+    expect(isPlatformOpsRole('member')).toBe(false);
+    expect(isPlatformCeoRole('member')).toBe(true);
+    expect(isPlatformCeoRole('admin')).toBe(false);
+
+    expect(platformRoleAllows('member', 'commerce:read')).toBe(true);
+    expect(platformRoleAllows('member', 'opportunity:read')).toBe(true);
+    expect(platformRoleAllows('member', 'project:review')).toBe(true);
+    expect(platformRoleAllows('member', 'opportunity:publish')).toBe(false);
+    expect(platformRoleAllows('member', 'proposal:evaluate')).toBe(false);
+    expect(platformRoleAllows('member', 'proposal:shortlist')).toBe(false);
+    expect(platformRoleAllows('member', 'provider:verify')).toBe(false);
+    expect(platformRoleAllows('member', 'negotiation:moderate')).toBe(false);
+    expect(platformRoleAllows('admin', 'opportunity:publish')).toBe(true);
+    expect(platformRoleAllows('admin', 'proposal:shortlist')).toBe(true);
+
+    expect(safePostAuthPath('/blinkera-ceo')).toBe('/blinkera-ceo');
+
+    expect(isPlatformSupportRole('support')).toBe(true);
+    expect(isPlatformFinanceRole('finance')).toBe(true);
+    expect(isPlatformCeoRole('support')).toBe(false);
+    expect(isPlatformCeoRole('finance')).toBe(false);
+    expect(platformRoleAllows('support', 'opportunity:publish')).toBe(false);
+    expect(platformRoleAllows('finance', 'proposal:shortlist')).toBe(false);
+    expect(roleAllows('member', 'support:ticket:create')).toBe(true);
   });
 
   it('accepts only same-application invitation paths', () => {

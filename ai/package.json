@@ -1,0 +1,33 @@
+{
+  "name": "@blinkera/ai",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./project-analysis": "./src/project-analysis.ts",
+    "./config": "./src/config.ts",
+    "./usage": "./src/usage.ts",
+    "./pricing": "./src/pricing.ts",
+    "./prompt-registry": "./src/prompt-registry.ts",
+    "./discovery": "./src/discovery.ts",
+    "./blueprint": "./src/blueprint.ts",
+    "./orchestrator": "./src/orchestrator.ts",
+    "./ops-review": "./src/ops-review.ts",
+    "./proposal-evaluation": "./src/proposal-evaluation.ts",
+    "./embeddings": "./src/embeddings.ts",
+    "./research": "./src/research.ts",
+    "./buyer-assistant": "./src/buyer-assistant.ts",
+    "./proposal-draft": "./src/proposal-draft.ts",
+    "./ceo-insights": "./src/ceo-insights.ts",
+    "./multimodal": "./src/multimodal.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blinkera/config": "workspace:*",
+    "@blinkera/domain": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

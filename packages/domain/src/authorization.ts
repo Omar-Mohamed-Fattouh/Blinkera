@@ -1,4 +1,4 @@
-export const organizationRoles = ['owner', 'admin', 'member'] as const;
+export const organizationRoles = ['owner', 'admin', 'member', 'support', 'finance'] as const;
 
 export type OrganizationRole = (typeof organizationRoles)[number];
 
@@ -19,7 +19,12 @@ export const organizationPermissions = [
   'negotiation:read',
   'negotiation:post',
   'agreement:read',
-  'agreement:manage'
+  'agreement:manage',
+  'support:ticket:create',
+  'support:ticket:read',
+  'conversation:read',
+  'conversation:post',
+  'finance:self:read'
 ] as const;
 
 export type OrganizationPermission = (typeof organizationPermissions)[number];
@@ -34,10 +39,36 @@ export const platformPermissions = [
   'negotiation:moderate',
   'agreement:record',
   'commerce:manage',
-  'commerce:read'
+  'commerce:read',
+  'provider:verify',
+  'support:ticket:read',
+  'support:ticket:act',
+  'conversation:moderate',
+  'chat:unlock',
+  'payout:approve',
+  'dispute:decide'
 ] as const;
 
 export type PlatformPermission = (typeof platformPermissions)[number];
+
+const tenantMemberPerms: OrganizationPermission[] = [
+  'organization:read',
+  'request:create',
+  'request:read',
+  'project:create',
+  'project:read',
+  'project:update',
+  'provider:read',
+  'opportunity:respond',
+  'negotiation:read',
+  'negotiation:post',
+  'agreement:read',
+  'support:ticket:create',
+  'support:ticket:read',
+  'conversation:read',
+  'conversation:post',
+  'finance:self:read'
+];
 
 const roleGrants: Record<OrganizationRole, readonly OrganizationPermission[]> = {
   owner: organizationPermissions,
@@ -57,28 +88,65 @@ const roleGrants: Record<OrganizationRole, readonly OrganizationPermission[]> = 
     'negotiation:read',
     'negotiation:post',
     'agreement:read',
-    'agreement:manage'
+    'agreement:manage',
+    'support:ticket:create',
+    'support:ticket:read',
+    'conversation:read',
+    'conversation:post',
+    'finance:self:read'
   ],
-  member: [
-    'organization:read',
-    'request:create',
-    'request:read',
-    'project:create',
-    'project:read',
-    'project:update',
-    'provider:read',
-    'opportunity:respond',
-    'negotiation:read',
-    'negotiation:post',
-    'agreement:read'
-  ]
+  member: tenantMemberPerms,
+  /** Platform-only seats — no tenant marketplace grants when used on customer/provider orgs. */
+  support: ['organization:read', 'support:ticket:read', 'conversation:read'],
+  finance: ['organization:read', 'finance:self:read', 'conversation:read']
 };
 
+/**
+ * Platform staff mapping:
+ * - owner/admin = Ops Admin (marketplace write)
+ * - member = CEO intelligence read-only
+ * - support = tickets + conversations (no commerce manage / publish / shortlist / verify)
+ * - finance = commerce manage + payouts (no publish / shortlist / verify)
+ */
 const platformRoleGrants: Record<OrganizationRole, readonly PlatformPermission[]> = {
   owner: platformPermissions,
   admin: platformPermissions,
-  member: ['project:review', 'opportunity:read', 'proposal:evaluate', 'negotiation:moderate', 'commerce:read']
+  member: ['project:review', 'opportunity:read', 'commerce:read'],
+  support: [
+    'project:review',
+    'opportunity:read',
+    'support:ticket:read',
+    'support:ticket:act',
+    'conversation:moderate'
+  ],
+  finance: [
+    'opportunity:read',
+    'commerce:manage',
+    'commerce:read',
+    'payout:approve',
+    'support:ticket:read',
+    'conversation:moderate'
+  ]
 };
+
+/** Ops Admin / platform owner — can write marketplace workflows. */
+export function isPlatformOpsRole(roleList: string): boolean {
+  return parseOrganizationRoles(roleList).some((role) => role === 'owner' || role === 'admin');
+}
+
+/** CEO intelligence seat — platform member without ops write grants. */
+export function isPlatformCeoRole(roleList: string): boolean {
+  const roles = parseOrganizationRoles(roleList);
+  return roles.includes('member') && !isPlatformOpsRole(roleList) && !isPlatformSupportRole(roleList) && !isPlatformFinanceRole(roleList);
+}
+
+export function isPlatformSupportRole(roleList: string): boolean {
+  return parseOrganizationRoles(roleList).includes('support') && !isPlatformOpsRole(roleList);
+}
+
+export function isPlatformFinanceRole(roleList: string): boolean {
+  return parseOrganizationRoles(roleList).includes('finance') && !isPlatformOpsRole(roleList);
+}
 
 export function isOrganizationRole(value: string): value is OrganizationRole {
   return organizationRoles.some((role) => role === value);

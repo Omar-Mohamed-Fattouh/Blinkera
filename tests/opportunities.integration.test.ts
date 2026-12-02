@@ -7,22 +7,22 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   approveProjectAnalysis,
   submitProjectForAnalysis
-} from '../packages/database/src/analysis';
-import { syncCategoryCatalog } from '../packages/database/src/catalog';
+} from '../database/src/analysis';
+import { syncCategoryCatalog, syncProviderTypeCatalog } from '../database/src/catalog';
 import {
   getMatchedOpportunityForProvider,
   listMatchedOpportunitiesForProvider,
   prepareOpportunityFromProject,
   publishOpportunity
-} from '../packages/database/src/opportunities';
-import { createProject } from '../packages/database/src/projects';
+} from '../database/src/opportunities';
+import { createProject } from '../database/src/projects';
 import {
   saveProviderProfile,
   transitionProviderProfile
-} from '../packages/database/src/providers';
-import * as schema from '../packages/database/src/schema';
+} from '../database/src/providers';
+import * as schema from '../database/src/schema';
 
-const migrationDirectory = join(process.cwd(), 'packages', 'database', 'drizzle');
+const migrationDirectory = join(process.cwd(), 'database', 'drizzle');
 const migrationFiles = readdirSync(migrationDirectory)
   .filter((name) => /^\d+_.*\.sql$/.test(name))
   .sort();
@@ -42,6 +42,7 @@ describe('opportunity prepare, publish, and provider matching', () => {
     await applyMigrations(client);
     db = drizzle(client, { schema });
     await syncCategoryCatalog(db);
+    await syncProviderTypeCatalog(db);
     await db.insert(schema.user).values([
       { id: 'user-customer', name: 'Amina Hassan', email: 'amina@example.test', emailVerified: true },
       { id: 'user-provider', name: 'Karim Said', email: 'karim@example.test', emailVerified: true },
@@ -105,21 +106,29 @@ describe('opportunity prepare, publish, and provider matching', () => {
       nextStatus: 'listed'
     })).resolves.toMatchObject({ status: 'updated' });
 
+    const requirements = await db.select().from(schema.projectRequirements)
+      .where(eq(schema.projectRequirements.projectId, created.project.id));
+    expect(requirements.length).toBeGreaterThan(0);
+    const requirement = requirements.find((row) => row.categorySlug === 'packaging-and-printing')
+      ?? requirements[0]!;
+
     await expect(prepareOpportunityFromProject(db, {
       userId: 'user-customer',
-      projectId: created.project.id
+      projectId: created.project.id,
+      requirementId: requirement.id
     })).resolves.toEqual({ status: 'forbidden' });
 
     const prepared = await prepareOpportunityFromProject(db, {
       userId: 'user-staff',
-      projectId: created.project.id
+      projectId: created.project.id,
+      requirementId: requirement.id
     });
     expect(prepared.status).toBe('created');
     if (prepared.status !== 'created') {
       return;
     }
     expect(prepared.opportunity.status).toBe('draft');
-    expect(prepared.opportunity.categorySlug).toBe('packaging-and-printing');
+    expect(prepared.opportunity.categorySlug).toBe(requirement.categorySlug);
 
     const published = await publishOpportunity(db, {
       userId: 'user-staff',
@@ -134,6 +143,30 @@ describe('opportunity prepare, publish, and provider matching', () => {
     const projectRows = await db.select().from(schema.projects).where(eq(schema.projects.id, created.project.id));
     expect(projectRows[0]?.status).toBe('active');
 
+    const providerNotifications = await db
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.recipientUserId, 'user-provider'));
+    expect(providerNotifications).toEqual([
+      expect.objectContaining({
+        kind: 'opportunity_matched',
+        organizationId: 'org-provider',
+        href: `/opportunities/${prepared.opportunity.id}`
+      })
+    ]);
+
+    const buyerNotifications = await db
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.recipientUserId, 'user-customer'));
+    expect(buyerNotifications).toEqual([
+      expect.objectContaining({
+        kind: 'opportunity_published',
+        organizationId: 'org-customer',
+        href: `/projects/${created.project.id}`
+      })
+    ]);
+
     const providerInbox = await listMatchedOpportunitiesForProvider(db, {
       userId: 'user-provider',
       organizationId: 'org-provider',
@@ -144,7 +177,7 @@ describe('opportunity prepare, publish, and provider matching', () => {
       expect(providerInbox.rows).toEqual([
         expect.objectContaining({
           id: prepared.opportunity.id,
-          title: 'Export cartons'
+          title: prepared.opportunity.title
         })
       ]);
     }
@@ -153,7 +186,7 @@ describe('opportunity prepare, publish, and provider matching', () => {
       userId: 'user-outsider',
       organizationId: 'org-other',
       opportunityId: prepared.opportunity.id
-    })).resolves.toEqual({ status: 'not_found' });
+    })).resolves.toEqual({ status: 'forbidden' });
 
     await expect(getMatchedOpportunityForProvider(db, {
       userId: 'user-provider',
@@ -165,5 +198,83 @@ describe('opportunity prepare, publish, and provider matching', () => {
         publicBrief: expect.stringContaining('Find a packaging partner')
       })
     });
+  });
+
+  it('backfills matches when a provider lists after the opportunity was published', async () => {
+    const created = await createProject(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      name: 'Softa software stack',
+      objective: 'Need a software development partner for a SaaS marketplace platform.',
+      budget: 'EGP 120000',
+      deadline: 'Q3'
+    });
+    expect(created.status).toBe('created');
+    if (created.status !== 'created') {
+      return;
+    }
+
+    await expect(submitProjectForAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'analyzed' });
+    await expect(approveProjectAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'approved' });
+
+    const requirements = await db.select().from(schema.projectRequirements)
+      .where(eq(schema.projectRequirements.projectId, created.project.id));
+    const requirement = requirements.find((row) => row.categorySlug === 'software-development')
+      ?? requirements[0]!;
+
+    const prepared = await prepareOpportunityFromProject(db, {
+      userId: 'user-staff',
+      projectId: created.project.id,
+      requirementId: requirement.id,
+      categorySlug: 'software-development'
+    });
+    expect(prepared.status).toBe('created');
+    if (prepared.status !== 'created') {
+      return;
+    }
+
+    const published = await publishOpportunity(db, {
+      userId: 'user-staff',
+      opportunityId: prepared.opportunity.id
+    });
+    expect(published.status).toBe('published');
+
+    // Provider was not listed at publish time — Softa-style late listing must still match.
+    await expect(saveProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      summary: 'We build SaaS marketplaces and B2B software.',
+      serviceArea: 'Cairo',
+      categorySlugs: ['software-development'],
+      capabilities: ['SaaS', 'TypeScript']
+    })).resolves.toMatchObject({ status: 'saved' });
+
+    const listed = await transitionProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      nextStatus: 'listed'
+    });
+    expect(listed).toMatchObject({ status: 'updated' });
+    if (listed.status === 'updated') {
+      expect(listed.matchCount).toBeGreaterThan(0);
+    }
+
+    const inbox = await listMatchedOpportunitiesForProvider(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      limit: 20
+    });
+    expect(inbox.status).toBe('ok');
+    if (inbox.status === 'ok') {
+      expect(inbox.rows.some((row) => row.id === prepared.opportunity.id)).toBe(true);
+    }
   });
 });

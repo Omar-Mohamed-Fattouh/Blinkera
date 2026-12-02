@@ -1,0 +1,50 @@
+import { Controller, Get, Inject } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { getDatabase } from '@blinkera/database';
+import { organizationRoles } from '@blinkera/domain/authorization';
+import { sql } from 'drizzle-orm';
+import { ApiConfigService } from '../config/api-config.service.js';
+
+@ApiTags('health')
+@Controller('health')
+export class HealthController {
+  // Explicit @Inject is required when running via tsx/esbuild (no emitDecoratorMetadata).
+  constructor(@Inject(ApiConfigService) private readonly config: ApiConfigService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Liveness probe and configuration readiness flags.' })
+  @ApiOkResponse({ description: 'API process is running.' })
+  async getHealth() {
+    const databaseUrl = this.config.databaseUrl;
+    let database: 'missing' | 'configured' | 'ok' | 'unreachable' =
+      databaseUrl ? 'configured' : 'missing';
+
+    if (databaseUrl) {
+      try {
+        const db = getDatabase(databaseUrl);
+        await db.execute(sql`select 1`);
+        database = 'ok';
+      } catch {
+        database = 'unreachable';
+      }
+    }
+
+    const authConfigured = this.config.authStatus;
+    const auth =
+      authConfigured === 'configured'
+        ? ('ready' as const)
+        : authConfigured;
+
+    return {
+      status: 'ok' as const,
+      service: 'blinkera-api',
+      organizationRoleModel: organizationRoles,
+      readiness: {
+        database,
+        auth,
+        // Marketplace domains still live on the Next BFF until migrated (ADR 0010).
+        marketplaceApi: 'not_migrated' as const
+      }
+    };
+  }
+}

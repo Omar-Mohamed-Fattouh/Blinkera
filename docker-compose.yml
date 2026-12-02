@@ -26,7 +26,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  nlp:
+    build:
+      context: ./ai/python
+    ports:
+      - "127.0.0.1:8100:8100"
+    environment:
+      BLINKERA_NLP_HOST: 0.0.0.0
+      BLINKERA_NLP_PORT: 8100
+    volumes:
+      - blinkera-nlp-artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   blinkera-postgres:
   blinkera-redis:
+  blinkera-nlp-artifacts:

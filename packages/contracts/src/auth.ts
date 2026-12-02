@@ -7,11 +7,15 @@ const organizationSlugSchema = z.string().trim().min(3).max(48).regex(
   'Use lowercase letters, numbers, and single hyphens.'
 );
 
+export const signupIntentSchema = z.enum(['customer', 'provider']);
+export type SignupIntent = z.infer<typeof signupIntentSchema>;
+
 export const registerFormSchema = z.object({
   name: z.string().trim().min(2, 'Enter your name.').max(80, 'Keep the name under 80 characters.'),
   email: emailSchema,
   password: passwordSchema,
-  confirmPassword: z.string()
+  confirmPassword: z.string(),
+  intent: signupIntentSchema
 }).strict().refine((value) => value.password === value.confirmPassword, {
   path: ['confirmPassword'],
   message: 'Passwords do not match.'
@@ -45,10 +49,28 @@ export function safeWorkspacePath(value: string | undefined): string | null {
   if (!value || !value.startsWith('/') || value.startsWith('//')) {
     return null;
   }
+
+  const [pathname, search = ''] = value.split('?');
+  if (pathname === '/organizations/new') {
+    if (!search) {
+      return '/organizations/new';
+    }
+    const params = new URLSearchParams(search);
+    const kind = params.get('kind');
+    if (kind === 'customer' || kind === 'provider') {
+      return `/organizations/new?kind=${kind}`;
+    }
+    return null;
+  }
+
   const allowed = [
     '/account',
+    '/join',
+    '/ops',
     '/projects',
+    '/projects/new',
     '/recommendations',
+    '/negotiations',
     '/agreements',
     '/opportunities',
     '/proposals',
@@ -57,12 +79,16 @@ export function safeWorkspacePath(value: string | undefined): string | null {
     '/admin/opportunities',
     '/admin/proposals',
     '/admin/commerce',
-    '/organizations/new'
+    '/blinkera-ceo'
   ];
-  if (allowed.includes(value)) {
-    return value;
+  if (allowed.includes(pathname) && !search) {
+    return pathname;
   }
   return null;
+}
+
+export function safePostAuthPath(value: string | undefined): string | null {
+  return safeInvitationPath(value) ?? safeWorkspacePath(value);
 }
 
 export const invitationFormSchema = z.object({

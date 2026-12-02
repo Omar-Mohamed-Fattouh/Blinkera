@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeProjectRequest } from '../packages/ai/src/project-analysis';
-import { createMemoryAiUsageRecorder } from '../packages/ai/src/usage';
+import { analyzeProjectRequest } from '../ai/src/project-analysis';
+import { createMemoryAiUsageRecorder } from '../ai/src/usage';
 
 describe('analyzeProjectRequest', () => {
   it('uses deterministic_dev by default and records usage', async () => {
@@ -24,6 +24,26 @@ describe('analyzeProjectRequest', () => {
     expect(result.analysis.summary).toContain('not a live AI model');
     expect(usage.entries).toHaveLength(1);
     expect(usage.entries[0]?.success).toBe(true);
+  });
+
+  it('falls back to deterministic when python_nlp is requested without service URL', async () => {
+    const result = await analyzeProjectRequest(
+      {
+        name: 'Private label tees',
+        objective: 'Cotton t-shirt manufacturing partner in Egypt for 5000 units',
+        budget: 'EGP 400,000',
+        deadline: '8 weeks'
+      },
+      { environment: { BLINKERA_AI_PROVIDER: 'python_nlp' } }
+    );
+
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') {
+      return;
+    }
+    expect(result.requestedProvider).toBe('python_nlp');
+    expect(result.usedProvider).toBe('deterministic_dev');
+    expect(result.fallbackReason).toContain('BLINKERA_NLP_URL');
   });
 
   it('falls back to deterministic when openai is requested without credentials', async () => {
@@ -66,6 +86,6 @@ describe('analyzeProjectRequest', () => {
     if (result.status !== 'unavailable') {
       return;
     }
-    expect(result.reason).toContain('not wired');
+    expect(result.reason).toMatch(/failed|no AI output was accepted/i);
   });
 });

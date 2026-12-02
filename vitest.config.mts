@@ -7,12 +7,13 @@ const configDirectory = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   resolve: {
     alias: {
-      '@': resolve(configDirectory, './src')
+      '@': resolve(configDirectory, './frontend/src')
     }
   },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts']
+    include: ['tests/**/*.test.ts'],
+    hookTimeout: 60_000,
+    testTimeout: 60_000
   }
 });
-

@@ -1,0 +1,153 @@
+import { and, avg, count, desc, eq } from 'drizzle-orm';
+import type { TablesRelationalConfig } from 'drizzle-orm/relations';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { authorizeOrganizationAction } from './access';
+import {
+  agreements,
+  opportunities,
+  projects,
+  proposals,
+  providerReviews
+} from './schema';
+
+type Database<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+> = PgDatabase<TQueryResult, TFullSchema, TSchema>;
+
+/**
+ * Customer review for a provider after a recorded agreement.
+ * One review per agreement. Never invents ratings when none exist.
+ */
+export async function submitProviderReviewForAgreement<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId: string;
+    agreementId: string;
+    rating: number;
+    body: string;
+  }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'agreement:read',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+    return { status: 'invalid' as const };
+  }
+
+  const [row] = await db
+    .select({
+      agreementId: agreements.id,
+      agreementStatus: agreements.status,
+      providerOrganizationId: proposals.providerOrganizationId,
+      customerOrganizationId: projects.organizationId,
+      title: agreements.title
+    })
+    .from(agreements)
+    .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
+    .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+    .innerJoin(projects, eq(projects.id, opportunities.projectId))
+    .where(and(
+      eq(agreements.id, input.agreementId),
+      eq(projects.organizationId, input.organizationId)
+    ))
+    .limit(1);
+
+  if (!row) {
+    return { status: 'not_found' as const };
+  }
+  if (row.agreementStatus !== 'recorded') {
+    return { status: 'not_eligible' as const };
+  }
+
+  const [existing] = await db
+    .select({ id: providerReviews.id })
+    .from(providerReviews)
+    .where(eq(providerReviews.agreementId, input.agreementId))
+    .limit(1);
+  if (existing) {
+    return { status: 'conflict' as const };
+  }
+
+  const [created] = await db.insert(providerReviews).values({
+    providerOrganizationId: row.providerOrganizationId,
+    customerOrganizationId: input.organizationId,
+    agreementId: input.agreementId,
+    rating: input.rating,
+    body: input.body.trim().slice(0, 1000),
+    published: true,
+    createdByUserId: input.userId
+  }).returning();
+
+  return { status: 'created' as const, review: created };
+}
+
+export async function getPublishedProviderReputation<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  providerOrganizationId: string
+) {
+  const [aggregate] = await db
+    .select({
+      reviewCount: count(),
+      averageRating: avg(providerReviews.rating)
+    })
+    .from(providerReviews)
+    .where(and(
+      eq(providerReviews.providerOrganizationId, providerOrganizationId),
+      eq(providerReviews.published, true)
+    ));
+
+  const reviewCount = Number(aggregate?.reviewCount ?? 0);
+  const averageRating = reviewCount > 0 && aggregate?.averageRating != null
+    ? Number(Number(aggregate.averageRating).toFixed(2))
+    : null;
+
+  return {
+    averageRating,
+    reviewCount,
+    note: reviewCount > 0
+      ? 'Average from published buyer reviews on recorded agreements only.'
+      : 'Verified reviews appear only after eligible completed transactions.'
+  };
+}
+
+export async function listPublishedProviderReviews<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { providerOrganizationId: string; limit: number }
+) {
+  return db
+    .select({
+      id: providerReviews.id,
+      rating: providerReviews.rating,
+      body: providerReviews.body,
+      createdAt: providerReviews.createdAt
+    })
+    .from(providerReviews)
+    .where(and(
+      eq(providerReviews.providerOrganizationId, input.providerOrganizationId),
+      eq(providerReviews.published, true)
+    ))
+    .orderBy(desc(providerReviews.createdAt))
+    .limit(input.limit);
+}

@@ -5,10 +5,10 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBlinkeraAuth } from '../packages/auth/src/create-auth';
-import { createOrganizationDraft, listOrganizationDrafts } from '../packages/database/src/access';
-import * as schema from '../packages/database/src/schema';
+import { createOrganizationDraft, listOrganizationDrafts } from '../database/src/access';
+import * as schema from '../database/src/schema';
 
-const migrationDirectory = join(process.cwd(), 'packages', 'database', 'drizzle');
+const migrationDirectory = join(process.cwd(), 'database', 'drizzle');
 const migrationFiles = readdirSync(migrationDirectory)
   .filter((name) => /^\d+_.*\.sql$/.test(name))
   .sort();

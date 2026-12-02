@@ -18,6 +18,11 @@
     "db:generate": "pnpm --filter @blinkera/database db:generate",
     "db:migrate": "pnpm --filter @blinkera/database db:migrate",
     "db:seed": "pnpm --filter @blinkera/database db:seed",
+    "db:seed-platform-owner": "pnpm --filter @blinkera/database db:seed-platform-owner",
+    "db:seed-demo-marketplace": "pnpm --filter @blinkera/database db:seed-demo-marketplace",
+    "db:seed-synthetic-pe8": "pnpm --filter @blinkera/database db:seed-synthetic-pe8",
+    "nlp:train": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python scripts\\train_model.py\"",
+    "nlp:dev": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8100\"",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
   },
   "devDependencies": {

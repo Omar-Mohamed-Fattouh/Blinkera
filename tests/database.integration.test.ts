@@ -4,11 +4,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createOrganizationDraft, listOrganizationDrafts, listOrganizationMembers } from '../packages/database/src/access';
-import { syncCategoryCatalog } from '../packages/database/src/catalog';
-import * as schema from '../packages/database/src/schema';
+import { createOrganizationDraft, listOrganizationDrafts, listOrganizationMembers } from '../database/src/access';
+import { syncCategoryCatalog } from '../database/src/catalog';
+import * as schema from '../database/src/schema';
 
-const migrationDirectory = join(process.cwd(), 'packages', 'database', 'drizzle');
+const migrationDirectory = join(process.cwd(), 'database', 'drizzle');
 const migrationFiles = readdirSync(migrationDirectory)
   .filter((name) => /^\d+_.*\.sql$/.test(name))
   .sort();
@@ -131,7 +131,7 @@ describe('request draft database migration', () => {
     await expect(syncCategoryCatalog(db)).resolves.toBeGreaterThan(1);
 
     const storedCategories = await db.select().from(schema.categories);
-    expect(storedCategories).toHaveLength(18);
+    expect(storedCategories).toHaveLength(27);
     expect(storedCategories.find((category) => category.slug === 'technology')?.active).toBe(true);
   });
 

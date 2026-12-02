@@ -23,8 +23,10 @@ describe('proposal lifecycle rules', () => {
   it('keeps withdrawal available until shortlist and grants shortlist only to platform owners/admins', () => {
     expect(canWithdrawProposal('under_review')).toBe(true);
     expect(canWithdrawProposal('shortlisted')).toBe(false);
-    expect(platformRoleAllows('member', 'proposal:evaluate')).toBe(true);
+    expect(platformRoleAllows('member', 'proposal:evaluate')).toBe(false);
     expect(platformRoleAllows('member', 'proposal:shortlist')).toBe(false);
+    expect(platformRoleAllows('member', 'commerce:read')).toBe(true);
     expect(platformRoleAllows('admin', 'proposal:shortlist')).toBe(true);
+    expect(platformRoleAllows('admin', 'proposal:evaluate')).toBe(true);
   });
 });

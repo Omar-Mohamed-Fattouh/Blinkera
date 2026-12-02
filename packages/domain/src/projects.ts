@@ -16,8 +16,8 @@ const projectTransitions: Record<ProjectStatus, readonly ProjectStatus[]> = {
   draft: ['submitted', 'cancelled'],
   submitted: ['under_analysis', 'cancelled'],
   under_analysis: ['awaiting_review', 'needs_clarification', 'cancelled'],
-  awaiting_review: ['approved', 'needs_clarification', 'cancelled'],
-  needs_clarification: ['under_analysis', 'cancelled'],
+  awaiting_review: ['approved', 'needs_clarification', 'draft', 'cancelled'],
+  needs_clarification: ['under_analysis', 'draft', 'cancelled'],
   approved: ['active', 'cancelled'],
   active: ['completed', 'cancelled'],
   completed: [],
@@ -38,6 +38,10 @@ export function canTransitionProject(from: ProjectStatus, to: ProjectStatus): bo
 
 export function canSubmitProject(status: ProjectStatus): boolean {
   return status === 'draft';
+}
+
+export function canEditProjectBrief(status: ProjectStatus): boolean {
+  return status === 'draft' || status === 'awaiting_review' || status === 'needs_clarification';
 }
 
 export function canReviewProjectAnalysis(status: ProjectStatus): boolean {

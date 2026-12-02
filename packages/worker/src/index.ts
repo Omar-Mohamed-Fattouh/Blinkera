@@ -9,12 +9,15 @@ import {
   registerCategorySyncSchedule,
   syncCategoryCatalogJobName
 } from './queue';
+import { createAiQueue, createAiWorker } from './ai-queue';
 
 async function startWorker(): Promise<void> {
   const { DATABASE_URL, REDIS_URL } = parseWorkerEnvironment(process.env);
   const database = getDatabase(DATABASE_URL);
   const queue = createCategoryQueue(REDIS_URL);
   const worker = createCategoryWorker(REDIS_URL, database);
+  const aiQueue = createAiQueue(REDIS_URL);
+  const aiWorker = createAiWorker(REDIS_URL, database);
   let shuttingDown = false;
 
   worker.on('failed', (job, error) => {
@@ -32,9 +35,22 @@ async function startWorker(): Promise<void> {
       errorType: error.name
     }));
   });
+  aiWorker.on('failed', (job, error) => {
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'worker.ai_run_failed',
+      jobId: job?.id,
+      errorType: error.name
+    }));
+  });
 
   try {
-    await Promise.all([worker.waitUntilReady(), queue.waitUntilReady()]);
+    await Promise.all([
+      worker.waitUntilReady(),
+      queue.waitUntilReady(),
+      aiWorker.waitUntilReady(),
+      aiQueue.waitUntilReady()
+    ]);
     await registerCategorySyncSchedule(REDIS_URL);
     await queue.add(
       syncCategoryCatalogJobName,
@@ -42,13 +58,13 @@ async function startWorker(): Promise<void> {
       { jobId: `startup-${randomUUID()}`, ...categorySyncJobOptions }
     );
   } catch (error) {
-    await Promise.allSettled([worker.close(), queue.close()]);
+    await Promise.allSettled([worker.close(), queue.close(), aiWorker.close(), aiQueue.close()]);
     throw error;
   }
   console.info(JSON.stringify({
     level: 'info',
     event: 'worker.ready',
-    queue: queue.name
+    queues: [queue.name, aiQueue.name]
   }));
 
   const shutdown = async (signal: NodeJS.Signals) => {
@@ -56,7 +72,7 @@ async function startWorker(): Promise<void> {
     shuttingDown = true;
     console.info(JSON.stringify({ level: 'info', event: 'worker.shutdown', signal }));
     try {
-      await Promise.all([worker.close(), queue.close()]);
+      await Promise.all([worker.close(), queue.close(), aiWorker.close(), aiQueue.close()]);
     } catch (error) {
       console.error(JSON.stringify({
         level: 'error',

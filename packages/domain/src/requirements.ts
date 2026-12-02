@@ -3,6 +3,7 @@ import { industryCategories } from './categories';
 
 export { industryCategories } from './categories';
 
+/** Legacy request-draft statuses (intake drafts), kept for existing tables. */
 export const requestStatuses = [
   'draft',
   'pending_approval',
@@ -17,6 +18,112 @@ export const requestStatuses = [
   'expired'
 ] as const;
 
+/**
+ * Structured needs inside one Business Project.
+ * One project may have many requirements; each approved requirement may become its own Opportunity.
+ */
+export const projectRequirementStatuses = [
+  'suggested',
+  'needs_clarification',
+  'approved',
+  'rejected',
+  'published',
+  'cancelled'
+] as const;
+
+export type ProjectRequirementStatus = (typeof projectRequirementStatuses)[number];
+
+export const projectRequirementPriorities = [
+  'critical',
+  'high',
+  'medium',
+  'low',
+  'optional'
+] as const;
+
+export type ProjectRequirementPriority = (typeof projectRequirementPriorities)[number];
+
+export const projectRequirementOrigins = [
+  'customer_provided',
+  'ai_inferred',
+  'ai_assumption',
+  'ops_added'
+] as const;
+
+export type ProjectRequirementOrigin = (typeof projectRequirementOrigins)[number];
+
+export function isProjectRequirementStatus(value: string): value is ProjectRequirementStatus {
+  return projectRequirementStatuses.some((status) => status === value);
+}
+
+export function canApproveProjectRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested' || status === 'needs_clarification';
+}
+
+export function canPublishProjectRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'approved';
+}
+
+/** Editable fields before an opportunity is published for this need. */
+export function canEditProjectRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested'
+    || status === 'needs_clarification'
+    || status === 'approved'
+    || status === 'rejected';
+}
+
+export function canRejectProjectRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested' || status === 'needs_clarification' || status === 'approved';
+}
+
+export function canCancelProjectRequirement(status: ProjectRequirementStatus): boolean {
+  return status !== 'published' && status !== 'cancelled';
+}
+
+export function canRequestRequirementClarification(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested' || status === 'approved' || status === 'needs_clarification';
+}
+
+export function canAnswerRequirementClarification(status: ProjectRequirementStatus): boolean {
+  return status === 'needs_clarification';
+}
+
+export function canPrepareFromRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested' || status === 'approved';
+}
+
+export const projectRequirementDraftSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  description: z.string().trim().max(2000).default(''),
+  categorySlug: z.string().trim().min(1).max(80).nullable().default(null),
+  priority: z.enum(projectRequirementPriorities).default('medium'),
+  origin: z.enum(projectRequirementOrigins).default('ai_inferred'),
+  confidence: z.number().int().min(0).max(100).default(50),
+  reason: z.string().trim().min(8).max(600),
+  status: z.enum(projectRequirementStatuses).default('suggested')
+}).strict();
+
+export type ProjectRequirementDraft = z.infer<typeof projectRequirementDraftSchema>;
+
+export const opsRequirementWriteSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  description: z.string().trim().max(2000).default(''),
+  categorySlug: z.string().trim().min(1).max(80).nullable().default(null),
+  priority: z.enum(projectRequirementPriorities).default('medium'),
+  reason: z.string().trim().min(8).max(600)
+}).strict();
+
+export type OpsRequirementWriteInput = z.infer<typeof opsRequirementWriteSchema>;
+
+export const requirementClarificationQuestionSchema = z.object({
+  question: z.string().trim().min(12).max(1000)
+}).strict();
+
+export const requirementClarificationAnswerSchema = z.object({
+  answer: z.string().trim().min(8).max(2000)
+}).strict();
+
+/** Legacy single-category intake draft helper (describe-need tool). */
 export const requirementDraftSchema = z.object({
   category: z.enum(industryCategories),
   customerObjective: z

@@ -50,7 +50,7 @@ export type DeterministicProposalScoreInput = {
 };
 
 export type DeterministicProposalScore = {
-  adapter: 'deterministic_dev';
+  adapter: 'deterministic_dev' | 'openai';
   totalScore: number;
   criteria: ProposalScoreCriterion[];
   risks: string[];
@@ -134,15 +134,21 @@ export function scoreProposalDeterministic(
     : 'Provider profile is not listed.';
 
   const deliveryText = input.deliveryTimeline.trim();
-  const deliveryScore = clampScore(
-    deliveryText.length >= 8 ? 75 : deliveryText.length > 0 ? 45 : 10
-  );
-  const deliveryExplanation =
-    deliveryText.length >= 8
-      ? 'Delivery timeline is present and reasonably specific.'
-      : deliveryText.length > 0
-        ? 'Delivery timeline is thin; request more detail.'
-        : 'Delivery timeline is missing.';
+  const weekMatch = deliveryText.match(/(\d+)\s*(?:week|wk|أسابيع|اسبوع|أسبوع)/i);
+  const dayMatch = deliveryText.match(/(\d+)\s*(?:day|أيام|يوم)/i);
+  let deliveryScore = 10;
+  let deliveryExplanation = 'Delivery timeline is missing.';
+  if (weekMatch?.[1] || dayMatch?.[1]) {
+    const days = weekMatch?.[1] ? Number(weekMatch[1]) * 7 : Number(dayMatch?.[1] ?? 0);
+    deliveryScore = clampScore(days <= 21 ? 92 : days <= 42 ? 78 : days <= 70 ? 62 : 48);
+    deliveryExplanation = `Parsed delivery horizon ~${days} days from timeline text.`;
+  } else if (deliveryText.length >= 8) {
+    deliveryScore = 70;
+    deliveryExplanation = 'Delivery timeline is present and reasonably specific.';
+  } else if (deliveryText.length > 0) {
+    deliveryScore = 45;
+    deliveryExplanation = 'Delivery timeline is thin; request more detail.';
+  }
 
   const experienceScore = clampScore(
     (input.providerListed ? 50 : 15) + (input.providerCategoryMatch ? 35 : 0)

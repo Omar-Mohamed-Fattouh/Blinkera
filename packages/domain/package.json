@@ -13,9 +13,21 @@
     "./projects": "./src/projects.ts",
     "./proposals": "./src/proposals.ts",
     "./proposal-scoring": "./src/proposal-scoring.ts",
+    "./proposal-ranking": "./src/proposal-ranking.ts",
     "./providers": "./src/providers.ts",
+    "./provider-types": "./src/provider-types.ts",
+    "./business-discovery": "./src/business-discovery.ts",
+    "./business-blueprint": "./src/business-blueprint.ts",
+    "./provider-matching": "./src/provider-matching.ts",
     "./negotiations": "./src/negotiations.ts",
-    "./requirements": "./src/requirements.ts"
+    "./notifications": "./src/notifications.ts",
+    "./requirements": "./src/requirements.ts",
+    "./conversations": "./src/conversations.ts",
+    "./support-tickets": "./src/support-tickets.ts",
+    "./commerce-transactions": "./src/commerce-transactions.ts",
+    "./payments": "./src/payments.ts",
+    "./payouts": "./src/payouts.ts",
+    "./disputes": "./src/disputes.ts"
   },
   "scripts": {
     "lint": "eslint src",

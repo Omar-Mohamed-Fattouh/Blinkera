@@ -1,0 +1,151 @@
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import { getDatabase } from '@blinkera/database';
+import { getConversationDetail } from '@blinkera/database/conversations';
+import { getSupportTicketDetail } from '@blinkera/database/support-tickets';
+import { FormMessage } from '@/components/AuthShell';
+import { DashboardShell } from '@/components/DashboardShell';
+import { Link } from '@/i18n/navigation';
+import {
+  postConversationMessageAction,
+  transitionSupportTicketAction
+} from '@/lib/server/cfm-actions';
+import { readDashboardIdentity } from '@/lib/server/dashboard';
+import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
+
+export const dynamic = 'force-dynamic';
+
+export default async function SupportTicketDetailPage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ locale: string; ticketId: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
+}) {
+  const { locale, ticketId } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('Cfm');
+  const query = await searchParams;
+  const access = await readVerifiedAccount();
+  if (access.status !== 'ready') {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated');
+  }
+  const active = await readActiveOrganization();
+  const identity = await readDashboardIdentity();
+  if (!identity) {
+    await redirectLocalized('/account');
+    throw new Error('No identity');
+  }
+
+  const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+  const detail = await getSupportTicketDetail(db, {
+    userId: access.userId,
+    ticketId,
+    organizationId: active.status === 'ready' ? active.organizationId : null
+  });
+  if (detail.status !== 'ok') {
+    await redirectLocalized('/support');
+    throw new Error('Ticket unavailable');
+  }
+
+  const conversation = await getConversationDetail(db, {
+    userId: access.userId,
+    conversationId: detail.ticket.conversationId,
+    organizationId: active.status === 'ready' ? active.organizationId : null
+  });
+
+  return (
+    <DashboardShell
+      area={detail.isStaff ? 'ops' : 'hub'}
+      title={`${t('ticketDetail')}: ${detail.ticket.title}`}
+      lede={t('supportLede')}
+      userName={identity.userName}
+      userEmail={identity.userEmail}
+      organizationName={identity.organizationName}
+      unreadNotificationCount={identity.unreadNotificationCount}
+      staffMode={detail.isStaff ? 'ops' : undefined}
+    >
+      <FormMessage error={query.error} notice={query.notice} />
+      <p><strong>{t('status')}:</strong> {detail.ticket.status} · {detail.ticket.priority}</p>
+      <p className="muted">{detail.ticket.description}</p>
+      <section className="mt-6">
+        <h2>{t('sla')}</h2>
+        {detail.sla.firstResponseBreached === null && detail.sla.resolutionBreached === null ? (
+          <p className="muted">{t('slaUnknown')}</p>
+        ) : (
+          <ul>
+            <li>First response hours: {detail.sla.firstResponseHours?.toFixed(2) ?? '—'}</li>
+            <li>First response breached: {String(detail.sla.firstResponseBreached)}</li>
+            <li>Resolution hours: {detail.sla.resolutionHours?.toFixed(2) ?? '—'}</li>
+            <li>Resolution breached: {String(detail.sla.resolutionBreached)}</li>
+          </ul>
+        )}
+      </section>
+      <section className="mt-6">
+        <h2>{t('events')}</h2>
+        <ul className="stack-list">
+          {detail.events.map((event) => (
+            <li key={event.id}>
+              {event.previousStatus ?? '∅'} → {event.newStatus}
+              {event.reason ? ` — ${event.reason}` : ''}
+              <span className="muted"> · {event.visibility}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {conversation.status === 'ok' ? (
+        <section className="mt-6">
+          <h2>{t('messagesTitle')}</h2>
+          <ul className="stack-list">
+            {conversation.messages.map((message) => (
+              <li key={message.id} className={message.visibility === 'internal' ? 'internal-note' : undefined}>
+                <p>{message.body}</p>
+                <p className="muted">{message.visibility} · {message.createdAt.toISOString()}</p>
+              </li>
+            ))}
+          </ul>
+          {conversation.canPost ? (
+            <form action={postConversationMessageAction} className="journey-form mt-4">
+              <input type="hidden" name="conversationId" value={detail.ticket.conversationId} />
+              <textarea name="body" required maxLength={4000} rows={4} />
+              {detail.isStaff ? (
+                <label>
+                  <input type="checkbox" name="visibility" value="internal" /> {t('internalNote')}
+                </label>
+              ) : null}
+              <button type="submit" className="primary">{t('postMessage')}</button>
+            </form>
+          ) : null}
+          <p className="mt-2">
+            <Link href={`/messages/${detail.ticket.conversationId}`} className="text-link">Open conversation</Link>
+          </p>
+        </section>
+      ) : null}
+      {detail.isStaff ? (
+        <form action={transitionSupportTicketAction} className="journey-form dash-panel mt-6">
+          <input type="hidden" name="ticketId" value={detail.ticket.id} />
+          <div className="field">
+            <label htmlFor="newStatus">{t('status')}</label>
+            <select id="newStatus" name="newStatus" defaultValue="IN_PROGRESS">
+              <option value="OPEN">OPEN</option>
+              <option value="ASSIGNED">ASSIGNED</option>
+              <option value="IN_PROGRESS">IN_PROGRESS</option>
+              <option value="WAITING_FOR_CUSTOMER">WAITING_FOR_CUSTOMER</option>
+              <option value="ESCALATED">ESCALATED</option>
+              <option value="RESOLVED">RESOLVED</option>
+              <option value="CLOSED">CLOSED</option>
+              <option value="REOPENED">REOPENED</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="reason">Reason</label>
+            <input id="reason" name="reason" maxLength={1000} />
+          </div>
+          <button type="submit" className="primary">Update ticket</button>
+        </form>
+      ) : null}
+    </DashboardShell>
+  );
+}

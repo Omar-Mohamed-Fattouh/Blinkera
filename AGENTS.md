@@ -1,29 +1,29 @@
 # AGENTS.md
 
-Blinkera is an AI-powered managed B2B marketplace and business brokerage platform. The product and engineering authority is the [master directive](docs/prompts/blinkera-master-engineering-directive.md). Stack deviations from the directive text are recorded in [architecture decisions](docs/architecture/DECISIONS.md).
+Blinkera is an AI-powered managed B2B marketplace and business brokerage platform.
 
 ## Progress sources of truth
 
-- [PROJECT_STATUS.md](docs/progress/PROJECT_STATUS.md)
-- [NEXT_TASKS.md](docs/progress/NEXT_TASKS.md)
-- [IMPLEMENTATION_LOG.md](docs/progress/IMPLEMENTATION_LOG.md)
-- [REQUIREMENTS_CHECKLIST.md](docs/progress/REQUIREMENTS_CHECKLIST.md)
-- Legacy cycle notes: [roadmap.md](docs/progress/roadmap.md)
+- [BLINKERA_MASTER_EXECUTION.md](BLINKERA_MASTER_EXECUTION.md) — persistent execution plan and progress
+- [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) — target architecture
+- Supporting ADRs: [docs/architecture/DECISIONS.md](docs/architecture/DECISIONS.md)
 
-Use the [continue-project prompt](.github/prompts/continue-project.prompt.md) to resume the next incomplete phase.
+Use the master execution file at the start of every session. Do not create competing roadmaps.
 
 ## Engineering loop
 
 PLAN → INSPECT → IMPLEMENT → TEST → VERIFY → REVIEW → DOCUMENT → NEXT TASK.
 
-Work in complete, verifiable vertical slices. Do not generate decorative pages or claim features that lack working, tested behavior. Update progress docs after each cycle. Run relevant quality gates before marking work complete.
+Work in complete, verifiable vertical slices. Do not generate decorative pages or claim features that lack working, tested behavior. Update the master execution file after each cycle. Run relevant quality gates before marking work complete.
 
 ## Project guardrails
 
 - Strict TypeScript; separate UI, domain, and infrastructure.
+- Four architectural directories: `frontend/`, `backend/`, `ai/`, `database/`.
+- Shared libraries may live under `packages/` (`auth`, `config`, `contracts`, `domain`, `worker`).
 - Validate untrusted input at every server boundary.
 - Enforce authentication, authorization, and tenant isolation on the server.
-- Target topology: Next.js web + NestJS API + worker (ADR 0004). Persist with Drizzle (ADR 0005). Identity via Better Auth (ADR 0007).
+- Target topology: Next.js web + NestJS API + worker. Persist with Drizzle. Identity via Better Auth.
 - Keep prompts versioned; validate AI outputs; require approval before publishing or awarding.
 - Never label deterministic/demo behavior as AI, production data, or a completed integration.
 - Never commit credentials or hide errors behind success-shaped fallbacks.

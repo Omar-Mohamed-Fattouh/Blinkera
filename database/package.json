@@ -1,0 +1,62 @@
+{
+  "name": "@blinkera/database",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./access": "./src/access.ts",
+    "./analysis": "./src/analysis.ts",
+    "./catalog": "./src/catalog.ts",
+    "./commerce": "./src/commerce.ts",
+    "./conversations": "./src/conversations.ts",
+    "./support-tickets": "./src/support-tickets.ts",
+    "./commerce-transactions": "./src/commerce-transactions.ts",
+    "./payments": "./src/payments.ts",
+    "./payouts": "./src/payouts.ts",
+    "./disputes": "./src/disputes.ts",
+    "./opportunities": "./src/opportunities.ts",
+    "./projects": "./src/projects.ts",
+    "./proposals": "./src/proposals.ts",
+    "./proposal-ranking": "./src/proposal-ranking.ts",
+    "./negotiations": "./src/negotiations.ts",
+    "./notifications": "./src/notifications.ts",
+    "./providers": "./src/providers.ts",
+    "./provider-portfolio": "./src/provider-portfolio.ts",
+    "./provider-documents": "./src/provider-documents.ts",
+    "./provider-overview": "./src/provider-overview.ts",
+    "./provider-public": "./src/provider-public.ts",
+    "./provider-recommendations": "./src/provider-recommendations.ts",
+    "./provider-reviews": "./src/provider-reviews.ts",
+    "./ceo-intelligence": "./src/ceo-intelligence.ts",
+    "./ai-discovery": "./src/ai-discovery.ts",
+    "./ai-platform": "./src/ai-platform.ts",
+    "./blueprint-project": "./src/blueprint-project.ts",
+    "./requirements": "./src/requirements.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate --config drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:seed-platform-owner": "tsx scripts/seed-platform-owner.ts",
+    "db:seed-demo-marketplace": "tsx scripts/seed-demo-marketplace.ts",
+    "db:seed-synthetic-pe8": "tsx scripts/seed-synthetic-pe8.ts",
+    "lint": "eslint src scripts drizzle.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blinkera/ai": "workspace:*",
+    "@blinkera/config": "workspace:*",
+    "@blinkera/domain": "workspace:*",
+    "better-auth": "1.7.18",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "dotenv": "^17.2.3",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15"
+  }
+}

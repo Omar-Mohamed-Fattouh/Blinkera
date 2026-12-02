@@ -1,7 +1,9 @@
-import { Controller, Get, Inject, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -34,6 +36,27 @@ export class ProposalsController {
       userId: request.blinkeraUser!.id,
       organizationId: request.blinkeraSession?.activeOrganizationId,
       limit
+    });
+  }
+
+  @Post(':proposalId/submit')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Submit a provider proposal draft for a matched published opportunity (Nest write domain).'
+  })
+  @ApiBadRequestResponse({ description: 'Invalid transition or payload.' })
+  @ApiNotFoundResponse({ description: 'Proposal not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or opportunity:respond denied.' })
+  submitProposal(
+    @Req() request: AuthenticatedRequest,
+    @Param('proposalId') proposalId: string
+  ) {
+    return this.proposals.submitForActiveProvider({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      proposalId
     });
   }
 }

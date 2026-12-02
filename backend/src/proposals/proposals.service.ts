@@ -1,6 +1,6 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { isProposalStatus, type ProposalStatus } from '@blinkera/domain/proposals';
-import { listProviderProposals, listProposalsForOps } from '@blinkera/database/proposals';
+import { listProviderProposals, listProposalsForOps, submitProposal } from '@blinkera/database/proposals';
 import { DatabaseService } from '../database/database.service.js';
 
 @Injectable()
@@ -79,6 +79,46 @@ export class ProposalsService {
         projectName: row.projectName,
         providerName: row.providerName
       }))
+    };
+  }
+
+  async submitForActiveProvider(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    proposalId: string;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active provider organization first.');
+    }
+    const proposalId = input.proposalId.trim();
+    if (!proposalId) {
+      throw new BadRequestException('proposalId is required.');
+    }
+
+    const result = await submitProposal(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      proposalId
+    });
+
+    if (result.status === 'forbidden' || result.status === 'not_authorized') {
+      throw new ForbiddenException('This organization cannot submit that proposal.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Proposal not found.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Proposal cannot be submitted from its current status.');
+    }
+    if (result.status !== 'submitted') {
+      throw new BadRequestException('Proposal could not be submitted.');
+    }
+
+    return {
+      status: 'submitted' as const,
+      source: 'nest' as const,
+      organizationId: input.organizationId,
+      proposalId
     };
   }
 }

@@ -1,13 +1,15 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProposalsService } from './proposals.service.js';
 
 const listProviderProposals = vi.hoisted(() => vi.fn());
 const listProposalsForOps = vi.hoisted(() => vi.fn());
+const submitProposal = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/proposals', () => ({
   listProviderProposals,
-  listProposalsForOps
+  listProposalsForOps,
+  submitProposal
 }));
 
 describe('ProposalsService', () => {
@@ -19,6 +21,7 @@ describe('ProposalsService', () => {
   beforeEach(() => {
     listProviderProposals.mockReset();
     listProposalsForOps.mockReset();
+    submitProposal.mockReset();
     service = new ProposalsService(database as never);
   });
 
@@ -100,5 +103,36 @@ describe('ProposalsService', () => {
       total: 1,
       rows: [{ id: 'prop-ops-1', status: 'submitted', providerName: 'Provider Co' }]
     });
+  });
+
+  it('rejects submit without active organization', async () => {
+    await expect(service.submitForActiveProvider({
+      userId: 'user-1',
+      organizationId: null,
+      proposalId: 'prop-1'
+    })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('submits a provider proposal draft', async () => {
+    submitProposal.mockResolvedValue({ status: 'submitted' });
+    await expect(service.submitForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      proposalId: 'prop-1'
+    })).resolves.toEqual({
+      status: 'submitted',
+      source: 'nest',
+      organizationId: 'org-provider',
+      proposalId: 'prop-1'
+    });
+  });
+
+  it('maps invalid transition to BadRequestException', async () => {
+    submitProposal.mockResolvedValue({ status: 'invalid_transition' });
+    await expect(service.submitForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      proposalId: 'prop-1'
+    })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

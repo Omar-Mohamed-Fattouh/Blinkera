@@ -1,6 +1,8 @@
-import { Controller, Get, Inject, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiOperation,
   ApiQuery,
@@ -34,6 +36,36 @@ export class ProjectsController {
       userId: request.blinkeraUser!.id,
       organizationId: request.blinkeraSession?.activeOrganizationId,
       limit
+    });
+  }
+
+  @Post()
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Create a private project draft for the active customer organization (Nest write domain).'
+  })
+  @ApiCreatedResponse({ description: 'Project draft created.' })
+  @ApiBadRequestResponse({ description: 'Invalid project payload.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or project:create denied.' })
+  createProject(
+    @Req() request: AuthenticatedRequest,
+    @Body()
+    body: {
+      name?: string;
+      objective?: string;
+      budget?: string;
+      deadline?: string;
+    }
+  ) {
+    return this.projects.createForActiveOrganization({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      name: body?.name ?? '',
+      objective: body?.objective ?? '',
+      budget: body?.budget,
+      deadline: body?.deadline
     });
   }
 }

@@ -1,11 +1,13 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsService } from './projects.service.js';
 
 const listProjects = vi.hoisted(() => vi.fn());
+const createProject = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/projects', () => ({
-  listProjects
+  listProjects,
+  createProject
 }));
 
 describe('ProjectsService', () => {
@@ -16,6 +18,7 @@ describe('ProjectsService', () => {
 
   beforeEach(() => {
     listProjects.mockReset();
+    createProject.mockReset();
     service = new ProjectsService(database as never);
   });
 
@@ -76,5 +79,56 @@ describe('ProjectsService', () => {
       userId: 'user-1',
       organizationId: 'org-1'
     })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects create when objective is too short', async () => {
+    await expect(service.createForActiveOrganization({
+      userId: 'user-1',
+      organizationId: 'org-1',
+      name: 'Line upgrade',
+      objective: 'too short'
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(createProject).not.toHaveBeenCalled();
+  });
+
+  it('creates a project draft for the active organization', async () => {
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+    createProject.mockResolvedValue({
+      status: 'created',
+      project: {
+        id: 'proj-2',
+        name: 'Line upgrade',
+        objective: 'Need packaging equipment for Q2 launch.',
+        budget: 'EGP 250000',
+        deadline: '90 days',
+        status: 'draft',
+        createdAt,
+        updatedAt
+      }
+    });
+
+    await expect(service.createForActiveOrganization({
+      userId: 'user-1',
+      organizationId: 'org-1',
+      name: 'Line upgrade',
+      objective: 'Need packaging equipment for Q2 launch.',
+      budget: 'EGP 250000',
+      deadline: '90 days'
+    })).resolves.toEqual({
+      status: 'created',
+      source: 'nest',
+      organizationId: 'org-1',
+      project: {
+        id: 'proj-2',
+        name: 'Line upgrade',
+        objective: 'Need packaging equipment for Q2 launch.',
+        budget: 'EGP 250000',
+        deadline: '90 days',
+        status: 'draft',
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString()
+      }
+    });
   });
 });

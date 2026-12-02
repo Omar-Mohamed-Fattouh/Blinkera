@@ -1044,6 +1044,7 @@ export const supportTickets = pgTable('support_tickets', {
   opportunityId: uuid('opportunity_id').references(() => opportunities.id, { onDelete: 'restrict' }),
   proposalId: uuid('proposal_id').references(() => proposals.id, { onDelete: 'restrict' }),
   agreementId: uuid('agreement_id').references(() => agreements.id, { onDelete: 'restrict' }),
+  commerceTransactionId: uuid('commerce_transaction_id'),
   preferredContactMethod: varchar('preferred_contact_method', { length: 40 }).notNull().default('in_app'),
   firstResponseAt: timestamp('first_response_at', { withTimezone: true }),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
@@ -1101,13 +1102,16 @@ export const commissionOverrides = pgTable('commission_overrides', {
   percentageRate: varchar('percentage_rate', { length: 32 }),
   fixedAmount: varchar('fixed_amount', { length: 32 }),
   reason: varchar('reason', { length: 1000 }).notNull(),
-  approvedByUserId: text('approved_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  status: varchar('status', { length: 32 }).notNull().default('pending'),
+  requestedByUserId: text('requested_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  approvedByUserId: text('approved_by_user_id').references(() => user.id, { onDelete: 'restrict' }),
   effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
   effectiveTo: timestamp('effective_to', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('commission_overrides_policy_idx').on(table.policyId),
-  check('commission_overrides_kind_check', sql`${table.kind} in (${commissionPolicyKindSql})`)
+  check('commission_overrides_kind_check', sql`${table.kind} in (${commissionPolicyKindSql})`),
+  check('commission_overrides_status_check', sql`${table.status} in ('pending', 'approved', 'rejected')`)
 ]);
 
 export const commissionCalculations = pgTable('commission_calculations', {
@@ -1375,6 +1379,20 @@ export const reconciliationRecords = pgTable('reconciliation_records', {
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 });
+
+export const paymentMethods = pgTable('payment_methods', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: text('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  label: varchar('label', { length: 120 }).notNull(),
+  methodType: varchar('method_type', { length: 40 }).notNull(),
+  detailsMasked: varchar('details_masked', { length: 200 }).notNull().default(''),
+  isDefault: boolean('is_default').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('payment_methods_org_idx').on(table.organizationId, table.active)
+]);
 
 export const buyerProfiles = pgTable('buyer_profiles', {
   organizationId: text('organization_id').primaryKey().references(() => organization.id, { onDelete: 'cascade' }),

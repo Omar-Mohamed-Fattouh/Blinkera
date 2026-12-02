@@ -188,18 +188,44 @@ export default async function BlinkeraCeoPage({
       <section className="dash-panel mt-6">
         <h2>{t('ledgerTitle')}</h2>
         <p className="notice">{ledger.honesty}</p>
+        <h3>{t('earnedCommission')}</h3>
         {ledger.entryCount === 0 ? (
           <p className="muted">{t('ledgerEmpty')}</p>
         ) : (
           <ul className="summary-list">
             <li>{t('ledgerEntries')}: {ledger.entryCount}</li>
             {ledger.byCurrency.map((row) => (
-              <li key={row.currency}>
+              <li key={`earned-${row.currency}`}>
                 {row.currency}: {row.totalAmount} ({row.entryCount} {t('ledgerEntries')})
               </li>
             ))}
           </ul>
         )}
+        <h3>{t('recordedGmv')}</h3>
+        {ledger.gmvByCurrency.length === 0 ? (
+          <p className="muted">{t('gmvEmpty')}</p>
+        ) : (
+          <ul className="summary-list">
+            {ledger.gmvByCurrency.map((row) => (
+              <li key={`gmv-${row.currency}`}>
+                {row.currency}: {row.totalAmount} ({row.entryCount} {t('ledgerEntries')})
+              </li>
+            ))}
+          </ul>
+        )}
+        <h3>{t('collectedReceipts')}</h3>
+        {ledger.collectedByCurrency.length === 0 ? (
+          <p className="muted">{t('collectedEmpty')}</p>
+        ) : (
+          <ul className="summary-list">
+            {ledger.collectedByCurrency.map((row) => (
+              <li key={`collected-${row.currency}`}>
+                {row.currency}: {row.totalAmount} ({row.entryCount} {t('ledgerEntries')})
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted">{ledger.earnedVsCollectedNote}</p>
       </section>
 
       {snapshot.insights ? (

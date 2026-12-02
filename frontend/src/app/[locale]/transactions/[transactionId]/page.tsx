@@ -106,6 +106,12 @@ export default async function TransactionDetailPage({
       </section>
 
       <div className="dash-action-buttons mt-6">
+        <Link
+          className="button ghost"
+          href={`/support/new?commerceTransactionId=${transactionId}&agreementId=${detail.transaction.agreementId}`}
+        >
+          {t('newTicket')}
+        </Link>
         <form action={transitionTransactionAction}>
           <input type="hidden" name="transactionId" value={transactionId} />
           <select name="newStatus" defaultValue="ACTIVE">

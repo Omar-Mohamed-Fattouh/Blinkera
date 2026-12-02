@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canDownloadMessageAttachment,
   canExternalParticipantSeeMessage,
   evaluateChatUnlock
 } from '../packages/domain/src/conversations';
@@ -10,6 +11,37 @@ describe('CFM access boundaries', () => {
     expect(canExternalParticipantSeeMessage('internal', true)).toBe(false);
     expect(canExternalParticipantSeeMessage('customer_visible', true)).toBe(true);
     expect(canExternalParticipantSeeMessage('internal', false)).toBe(true);
+  });
+
+  it('denies attachment download without conversation access or for internal visibility to externals', () => {
+    expect(
+      canDownloadMessageAttachment({
+        conversationAccessOk: false,
+        messageVisibility: 'customer_visible',
+        viewerIsExternal: true
+      })
+    ).toBe(false);
+    expect(
+      canDownloadMessageAttachment({
+        conversationAccessOk: true,
+        messageVisibility: 'internal',
+        viewerIsExternal: true
+      })
+    ).toBe(false);
+    expect(
+      canDownloadMessageAttachment({
+        conversationAccessOk: true,
+        messageVisibility: 'internal',
+        viewerIsExternal: false
+      })
+    ).toBe(true);
+    expect(
+      canDownloadMessageAttachment({
+        conversationAccessOk: true,
+        messageVisibility: 'customer_visible',
+        viewerIsExternal: true
+      })
+    ).toBe(true);
   });
 
   it('denies locked chat posting before selection even with ops-looking client flags', () => {

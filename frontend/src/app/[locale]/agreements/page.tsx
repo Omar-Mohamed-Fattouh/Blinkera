@@ -7,6 +7,7 @@ import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import { submitProviderReviewAction } from '@/lib/server/agreement-actions';
+import { acceptFeeTermsAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -106,6 +107,16 @@ export default async function AgreementsPage({
                   <div className="dash-action-buttons mt-2">
                     <Link className="button ghost" href={`/support/new?agreementId=${row.id}`}>Support ticket</Link>
                   </div>
+                  <form action={acceptFeeTermsAction} className="journey-form mt-2">
+                    <input type="hidden" name="agreementId" value={row.id} />
+                    <input
+                      name="feeSummary"
+                      required
+                      defaultValue="Progressive / policy fees acknowledged — not legal advice."
+                      aria-label="Fee summary"
+                    />
+                    <button type="submit" className="button ghost">Accept fee terms</button>
+                  </form>
                   {row.status === 'recorded' ? (
                     <form action={submitProviderReviewAction} className="ops-req-form mt-4">
                       <input type="hidden" name="agreementId" value={row.id} />

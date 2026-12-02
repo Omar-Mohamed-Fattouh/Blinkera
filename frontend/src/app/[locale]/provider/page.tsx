@@ -153,18 +153,21 @@ export default async function ProviderProfilePage({
         <p className="notice">{t('noProfile')}</p>
       )}
 
-      {canManage && transitions.length > 0 ? (
-        <div className="dash-action-buttons">
-          {transitions.map((status) => (
-            <form key={status} action={transitionProviderProfileAction}>
-              <input type="hidden" name="status" value={status} />
-              <button className="ghost" type="submit">
-                {status === 'listed' ? t('listDirectory') : t('unlistDirectory')}
-              </button>
-            </form>
-          ))}
-        </div>
-      ) : null}
+      <div className="dash-action-buttons">
+        <Link className="button ghost" href="/support/new">
+          Support ticket
+        </Link>
+        {canManage && transitions.length > 0
+          ? transitions.map((status) => (
+              <form key={status} action={transitionProviderProfileAction}>
+                <input type="hidden" name="status" value={status} />
+                <button className="ghost" type="submit">
+                  {status === 'listed' ? t('listDirectory') : t('unlistDirectory')}
+                </button>
+              </form>
+            ))
+          : null}
+      </div>
 
       {canManage ? (
         <form action={saveProviderProfileAction} className="ops-req-form">

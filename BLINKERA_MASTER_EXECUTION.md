@@ -133,6 +133,7 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | CFM-11 | Finance + CEO dashboard wiring | **COMPLETED** (GMV vs earned vs collected) |
 | CFM-12 | Hardening + GitHub push | **COMPLETED** |
 | CFM-13 | Gap closure vs full prompt (attachments ACL, filters, disputes UI, profiles, refunds, audit events, i18n AR, IDOR tests, migration `0027`) | **COMPLETED** |
+| CFM-14 | Residual prompt closure (download route, fee terms, prefs, reconciliation, payment methods, override workflow, unlock policy UI, SLA upsert, CEO GMV/collected, deep links, migration `0028`) | **COMPLETED** |
 
 **Reuse:** negotiation threads, notifications, clarifications, flat commission/ledger, agreements, work history/reviews, CEO ledger reads, Admin≠CEO seats.  
 **Gaps closed by CFM:** unified inbox, tickets/SLA, unlock policy, progressive tiers, transactions/milestones, sandbox payments, payouts, support/finance roles, buyer profiles, disputes detail, ops filters, commercial audit events, multi-dimension reviews, AR CFM strings.
@@ -142,8 +143,8 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | Field | Value |
 |---|---|
 | Current phase | **CFM — Communication, Financial & Transaction Management** |
-| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-11 (migration `0026_cfm_foundation`) |
-| In progress | CFM-12 push + residual hardening; AI-10 / PE-10 residual |
+| Completed | PE-1…PE-9; AI-1…AI-9; CFM-1…CFM-14 (migrations `0026`–`0028`) |
+| In progress | AI-10 / PE-10 residual |
 | Blocked | Production synthetic reset (forbidden by design); live Paymob (not configured) |
 | Last verified state | 2026-12-02: CFM domain/repos/UI + progressive commission tests green |
 | Next exact task | Apply migration `0026` on running Postgres; push branch to GitHub |

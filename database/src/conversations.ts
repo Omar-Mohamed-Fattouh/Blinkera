@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
+  canDownloadMessageAttachment,
   canExternalParticipantSeeMessage,
   canPostToConversationStatus,
   evaluateChatUnlock,
@@ -261,7 +262,7 @@ export async function listConversationsForOrganization<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; organizationId: string; limit?: number }
+  input: { userId: string; organizationId: string; limit?: number; query?: string | null }
 ) {
   const membership = await authorizeOrganizationAction(db, {
     userId: input.userId,
@@ -272,6 +273,7 @@ export async function listConversationsForOrganization<
     return { status: 'forbidden' as const };
   }
 
+  const q = input.query?.trim();
   const rows = await db
     .select()
     .from(conversations)
@@ -280,7 +282,13 @@ export async function listConversationsForOrganization<
         eq(conversations.organizationId, input.organizationId),
         eq(conversations.counterpartyOrganizationId, input.organizationId)
       ),
-      sql`${conversations.type} <> 'INTERNAL_OPERATIONS'`
+      sql`${conversations.type} <> 'INTERNAL_OPERATIONS'`,
+      q
+        ? or(
+            sql`${conversations.subject} ilike ${`%${q}%`}`,
+            sql`${conversations.type} ilike ${`%${q}%`}`
+          )
+        : undefined
     ))
     .orderBy(desc(conversations.updatedAt))
     .limit(input.limit ?? 50);
@@ -347,11 +355,19 @@ export async function getConversationDetail<
         .where(inArray(messageAttachments.messageId, messageIds))
     : [];
 
+  const reads = messageIds.length
+    ? await db
+        .select()
+        .from(messageReads)
+        .where(inArray(messageReads.messageId, messageIds))
+    : [];
+
   return {
     status: 'ok' as const,
     conversation: access.conversation,
     messages: visible,
     attachments,
+    reads,
     canPost: access.canPost,
     canSeeInternal: access.canSeeInternal
   };
@@ -698,7 +714,13 @@ export async function getMessageAttachmentForDownload<
   if (access.status !== 'ok') {
     return { status: 'forbidden' as const };
   }
-  if (message.visibility === 'internal' && access.isExternal) {
+  if (
+    !canDownloadMessageAttachment({
+      conversationAccessOk: true,
+      messageVisibility: message.visibility as MessageVisibility,
+      viewerIsExternal: access.isExternal
+    })
+  ) {
     return { status: 'forbidden' as const };
   }
 
@@ -833,6 +855,75 @@ async function loadActiveUnlockPolicy<
     .orderBy(desc(chatUnlockPolicies.createdAt))
     .limit(1);
   return policy ?? null;
+}
+
+export async function listChatUnlockPoliciesForOps<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: { userId: string }) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'chat:unlock'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+  const rows = await db
+    .select()
+    .from(chatUnlockPolicies)
+    .orderBy(desc(chatUnlockPolicies.createdAt))
+    .limit(20);
+  return { status: 'ok' as const, rows };
+}
+
+export async function upsertActiveChatUnlockPolicy<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    version: string;
+    name: string;
+    requireProviderSelected: boolean;
+    requireProposalAccepted: boolean;
+    requireAgreementRecorded: boolean;
+    requireInitialPayment: boolean;
+    requireOpsApproval: boolean;
+    allowShortlistClarification: boolean;
+    completedReadOnly: boolean;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'chat:unlock'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  await db.update(chatUnlockPolicies).set({ active: false }).where(eq(chatUnlockPolicies.active, true));
+
+  const [policy] = await db
+    .insert(chatUnlockPolicies)
+    .values({
+      version: input.version.slice(0, 40) || 'cfm-unlock-v1',
+      name: input.name.slice(0, 120) || 'Active unlock policy',
+      requireProviderSelected: input.requireProviderSelected,
+      requireProposalAccepted: input.requireProposalAccepted,
+      requireAgreementRecorded: input.requireAgreementRecorded,
+      requireInitialPayment: input.requireInitialPayment,
+      requireOpsApproval: input.requireOpsApproval,
+      allowShortlistClarification: input.allowShortlistClarification,
+      completedReadOnly: input.completedReadOnly,
+      active: true,
+      createdByUserId: input.userId
+    })
+    .returning();
+
+  return { status: 'ok' as const, policy };
 }
 
 export async function syncBuyerProviderUnlockFromState<

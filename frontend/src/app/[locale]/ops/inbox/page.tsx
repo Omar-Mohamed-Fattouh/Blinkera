@@ -8,7 +8,7 @@ import type { SupportTicketPriority, SupportTicketStatus, SupportTeam } from '@b
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
-import { createOpsConversationAction, openDisputeAction } from '@/lib/server/cfm-actions';
+import { createOpsConversationAction, openDisputeAction, upsertSlaTargetAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { requirePlatformSupportWorkspace } from '@/lib/server/workspace-guard';
 
@@ -191,6 +191,26 @@ export default async function OpsInboxPage({
 
       <section className="mt-8">
         <h2>{t('slaTargets')}</h2>
+        <form action={upsertSlaTargetAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="slaPriority">{t('priority')}</label>
+            <select id="slaPriority" name="priority" defaultValue="NORMAL">
+              <option value="LOW">LOW</option>
+              <option value="NORMAL">NORMAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="URGENT">URGENT</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="firstResponseHours">{t('firstResponseHours')}</label>
+            <input id="firstResponseHours" name="firstResponseHours" type="number" required defaultValue="24" />
+          </div>
+          <div className="field">
+            <label htmlFor="resolutionHours">{t('resolutionHours')}</label>
+            <input id="resolutionHours" name="resolutionHours" type="number" required defaultValue="72" />
+          </div>
+          <button type="submit" className="primary">{t('updateSla')}</button>
+        </form>
         {sla.status !== 'ok' ? (
           <p className="muted">{t('slaUnknown')}</p>
         ) : (

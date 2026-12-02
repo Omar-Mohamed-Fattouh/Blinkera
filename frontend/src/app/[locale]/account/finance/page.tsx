@@ -2,10 +2,12 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listCommerceTransactionsForOrganization } from '@blinkera/database/commerce-transactions';
+import { listPaymentMethodsForOrganization } from '@blinkera/database/payment-methods';
 import { listPayoutsForProvider } from '@blinkera/database/payouts';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import { createPaymentMethodAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
@@ -48,6 +50,10 @@ export default async function AccountFinancePage({
     userId: access.userId,
     organizationId: active.organizationId
   });
+  const methods = await listPaymentMethodsForOrganization(db, {
+    userId: access.userId,
+    organizationId: active.organizationId
+  });
 
   return (
     <DashboardShell
@@ -77,11 +83,44 @@ export default async function AccountFinancePage({
         )}
       </section>
       <section className="mt-6">
-        <h2>Payouts</h2>
+        <h2>{t('paymentMethodsTitle')}</h2>
+        <form action={createPaymentMethodAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="label">{t('methodLabel')}</label>
+            <input id="label" name="label" required defaultValue="Sandbox card" />
+          </div>
+          <div className="field">
+            <label htmlFor="methodType">{t('methodType')}</label>
+            <input id="methodType" name="methodType" required defaultValue="sandbox_card" />
+          </div>
+          <div className="field">
+            <label htmlFor="detailsMasked">{t('detailsMasked')}</label>
+            <input id="detailsMasked" name="detailsMasked" defaultValue="**** 4242" />
+          </div>
+          <label>
+            <input type="checkbox" name="isDefault" value="1" defaultChecked /> {t('setDefault')}
+          </label>
+          <button type="submit" className="primary">{t('savePaymentMethod')}</button>
+        </form>
+        {methods.status !== 'ok' || methods.rows.length === 0 ? (
+          <p className="muted">{t('emptyPaymentMethods')}</p>
+        ) : (
+          <ul className="stack-list">
+            {methods.rows.map((method) => (
+              <li key={method.id}>
+                {method.label} · {method.methodType} · {method.detailsMasked}
+                {method.isDefault ? ' · default' : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="mt-6">
+        <h2>{t('payoutsTitle')}</h2>
         {payouts.status === 'forbidden' ? (
           <p className="muted">Payouts appear for provider organizations only.</p>
         ) : payouts.status !== 'ok' || payouts.rows.length === 0 ? (
-          <p className="muted">No payout records.</p>
+          <p className="muted">{t('emptyPayouts')}</p>
         ) : (
           <ul className="stack-list">
             {payouts.rows.map((payout) => (
@@ -93,9 +132,10 @@ export default async function AccountFinancePage({
           </ul>
         )}
       </section>
-      <p className="mt-6">
+      <div className="dash-action-buttons mt-6">
         <Link href="/support/new" className="button ghost">{t('newTicket')}</Link>
-      </p>
+        <Link href="/account/preferences" className="button ghost">{t('preferencesTitle')}</Link>
+      </div>
     </DashboardShell>
   );
 }

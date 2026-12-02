@@ -16,7 +16,7 @@ export default async function MessagesIndexPage({
   searchParams
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; q?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -39,9 +39,18 @@ export default async function MessagesIndexPage({
   const orgList = await listConversationsForOrganization(db, {
     userId: access.userId,
     organizationId: active.organizationId,
-    limit: 50
+    limit: 50,
+    query: query.q || null
   });
   const rows = staffList.status === 'ok' ? staffList.rows : orgList.status === 'ok' ? orgList.rows : [];
+  const filtered =
+    staffList.status === 'ok' && query.q
+      ? rows.filter(
+          (row) =>
+            row.subject?.toLowerCase().includes(query.q!.toLowerCase()) ||
+            row.type.toLowerCase().includes(query.q!.toLowerCase())
+        )
+      : rows;
 
   return (
     <DashboardShell
@@ -54,11 +63,18 @@ export default async function MessagesIndexPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {rows.length === 0 ? (
+      <form method="get" className="journey-form dash-panel mb-6">
+        <div className="field">
+          <label htmlFor="q">{t('search')}</label>
+          <input id="q" name="q" defaultValue={query.q ?? ''} />
+        </div>
+        <button type="submit" className="button ghost">{t('applyFilters')}</button>
+      </form>
+      {filtered.length === 0 ? (
         <p className="muted">{t('emptyMessages')}</p>
       ) : (
         <ul className="stack-list">
-          {rows.map((conversation) => (
+          {filtered.map((conversation) => (
             <li key={conversation.id}>
               <Link href={`/messages/${conversation.id}`} className="text-link">
                 {conversation.subject || conversation.type}

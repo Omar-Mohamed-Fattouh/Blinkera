@@ -296,6 +296,9 @@ export default async function AdminOpportunityDetailPage({
       </section>
 
       <div className="dash-action-buttons">
+        <Link className="button ghost" href={`/support/new?opportunityId=${opportunityId}`}>
+          Support ticket
+        </Link>
         <Link className="button ghost" href="/admin">{t('backAdmin')}</Link>
         <Link className="button ghost" href="/admin/opportunities">{t('allOpportunities')}</Link>
         <Link className="button ghost" href="/admin/proposals">{t('allProposals')}</Link>

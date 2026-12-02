@@ -121,6 +121,9 @@ export default async function PublicProviderProfilePage({
       </p>
 
       <div className="dash-action-buttons mt-6">
+        <Link href="/support/new" className="button ghost">
+          Support ticket
+        </Link>
         <Link href="/providers" className="button ghost">{t('backDirectory')}</Link>
       </div>
     </AuthShell>

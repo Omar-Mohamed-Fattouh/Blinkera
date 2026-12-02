@@ -398,6 +398,9 @@ export default async function AdminProposalDetailPage({
       ) : null}
 
       <div className="dash-action-buttons mt-6">
+        <Link href={`/support/new?proposalId=${proposalId}`} className="button ghost">
+          Support ticket
+        </Link>
         <Link href="/admin/proposals" className="button ghost">{t('allProposals')}</Link>
         <Link href={`/admin/opportunities/${result.opportunityId}`} className="button ghost">
           {t('backToOpportunity')}

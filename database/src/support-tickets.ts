@@ -54,6 +54,7 @@ export async function createSupportTicket<
     opportunityId?: string | null;
     proposalId?: string | null;
     agreementId?: string | null;
+    commerceTransactionId?: string | null;
     preferredContactMethod?: string;
   }
 ) {
@@ -106,6 +107,7 @@ export async function createSupportTicket<
       opportunityId: input.opportunityId ?? null,
       proposalId: input.proposalId ?? null,
       agreementId: input.agreementId ?? null,
+      commerceTransactionId: input.commerceTransactionId ?? null,
       preferredContactMethod: input.preferredContactMethod ?? 'in_app'
     })
     .returning();
@@ -256,6 +258,68 @@ export async function listSlaTargets<
   }
   const rows = await db.select().from(slaTargets).orderBy(asc(slaTargets.priority));
   return { status: 'ok' as const, rows };
+}
+
+export async function upsertSlaTarget<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    priority: SupportTicketPriority;
+    firstResponseHours: number;
+    resolutionHours: number;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'support:ticket:act'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+  if (
+    !Number.isFinite(input.firstResponseHours) ||
+    !Number.isFinite(input.resolutionHours) ||
+    input.firstResponseHours <= 0 ||
+    input.resolutionHours <= 0
+  ) {
+    return { status: 'invalid' as const };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(slaTargets)
+    .where(eq(slaTargets.priority, input.priority))
+    .limit(1);
+
+  if (existing) {
+    const [row] = await db
+      .update(slaTargets)
+      .set({
+        firstResponseHours: Math.round(input.firstResponseHours),
+        resolutionHours: Math.round(input.resolutionHours),
+        active: true,
+        updatedByUserId: input.userId,
+        updatedAt: new Date()
+      })
+      .where(eq(slaTargets.id, existing.id))
+      .returning();
+    return { status: 'ok' as const, target: row };
+  }
+
+  const [row] = await db
+    .insert(slaTargets)
+    .values({
+      priority: input.priority,
+      firstResponseHours: Math.round(input.firstResponseHours),
+      resolutionHours: Math.round(input.resolutionHours),
+      updatedByUserId: input.userId
+    })
+    .returning();
+  return { status: 'ok' as const, target: row };
 }
 
 export async function getSupportTicketDetail<

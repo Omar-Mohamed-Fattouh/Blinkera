@@ -235,11 +235,81 @@ export async function createCommissionOverrideForFinance<
       percentageRate: input.percentageRate ? normalizeMoneyAmount(input.percentageRate) : null,
       fixedAmount: input.fixedAmount ? normalizeMoneyAmount(input.fixedAmount) : null,
       reason: input.reason.trim(),
-      approvedByUserId: input.userId
+      status: 'pending',
+      requestedByUserId: input.userId,
+      approvedByUserId: null
     })
     .returning();
 
   return { status: 'created' as const, override: created };
+}
+
+export async function listCommissionOverridesForFinance<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; limit?: number }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const rows = await db
+    .select()
+    .from(commissionOverrides)
+    .orderBy(desc(commissionOverrides.createdAt))
+    .limit(input.limit ?? 50);
+
+  return { status: 'ok' as const, rows };
+}
+
+export async function decideCommissionOverrideForFinance<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; overrideId: string; decision: 'approved' | 'rejected' }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:manage'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(commissionOverrides)
+    .where(eq(commissionOverrides.id, input.overrideId))
+    .limit(1);
+  if (!existing) {
+    return { status: 'not_found' as const };
+  }
+  if (existing.status !== 'pending') {
+    return { status: 'invalid' as const, reason: 'Override is not pending.' };
+  }
+  if (existing.requestedByUserId === input.userId) {
+    return { status: 'invalid' as const, reason: 'Requester cannot approve their own override.' };
+  }
+
+  const [updated] = await db
+    .update(commissionOverrides)
+    .set({
+      status: input.decision,
+      approvedByUserId: input.decision === 'approved' ? input.userId : null
+    })
+    .where(eq(commissionOverrides.id, input.overrideId))
+    .returning();
+
+  return { status: 'ok' as const, override: updated };
 }
 
 export async function snapshotCommissionCalculation<

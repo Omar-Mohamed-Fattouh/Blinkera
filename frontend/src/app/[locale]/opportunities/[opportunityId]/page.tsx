@@ -227,6 +227,9 @@ export default async function ProviderOpportunityDetailPage({
       )}
 
       <div className="dash-action-buttons">
+        <Link className="button ghost" href={`/support/new?opportunityId=${opportunityId}`}>
+          Support ticket
+        </Link>
         <Link className="button ghost" href="/opportunities">{t('back')}</Link>
       </div>
     </DashboardShell>

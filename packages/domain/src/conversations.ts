@@ -144,6 +144,18 @@ export function canExternalParticipantSeeMessage(
   return visibility === 'customer_visible';
 }
 
+/** Attachment download ACL mirrors message visibility for conversation participants. */
+export function canDownloadMessageAttachment(input: {
+  conversationAccessOk: boolean;
+  messageVisibility: MessageVisibility;
+  viewerIsExternal: boolean;
+}): boolean {
+  if (!input.conversationAccessOk) {
+    return false;
+  }
+  return canExternalParticipantSeeMessage(input.messageVisibility, input.viewerIsExternal);
+}
+
 export function canPostToConversationStatus(status: ConversationStatus): boolean {
   return status === 'open';
 }

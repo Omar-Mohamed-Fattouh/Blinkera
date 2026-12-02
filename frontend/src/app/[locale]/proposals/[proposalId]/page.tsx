@@ -234,6 +234,12 @@ export default async function ProposalDetailPage({
         <p className="notice">{t('negotiationEmpty')}</p>
       )}
 
+      <div className="dash-action-buttons mb-6">
+        <Link className="button ghost" href={`/support/new?proposalId=${proposalId}`}>
+          Support ticket
+        </Link>
+      </div>
+
       <h2>{t('versionHistory')}</h2>
       <ul className="summary-list">
         {result.versions.map((version) => (

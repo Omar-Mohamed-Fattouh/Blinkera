@@ -197,6 +197,13 @@
       "when": 1796151058956,
       "tag": "0027_cfm_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796152058956,
+      "tag": "0028_cfm_residual",
+      "breakpoints": true
     }
   ]
 }

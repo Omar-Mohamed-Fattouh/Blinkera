@@ -12,7 +12,8 @@ import {
   postConversationMessage,
   reportConversationMessage,
   setShortlistClarification,
-  syncBuyerProviderUnlockFromState
+  syncBuyerProviderUnlockFromState,
+  upsertActiveChatUnlockPolicy
 } from '@blinkera/database/conversations';
 import { recordCommercialAuditEvent } from '@blinkera/database/commercial-audit';
 import { upsertBuyerProfile } from '@blinkera/database/buyer-profiles';
@@ -24,10 +25,14 @@ import {
 import {
   createCommissionOverrideForFinance,
   createCommissionPolicyForOps,
+  decideCommissionOverrideForFinance,
   ensureDemoProgressiveCommissionPolicy,
   snapshotCommissionCalculation
 } from '@blinkera/database/commerce';
 import { openDispute, transitionDispute } from '@blinkera/database/disputes';
+import { acceptFeeTermsForAgreement } from '@blinkera/database/fee-terms';
+import { upsertNotificationPreferences } from '@blinkera/database/notification-preferences';
+import { createPaymentMethodForOrganization } from '@blinkera/database/payment-methods';
 import {
   approveRefundSandbox,
   createPaymentIntent,
@@ -35,9 +40,11 @@ import {
   requestRefund
 } from '@blinkera/database/payments';
 import { createPayoutDraft, transitionPayout } from '@blinkera/database/payouts';
+import { createReconciliationException } from '@blinkera/database/reconciliation';
 import {
   createSupportTicket,
-  transitionSupportTicket
+  transitionSupportTicket,
+  upsertSlaTarget
 } from '@blinkera/database/support-tickets';
 import { DEMO_PROGRESSIVE_EGP_TIERS } from '@blinkera/domain/commerce';
 import type { CommerceTransactionStatus, MilestoneStatus } from '@blinkera/domain/commerce-transactions';
@@ -78,7 +85,8 @@ export async function createSupportTicketAction(formData: FormData) {
     projectId: String(formData.get('projectId') ?? '') || null,
     opportunityId: String(formData.get('opportunityId') ?? '') || null,
     proposalId: String(formData.get('proposalId') ?? '') || null,
-    agreementId: String(formData.get('agreementId') ?? '') || null
+    agreementId: String(formData.get('agreementId') ?? '') || null,
+    commerceTransactionId: String(formData.get('commerceTransactionId') ?? '') || null
   });
 
   if (result.status !== 'ok') {
@@ -350,6 +358,126 @@ export async function createCommissionOverrideAction(formData: FormData) {
     return;
   }
   await redirectWithMessage('/finance', 'notice', 'flash.overrideSaved');
+}
+
+export async function decideCommissionOverrideAction(formData: FormData) {
+  const access = await requireUser();
+  const result = await decideCommissionOverrideForFinance(db(), {
+    userId: access.userId,
+    overrideId: String(formData.get('overrideId') ?? ''),
+    decision: formData.get('decision') === 'rejected' ? 'rejected' : 'approved'
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/finance', 'notice', 'flash.overrideSaved');
+}
+
+export async function acceptFeeTermsAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+  const result = await acceptFeeTermsForAgreement(db(), {
+    userId: access.userId,
+    organizationId: active.organizationId,
+    agreementId: String(formData.get('agreementId') ?? ''),
+    feeSummary: String(formData.get('feeSummary') ?? '')
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/agreements', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/agreements', 'notice', 'flash.feeTermsAccepted');
+}
+
+export async function saveNotificationPreferencesAction(formData: FormData) {
+  const access = await requireUser();
+  await upsertNotificationPreferences(db(), {
+    userId: access.userId,
+    inAppEnabled: formData.get('inAppEnabled') === '1',
+    emailEnabled: formData.get('emailEnabled') === '1'
+  });
+  await redirectWithMessage('/account/preferences', 'notice', 'flash.preferencesSaved');
+}
+
+export async function createPaymentMethodAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+  const result = await createPaymentMethodForOrganization(db(), {
+    userId: access.userId,
+    organizationId: active.organizationId,
+    label: String(formData.get('label') ?? ''),
+    methodType: String(formData.get('methodType') ?? 'sandbox_card'),
+    detailsMasked: String(formData.get('detailsMasked') ?? ''),
+    isDefault: formData.get('isDefault') === '1'
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/account/finance', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/account/finance', 'notice', 'flash.paymentMethodSaved');
+}
+
+export async function createReconciliationExceptionAction(formData: FormData) {
+  const access = await requireUser();
+  const result = await createReconciliationException(db(), {
+    userId: access.userId,
+    source: String(formData.get('source') ?? 'manual'),
+    externalReference: String(formData.get('externalReference') ?? ''),
+    amount: String(formData.get('amount') ?? ''),
+    currency: String(formData.get('currency') ?? 'EGP'),
+    internalPaymentIntentId: String(formData.get('internalPaymentIntentId') ?? '') || null,
+    notes: String(formData.get('notes') ?? '')
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/finance', 'notice', 'flash.reconciliationSaved');
+}
+
+export async function upsertSlaTargetAction(formData: FormData) {
+  const access = await requireUser();
+  const result = await upsertSlaTarget(db(), {
+    userId: access.userId,
+    priority: String(formData.get('priority') ?? 'NORMAL') as SupportTicketPriority,
+    firstResponseHours: Number(formData.get('firstResponseHours') ?? 24),
+    resolutionHours: Number(formData.get('resolutionHours') ?? 72)
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/ops/inbox', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/ops/inbox', 'notice', 'flash.slaUpdated');
+}
+
+export async function upsertChatUnlockPolicyAction(formData: FormData) {
+  const access = await requireUser();
+  const result = await upsertActiveChatUnlockPolicy(db(), {
+    userId: access.userId,
+    version: String(formData.get('version') ?? 'cfm-unlock-v1'),
+    name: String(formData.get('name') ?? 'Active unlock policy'),
+    requireProviderSelected: formData.get('requireProviderSelected') === '1',
+    requireProposalAccepted: formData.get('requireProposalAccepted') === '1',
+    requireAgreementRecorded: formData.get('requireAgreementRecorded') === '1',
+    requireInitialPayment: formData.get('requireInitialPayment') === '1',
+    requireOpsApproval: formData.get('requireOpsApproval') === '1',
+    allowShortlistClarification: formData.get('allowShortlistClarification') === '1',
+    completedReadOnly: formData.get('completedReadOnly') === '1'
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/finance', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/finance', 'notice', 'flash.unlockPolicySaved');
 }
 
 export async function createTransactionFromAgreementAction(formData: FormData) {

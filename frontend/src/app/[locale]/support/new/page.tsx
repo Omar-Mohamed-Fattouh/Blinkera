@@ -23,6 +23,7 @@ export default async function NewSupportTicketPage({
     opportunityId?: string;
     proposalId?: string;
     agreementId?: string;
+    commerceTransactionId?: string;
   }>;
 }) {
   const { locale } = await params;
@@ -60,6 +61,7 @@ export default async function NewSupportTicketPage({
         <input type="hidden" name="opportunityId" value={query.opportunityId ?? ''} />
         <input type="hidden" name="proposalId" value={query.proposalId ?? ''} />
         <input type="hidden" name="agreementId" value={query.agreementId ?? ''} />
+        <input type="hidden" name="commerceTransactionId" value={query.commerceTransactionId ?? ''} />
         <div className="field">
           <label htmlFor="title">{t('ticketTitle')}</label>
           <input id="title" name="title" required maxLength={200} />

@@ -1,10 +1,11 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { getConversationDetail } from '@blinkera/database/conversations';
+import { getConversationDetail, markConversationRead } from '@blinkera/database/conversations';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import {
+  addAttachmentAction,
   archiveConversationAction,
   postConversationMessageAction,
   reportMessageAction,
@@ -41,14 +42,22 @@ export default async function ConversationPage({
     throw new Error('No identity');
   }
 
-  const detail = await getConversationDetail(
-    getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-    {
+  const orgId = active.status === 'ready' ? active.organizationId : null;
+  const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+
+  const detail = await getConversationDetail(db, {
+    userId: access.userId,
+    conversationId,
+    organizationId: orgId
+  });
+
+  if (detail.status === 'ok') {
+    await markConversationRead(db, {
       userId: access.userId,
       conversationId,
-      organizationId: active.status === 'ready' ? active.organizationId : null
-    }
-  );
+      organizationId: orgId
+    });
+  }
 
   if (detail.status === 'locked') {
     return (
@@ -68,11 +77,21 @@ export default async function ConversationPage({
   }
 
   if (detail.status !== 'ok') {
-    await redirectLocalized('/support');
+    await redirectLocalized('/messages');
     throw new Error('Conversation unavailable');
   }
 
   const isBuyerProvider = detail.conversation.type === 'BUYER_PROVIDER_TRANSACTION';
+  const attachmentsByMessage = new Map<string, typeof detail.attachments>();
+  for (const attachment of detail.attachments) {
+    const list = attachmentsByMessage.get(attachment.messageId) ?? [];
+    list.push(attachment);
+    attachmentsByMessage.set(attachment.messageId, list);
+  }
+  const readsByMessage = new Map<string, number>();
+  for (const read of detail.reads) {
+    readsByMessage.set(read.messageId, (readsByMessage.get(read.messageId) ?? 0) + 1);
+  }
 
   return (
     <DashboardShell
@@ -98,7 +117,33 @@ export default async function ConversationPage({
               {message.isSystemEvent ? ' · system' : ''}
               {' · '}
               {message.createdAt.toISOString()}
+              {readsByMessage.get(message.id)
+                ? ` · ${t('readByCount', { count: readsByMessage.get(message.id) ?? 0 })}`
+                : ''}
             </p>
+            {(attachmentsByMessage.get(message.id) ?? []).map((attachment) => (
+              <p key={attachment.id}>
+                <a className="text-link" href={`/api/attachments/${attachment.id}`}>
+                  {attachment.fileName} ({attachment.mimeType})
+                </a>
+              </p>
+            ))}
+            <form action={reportMessageAction} className="inline-form mt-2">
+              <input type="hidden" name="conversationId" value={conversationId} />
+              <input type="hidden" name="messageId" value={message.id} />
+              <input name="reason" required placeholder={t('reportReason')} />
+              <button type="submit" className="button ghost">{t('reportMessage')}</button>
+            </form>
+            {detail.canPost ? (
+              <form action={addAttachmentAction} className="inline-form mt-2">
+                <input type="hidden" name="conversationId" value={conversationId} />
+                <input type="hidden" name="messageId" value={message.id} />
+                <input name="fileName" required placeholder={t('attachmentFileName')} defaultValue="document.pdf" />
+                <input type="hidden" name="mimeType" value="application/pdf" />
+                <input type="hidden" name="sizeBytes" value="1024" />
+                <button type="submit" className="button ghost">{t('attachMetadata')}</button>
+              </form>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -116,14 +161,6 @@ export default async function ConversationPage({
       ) : (
         <p className="muted mt-6">{t('locked')}</p>
       )}
-      {detail.messages[0] ? (
-        <form action={reportMessageAction} className="journey-form mt-4">
-          <input type="hidden" name="conversationId" value={conversationId} />
-          <input type="hidden" name="messageId" value={detail.messages[0].id} />
-          <input name="reason" required placeholder="Report reason" />
-          <button type="submit" className="button ghost">Report latest message</button>
-        </form>
-      ) : null}
       {isBuyerProvider && detail.canSeeInternal ? (
         <div className="dash-action-buttons mt-6">
           <form action={unlockBuyerProviderChatAction}>

@@ -1,23 +1,32 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { listCommissionPoliciesForOps } from '@blinkera/database/commerce';
+import {
+  listCommissionOverridesForFinance,
+  listCommissionPoliciesForOps
+} from '@blinkera/database/commerce';
 import { listCommerceTransactionsForFinance } from '@blinkera/database/commerce-transactions';
+import { listChatUnlockPoliciesForOps } from '@blinkera/database/conversations';
 import { listPaymentIntentsForFinance } from '@blinkera/database/payments';
 import { listPayoutsForFinance } from '@blinkera/database/payouts';
+import { listReconciliationRecordsForFinance } from '@blinkera/database/reconciliation';
 import { DEMO_PROGRESSIVE_EGP_TIERS, calculateProgressiveCommission } from '@blinkera/domain/commerce';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
 import {
   approveRefundAction,
+  createCommissionOverrideAction,
   createPayoutAction,
   createProgressivePolicyAction,
+  createReconciliationExceptionAction,
   createTransactionFromAgreementAction,
+  decideCommissionOverrideAction,
   ensureDemoProgressivePolicyAction,
   previewProgressiveCalculationAction,
   requestRefundAction,
-  transitionPayoutAction
+  transitionPayoutAction,
+  upsertChatUnlockPolicyAction
 } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { requirePlatformFinanceWorkspace } from '@/lib/server/workspace-guard';
@@ -46,6 +55,9 @@ export default async function FinanceWorkspacePage({
   const payments = await listPaymentIntentsForFinance(db, { userId: access.userId, limit: 50 });
   const payoutRows = await listPayoutsForFinance(db, { userId: access.userId, limit: 50 });
   const transactions = await listCommerceTransactionsForFinance(db, { userId: access.userId, limit: 50 });
+  const overrides = await listCommissionOverridesForFinance(db, { userId: access.userId, limit: 50 });
+  const reconciliation = await listReconciliationRecordsForFinance(db, { userId: access.userId, limit: 50 });
+  const unlockPolicies = await listChatUnlockPoliciesForOps(db, { userId: access.userId });
 
   const sample = calculateProgressiveCommission('500000.00', DEMO_PROGRESSIVE_EGP_TIERS, 'EGP');
 
@@ -114,10 +126,117 @@ export default async function FinanceWorkspacePage({
         ) : (
           <ul className="stack-list">
             {policies.rows.map((policy) => (
-              <li key={policy.id}>{policy.name} · {policy.kind} · {policy.party} · {policy.currency}</li>
+              <li key={policy.id}>
+                {policy.name} · {policy.kind} · {policy.party} · {policy.currency}
+                <span className="muted"> · {policy.id}</span>
+              </li>
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-8">
+        <h2>{t('overridesTitle')}</h2>
+        <form action={createCommissionOverrideAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="policyId">{t('policyId')}</label>
+            <input id="policyId" name="policyId" required />
+          </div>
+          <div className="field">
+            <label htmlFor="percentageRate">{t('percentageRate')}</label>
+            <input id="percentageRate" name="percentageRate" defaultValue="3.00" />
+          </div>
+          <div className="field">
+            <label htmlFor="overrideReason">{t('overrideReason')}</label>
+            <input id="overrideReason" name="reason" required />
+          </div>
+          <button type="submit" className="primary">{t('requestOverride')}</button>
+        </form>
+        {overrides.status !== 'ok' || overrides.rows.length === 0 ? (
+          <p className="muted">{t('emptyOverrides')}</p>
+        ) : (
+          <ul className="stack-list">
+            {overrides.rows.map((row) => (
+              <li key={row.id}>
+                {row.status} · {row.kind} · {row.percentageRate ?? row.fixedAmount} · {row.reason}
+                {row.status === 'pending' ? (
+                  <form action={decideCommissionOverrideAction} className="inline-form mt-2">
+                    <input type="hidden" name="overrideId" value={row.id} />
+                    <button type="submit" name="decision" value="approved" className="button ghost">
+                      {t('approveOverride')}
+                    </button>
+                    <button type="submit" name="decision" value="rejected" className="button ghost">
+                      {t('rejectOverride')}
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-8">
+        <h2>{t('reconciliationTitle')}</h2>
+        <form action={createReconciliationExceptionAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="source">{t('reconSource')}</label>
+            <input id="source" name="source" required defaultValue="manual" />
+          </div>
+          <div className="field">
+            <label htmlFor="externalReference">{t('externalReference')}</label>
+            <input id="externalReference" name="externalReference" required />
+          </div>
+          <div className="field">
+            <label htmlFor="reconAmount">{t('projectValue')}</label>
+            <input id="reconAmount" name="amount" required defaultValue="0.00" />
+          </div>
+          <input type="hidden" name="currency" value="EGP" />
+          <div className="field">
+            <label htmlFor="reconNotes">{t('notes')}</label>
+            <input id="reconNotes" name="notes" />
+          </div>
+          <button type="submit" className="primary">{t('createReconciliation')}</button>
+        </form>
+        {reconciliation.status !== 'ok' || reconciliation.rows.length === 0 ? (
+          <p className="muted">{t('emptyReconciliation')}</p>
+        ) : (
+          <ul className="stack-list">
+            {reconciliation.rows.map((row) => (
+              <li key={row.id}>
+                {row.status} · {row.source}/{row.externalReference} · {row.amount} {row.currency}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-8">
+        <h2>{t('unlockPolicyTitle')}</h2>
+        <form action={upsertChatUnlockPolicyAction} className="journey-form dash-panel mb-4">
+          <div className="field">
+            <label htmlFor="unlockName">{t('policyName')}</label>
+            <input id="unlockName" name="name" required defaultValue="Active unlock policy" />
+          </div>
+          <input type="hidden" name="version" value="cfm-unlock-v1" />
+          <label><input type="checkbox" name="requireProviderSelected" value="1" defaultChecked /> Provider selected</label>
+          <label><input type="checkbox" name="requireAgreementRecorded" value="1" defaultChecked /> Agreement recorded</label>
+          <label><input type="checkbox" name="requireOpsApproval" value="1" defaultChecked /> Ops approval</label>
+          <label><input type="checkbox" name="requireProposalAccepted" value="1" /> Proposal accepted</label>
+          <label><input type="checkbox" name="requireInitialPayment" value="1" /> Initial payment</label>
+          <label><input type="checkbox" name="allowShortlistClarification" value="1" defaultChecked /> Shortlist clarification</label>
+          <label><input type="checkbox" name="completedReadOnly" value="1" defaultChecked /> Completed read-only</label>
+          <button type="submit" className="primary">{t('saveUnlockPolicy')}</button>
+        </form>
+        {unlockPolicies.status === 'ok' ? (
+          <ul className="stack-list">
+            {unlockPolicies.rows.map((policy) => (
+              <li key={policy.id}>
+                {policy.active ? 'ACTIVE' : 'inactive'} · {policy.name} · {policy.version}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       <section className="mt-8">

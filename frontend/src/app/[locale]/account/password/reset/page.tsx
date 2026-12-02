@@ -20,7 +20,7 @@ export default async function PasswordResetPage({
   const token = query.token ?? '';
 
   return (
-    <AuthShell area="auth" title={t('newPasswordTitle')} lede={t('resetTokenLede')}>
+    <AuthShell area="auth" panel="login" title={t('newPasswordTitle')} lede={t('resetTokenLede')}>
       <FormMessage error={query.error} />
       {token ? (
         <form action={resetPasswordAction} className="auth-form">

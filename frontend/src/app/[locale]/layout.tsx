@@ -1,7 +1,7 @@
 import '../globals.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DM_Sans, Noto_Sans_Arabic, Syne } from 'next/font/google';
+import { DM_Sans, IBM_Plex_Sans_Arabic, Syne } from 'next/font/google';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { isRtlLocale, routing } from '@/i18n/routing';
@@ -18,8 +18,9 @@ const displayFont = Syne({
   display: 'swap'
 });
 
-const arabicFont = Noto_Sans_Arabic({
+const arabicFont = IBM_Plex_Sans_Arabic({
   subsets: ['arabic'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-arabic',
   display: 'swap'
 });

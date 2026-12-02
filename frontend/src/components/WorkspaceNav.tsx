@@ -82,12 +82,11 @@ export function WorkspaceNav({
           <LanguageSwitcher />
           {signedIn ? (
             <AccountMenu organizationName={activeOrganizationName} />
-          ) : area === 'auth' ? (
-            <Link href="/" className="button ghost" onClick={() => setOpen(false)}>
-              {tCommon('backToSite')}
-            </Link>
           ) : (
             <>
+              <Link href="/" className="button ghost" onClick={() => setOpen(false)}>
+                {tCommon('home')}
+              </Link>
               <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
                 {tCommon('signIn')}
               </Link>

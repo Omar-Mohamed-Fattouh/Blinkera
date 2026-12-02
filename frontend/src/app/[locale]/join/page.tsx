@@ -23,7 +23,12 @@ export default async function JoinPage({
   if (preset.success) {
     const isCustomer = preset.data === 'customer';
     return (
-      <AuthShell area="auth" title={t('title')} lede={isCustomer ? t('customerConfirmLede') : t('providerConfirmLede')}>
+      <AuthShell
+        area="auth"
+        panel="join"
+        title={t('title')}
+        lede={isCustomer ? t('customerConfirmLede') : t('providerConfirmLede')}
+      >
         <FormMessage error={query.error} notice={query.notice} />
         <form action={selectSignupIntentAction} className="auth-form">
           <input type="hidden" name="intent" value={preset.data} />
@@ -31,7 +36,9 @@ export default async function JoinPage({
             <button className="primary auth-submit" type="submit">
               {isCustomer ? t('customerCta') : t('providerCta')}
             </button>
-            <Link href="/join" className="button ghost">{t('chooseOther')}</Link>
+            <Link href="/join" className="button ghost">
+              {t('chooseOther')}
+            </Link>
           </div>
         </form>
       </AuthShell>
@@ -39,7 +46,7 @@ export default async function JoinPage({
   }
 
   return (
-    <AuthShell area="auth" title={t('title')} lede={t('lede')} wide>
+    <AuthShell area="auth" panel="join" title={t('title')} lede={t('lede')} wide>
       <FormMessage error={query.error} notice={query.notice} />
 
       <div className="join-grid">

@@ -48,7 +48,7 @@ export default async function PasswordResetRequestPage({
 
   if (!identity) {
     return (
-      <AuthShell area="auth" title={t('passwordTitle')} lede={t('passwordLede')}>
+      <AuthShell area="auth" panel="login" title={t('passwordTitle')} lede={t('passwordLede')}>
         {form}
         <p className="auth-switch">
           <Link href="/login" className="text-link">{t('returnToSignIn')}</Link>

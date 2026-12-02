@@ -44,6 +44,7 @@ export default async function LoginPage({
   return (
     <AuthShell
       area={isOps || isCeo ? 'ops' : 'auth'}
+      panel={isOps || isCeo ? 'none' : 'login'}
       title={isOps ? t('opsSignInTitle') : isCeo ? t('ceoSignInTitle') : t('signInTitle')}
       lede={isOps ? t('opsSignInLede') : isCeo ? t('ceoSignInLede') : t('signInLede')}
     >
@@ -77,9 +78,13 @@ export default async function LoginPage({
           placeholder={t('passwordPlaceholder')}
           defaultValue={prefillPassword}
         />
-        <div className="auth-actions">
-          <Link className="text-link" href="/account/password">{t('forgotPassword')}</Link>
-          <button className="primary auth-submit" type="submit">{tCommon('signIn')}</button>
+        <div className="auth-actions auth-actions-stack">
+          <button className="primary auth-submit" type="submit">
+            {tCommon('signIn')}
+          </button>
+          <Link className="text-link auth-forgot" href="/account/password">
+            {t('forgotPassword')}
+          </Link>
         </div>
       </form>
       {isOps || isCeo ? (

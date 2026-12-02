@@ -152,10 +152,12 @@ export default async function SupportTicketDetailPage({
             <label htmlFor="team">{t('team')}</label>
             <select id="team" name="team" defaultValue={detail.ticket.team ?? ''}>
               <option value="">—</option>
-              <option value="support">support</option>
-              <option value="ops">ops</option>
-              <option value="finance">finance</option>
-              <option value="fraud">fraud</option>
+              <option value="customer_support">customer_support</option>
+              <option value="provider_support">provider_support</option>
+              <option value="technical_support">technical_support</option>
+              <option value="finance_support">finance_support</option>
+              <option value="operations">operations</option>
+              <option value="dispute_resolution">dispute_resolution</option>
             </select>
           </div>
           <div className="field">

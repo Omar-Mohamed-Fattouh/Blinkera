@@ -29,6 +29,22 @@ function barWidth(value: number, total: number): string {
   return `${Math.max(0, Math.min(100, Math.round((value / total) * 100)))}%`;
 }
 
+function formatWeekLabel(weekStart: string, locale: string): string {
+  const date = new Date(weekStart);
+  if (Number.isNaN(date.getTime())) {
+    return weekStart;
+  }
+  return date.toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+function statusLabel(status: string, labels: Record<string, string>): string {
+  return labels[status] ?? status.replaceAll('_', ' ');
+}
+
 export default async function BlinkeraCeoPage({
   params,
   searchParams
@@ -134,6 +150,17 @@ export default async function BlinkeraCeoPage({
       week.proposalsCreated
     ])
   );
+  const statusLabels: Record<string, string> = {
+    draft: t('statusDraft'),
+    published: t('statusPublished'),
+    closed: t('statusClosed'),
+    archived: t('statusArchived'),
+    submitted: t('statusSubmitted'),
+    shortlisted: t('statusShortlisted'),
+    withdrawn: t('statusWithdrawn'),
+    rejected: t('statusRejected'),
+    accepted: t('statusAccepted')
+  };
 
   return (
     <DashboardShell
@@ -207,14 +234,18 @@ export default async function BlinkeraCeoPage({
         <div className="ceo-bar-list" aria-label={t('activityTitle')}>
           {recentActivity.weeks.map((week) => (
             <div key={week.weekStart} className="ceo-bar-row">
-              <span>{t('activityWeek', { week: week.weekStart })}</span>
-              <span>
-                {t('activityCounts', {
-                  projects: week.projectsCreated,
-                  opportunities: week.opportunitiesCreated,
-                  proposals: week.proposalsCreated
-                })}
-              </span>
+              <div className="ceo-bar-meta">
+                <span className="ceo-bar-label">
+                  {t('activityWeek', { week: formatWeekLabel(week.weekStart, locale) })}
+                </span>
+                <span className="ceo-bar-value">
+                  {t('activityCounts', {
+                    projects: week.projectsCreated,
+                    opportunities: week.opportunitiesCreated,
+                    proposals: week.proposalsCreated
+                  })}
+                </span>
+              </div>
               <span className="ceo-bar-track" aria-hidden="true">
                 <span
                   className="ceo-bar-fill"
@@ -237,8 +268,10 @@ export default async function BlinkeraCeoPage({
         <div className="ceo-bar-list" aria-label={t('opportunitiesByStatus')}>
           {Object.entries(breakdowns.opportunitiesByStatus).map(([key, value]) => (
             <div key={key} className="ceo-bar-row">
-              <span>{key}</span>
-              <span>{value}</span>
+              <div className="ceo-bar-meta">
+                <span className="ceo-bar-label">{statusLabel(key, statusLabels)}</span>
+                <span className="ceo-bar-value">{value}</span>
+              </div>
               <span className="ceo-bar-track" aria-hidden="true">
                 <span className="ceo-bar-fill" style={{ width: barWidth(value, opportunityTotal) }} />
               </span>
@@ -249,8 +282,10 @@ export default async function BlinkeraCeoPage({
         <div className="ceo-bar-list" aria-label={t('proposalsByStatus')}>
           {Object.entries(breakdowns.proposalsByStatus).map(([key, value]) => (
             <div key={key} className="ceo-bar-row">
-              <span>{key}</span>
-              <span>{value}</span>
+              <div className="ceo-bar-meta">
+                <span className="ceo-bar-label">{statusLabel(key, statusLabels)}</span>
+                <span className="ceo-bar-value">{value}</span>
+              </div>
               <span className="ceo-bar-track" aria-hidden="true">
                 <span className="ceo-bar-fill" style={{ width: barWidth(value, proposalTotal) }} />
               </span>

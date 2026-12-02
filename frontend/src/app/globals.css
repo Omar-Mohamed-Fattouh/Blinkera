@@ -745,15 +745,27 @@
   }
 
   .ceo-bar-list {
-    @apply grid gap-2;
+    @apply grid gap-3;
   }
 
   .ceo-bar-row {
-    @apply grid grid-cols-[minmax(0,7rem)_2.5rem_1fr] items-center gap-2 text-[0.86rem];
+    @apply grid gap-1.5 text-[0.86rem];
+  }
+
+  .ceo-bar-meta {
+    @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1;
+  }
+
+  .ceo-bar-label {
+    @apply font-semibold text-ink;
+  }
+
+  .ceo-bar-value {
+    @apply text-muted;
   }
 
   .ceo-bar-track {
-    @apply block h-2 overflow-hidden rounded-sm bg-paper-deep;
+    @apply block h-2 w-full overflow-hidden rounded-sm bg-paper-deep;
   }
 
   .ceo-bar-fill {

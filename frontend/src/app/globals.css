@@ -134,27 +134,22 @@
 
   .brand-atmosphere .button.primary,
   .brand-atmosphere a.button.primary {
-    background: #fff;
-    color: #061510;
+    @apply bg-white text-[#061510];
   }
 
   .brand-atmosphere .button.primary:hover,
   .brand-atmosphere a.button.primary:hover {
-    background: #eef5f2;
+    @apply bg-[#eef5f2];
   }
 
   .brand-atmosphere .button.ghost,
   .brand-atmosphere a.button.ghost {
-    background: transparent;
-    border-color: rgb(255 255 255 / 0.4);
-    color: #fff;
-    box-shadow: none;
+    @apply border-white/40 bg-transparent text-white shadow-none;
   }
 
   .brand-atmosphere .button.ghost:hover,
   .brand-atmosphere a.button.ghost:hover {
-    background: rgb(255 255 255 / 0.1);
-    border-color: rgb(255 255 255 / 0.55);
+    @apply border-white/55 bg-white/10;
   }
 
   .brand-grid {
@@ -423,8 +418,7 @@
   }
 
   .dash-sidebar {
-    @apply border-b border-line bg-white text-ink md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-b-0 md:border-e md:border-line;
-    box-shadow: 1px 0 0 rgb(0 0 0 / 0.02);
+    @apply border-b border-line bg-white text-ink shadow-[1px_0_0_rgb(0_0_0_/_0.02)] md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-b-0 md:border-e md:border-line;
   }
 
   .dash-brand {
@@ -856,7 +850,7 @@
   .auth-form .password-input::placeholder,
   .journey-form .field input::placeholder,
   .journey-form .field textarea::placeholder {
-    color: color-mix(in srgb, var(--color-muted) 72%, white);
+    @apply text-muted/70;
   }
 
   .field-control:hover,
@@ -872,8 +866,7 @@
   .auth-form .password-input:focus,
   .journey-form .field input:focus,
   .journey-form .field textarea:focus {
-    @apply border-accent bg-white outline-none;
-    box-shadow: 0 0 0 3px rgb(15 92 76 / 0.16);
+    @apply border-accent bg-white outline-none shadow-[0_0_0_3px_rgb(15_92_76_/_0.16)];
   }
 
   .journey-form .field textarea,

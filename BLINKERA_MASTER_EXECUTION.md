@@ -420,9 +420,9 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | Field | Value |
 |---|---|
 | Branch | `exec/master-product-ai-discovery` |
-| Just finished | UI i18n cleanup (nav keys, dispute/SLA/CEO/finance EN↔AR); local wipe + 10k SYNTH users (5k buyer + 5k provider) + 1 CEO + staff; Tailwind @apply migration ongoing in `globals.css`; screen-verified AR CEO counts 5000/5000 |
-| Current task | Finish remaining raw CSS→Tailwind in `frontend/src/app/globals.css`; Nest write-domain migration when unblocked |
-| Remaining unblocked | Complete Tailwind component-layer conversion; Nest write domains; optional taxonomy editor product decision |
+| Just finished | UI i18n cleanup (nav keys, dispute/SLA/CEO/finance EN↔AR); local wipe + 10k SYNTH users (5k buyer + 5k provider) + 1 CEO + staff; Tailwind @apply migration of `globals.css` (complex brand gradients only remaining); screen-verified AR CEO counts 5000/5000; pushed `exec/master-product-ai-discovery` |
+| Current task | Nest write-domain migration / screen journey polish on fresh seed |
+| Remaining unblocked | Nest write domains; optional taxonomy editor product decision; residual EN seed-content labels in finance |
 | Failures | None open from this cycle |
 | Blockers | Paymob credentials; production email; S3 optional; synthetic prod wipe forbidden |
 

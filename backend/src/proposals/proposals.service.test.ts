@@ -5,11 +5,13 @@ import { ProposalsService } from './proposals.service.js';
 const listProviderProposals = vi.hoisted(() => vi.fn());
 const listProposalsForOps = vi.hoisted(() => vi.fn());
 const submitProposal = vi.hoisted(() => vi.fn());
+const upsertProposalDraft = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/proposals', () => ({
   listProviderProposals,
   listProposalsForOps,
-  submitProposal
+  submitProposal,
+  upsertProposalDraft
 }));
 
 describe('ProposalsService', () => {
@@ -22,6 +24,7 @@ describe('ProposalsService', () => {
     listProviderProposals.mockReset();
     listProposalsForOps.mockReset();
     submitProposal.mockReset();
+    upsertProposalDraft.mockReset();
     service = new ProposalsService(database as never);
   });
 
@@ -103,6 +106,46 @@ describe('ProposalsService', () => {
       total: 1,
       rows: [{ id: 'prop-ops-1', status: 'submitted', providerName: 'Provider Co' }]
     });
+  });
+
+  it('saves a provider proposal draft', async () => {
+    upsertProposalDraft.mockResolvedValue({
+      status: 'saved',
+      proposalId: 'prop-draft-1',
+      versionNumber: 1
+    });
+    await expect(service.upsertDraftForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      opportunityId: 'opp-1',
+      title: 'Supply quote',
+      summary: 'We can deliver packaging equipment within 60 days.',
+      priceAmount: '250000.00',
+      currency: 'EGP',
+      deliveryTimeline: '60 days',
+      commercialTerms: 'Net 30'
+    })).resolves.toEqual({
+      status: 'saved',
+      source: 'nest',
+      organizationId: 'org-provider',
+      proposalId: 'prop-draft-1',
+      versionNumber: 1
+    });
+  });
+
+  it('rejects draft save with a short summary', async () => {
+    await expect(service.upsertDraftForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      opportunityId: 'opp-1',
+      title: 'Supply quote',
+      summary: 'too short',
+      priceAmount: '250000.00',
+      currency: 'EGP',
+      deliveryTimeline: '60 days',
+      commercialTerms: 'Net 30'
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(upsertProposalDraft).not.toHaveBeenCalled();
   });
 
   it('rejects submit without active organization', async () => {

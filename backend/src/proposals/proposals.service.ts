@@ -1,6 +1,11 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { isProposalStatus, type ProposalStatus } from '@blinkera/domain/proposals';
-import { listProviderProposals, listProposalsForOps, submitProposal } from '@blinkera/database/proposals';
+import {
+  listProviderProposals,
+  listProposalsForOps,
+  submitProposal,
+  upsertProposalDraft
+} from '@blinkera/database/proposals';
 import { DatabaseService } from '../database/database.service.js';
 
 @Injectable()
@@ -79,6 +84,82 @@ export class ProposalsService {
         projectName: row.projectName,
         providerName: row.providerName
       }))
+    };
+  }
+
+  async upsertDraftForActiveProvider(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    opportunityId: string;
+    title: string;
+    summary: string;
+    priceAmount: string;
+    currency: string;
+    deliveryTimeline: string;
+    commercialTerms: string;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active provider organization first.');
+    }
+
+    const opportunityId = input.opportunityId.trim();
+    const title = input.title.trim();
+    const summary = input.summary.trim();
+    const priceAmount = input.priceAmount.trim();
+    const currency = input.currency.trim().toUpperCase();
+    const deliveryTimeline = input.deliveryTimeline.trim();
+    const commercialTerms = input.commercialTerms.trim();
+
+    if (!opportunityId) {
+      throw new BadRequestException('opportunityId is required.');
+    }
+    if (title.length < 2 || title.length > 160) {
+      throw new BadRequestException('Title must be between 2 and 160 characters.');
+    }
+    if (summary.length < 12 || summary.length > 4000) {
+      throw new BadRequestException('Summary must be between 12 and 4000 characters.');
+    }
+    if (!priceAmount || currency.length !== 3) {
+      throw new BadRequestException('A valid price amount and 3-letter currency are required.');
+    }
+    if (deliveryTimeline.length < 2 || deliveryTimeline.length > 200) {
+      throw new BadRequestException('Delivery timeline must be between 2 and 200 characters.');
+    }
+    if (commercialTerms.length > 4000) {
+      throw new BadRequestException('Commercial terms must be at most 4000 characters.');
+    }
+
+    const result = await upsertProposalDraft(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      opportunityId,
+      title,
+      summary,
+      priceAmount,
+      currency,
+      deliveryTimeline,
+      commercialTerms
+    });
+
+    if (result.status === 'forbidden' || result.status === 'not_authorized') {
+      throw new ForbiddenException('This organization cannot draft a proposal for that opportunity.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Price amount is invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Proposal cannot be edited in its current status.');
+    }
+    if (result.status !== 'saved') {
+      throw new BadRequestException('Proposal draft could not be saved.');
+    }
+
+    return {
+      status: 'saved' as const,
+      source: 'nest' as const,
+      organizationId: input.organizationId,
+      proposalId: result.proposalId,
+      versionNumber: result.versionNumber
     };
   }
 

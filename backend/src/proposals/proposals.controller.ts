@@ -1,7 +1,8 @@
-import { Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
@@ -36,6 +37,42 @@ export class ProposalsController {
       userId: request.blinkeraUser!.id,
       organizationId: request.blinkeraSession?.activeOrganizationId,
       limit
+    });
+  }
+
+  @Post()
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Create or revise a provider proposal draft for a matched published opportunity.'
+  })
+  @ApiCreatedResponse({ description: 'Proposal draft saved.' })
+  @ApiBadRequestResponse({ description: 'Invalid draft payload.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or opportunity:respond denied.' })
+  upsertDraft(
+    @Req() request: AuthenticatedRequest,
+    @Body()
+    body: {
+      opportunityId?: string;
+      title?: string;
+      summary?: string;
+      priceAmount?: string;
+      currency?: string;
+      deliveryTimeline?: string;
+      commercialTerms?: string;
+    }
+  ) {
+    return this.proposals.upsertDraftForActiveProvider({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      opportunityId: body?.opportunityId ?? '',
+      title: body?.title ?? '',
+      summary: body?.summary ?? '',
+      priceAmount: body?.priceAmount ?? '',
+      currency: body?.currency ?? '',
+      deliveryTimeline: body?.deliveryTimeline ?? '',
+      commercialTerms: body?.commercialTerms ?? ''
     });
   }
 

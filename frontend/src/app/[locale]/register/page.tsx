@@ -36,7 +36,6 @@ export default async function RegisterPage({
   return (
     <AuthShell
       area="auth"
-      panel="register"
       title={t('registerTitle')}
       lede={isCustomer ? t('registerCustomerLede') : t('registerProviderLede')}
     >

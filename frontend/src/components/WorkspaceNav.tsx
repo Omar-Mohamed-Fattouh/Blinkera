@@ -84,9 +84,6 @@ export function WorkspaceNav({
             <AccountMenu organizationName={activeOrganizationName} />
           ) : (
             <>
-              <Link href="/" className="button ghost" onClick={() => setOpen(false)}>
-                {tCommon('home')}
-              </Link>
               <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
                 {tCommon('signIn')}
               </Link>

@@ -220,8 +220,8 @@
     "failed": "Operations portal could not be opened."
   },
   "Auth": {
-    "signInTitle": "Welcome back",
-    "signInLede": "Sign in with your work email to open your Blinkera workspace.",
+    "signInTitle": "Sign in",
+    "signInLede": "Use your email and password to open your workspace.",
     "opsSignInTitle": "Operations sign in",
     "opsSignInLede": "Sign in with Ops Admin to run the marketplace. Not CEO reports.",
     "opsLocalPrefillHint": "Local Ops Admin credentials are prefilled for development only. Admin organizes marketplace work — not CEO reports.",
@@ -235,7 +235,7 @@
     "opsPublicHint": "Need a buyer or provider account?",
     "opsPublicLink": "Choose your path",
     "forgotPassword": "Forgot password?",
-    "registerTitle": "Create your account",
+    "registerTitle": "Create account",
     "registerLede": "Create a verified account for the path you selected.",
     "registerCustomerLede": "Create your buyer account. After you verify your email, you can open a buyer company workspace.",
     "registerProviderLede": "Create your provider account. After you verify your email, you can open a provider company workspace.",

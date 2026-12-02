@@ -25,7 +25,6 @@ export default async function JoinPage({
     return (
       <AuthShell
         area="auth"
-        panel="join"
         title={t('title')}
         lede={isCustomer ? t('customerConfirmLede') : t('providerConfirmLede')}
       >
@@ -46,7 +45,7 @@ export default async function JoinPage({
   }
 
   return (
-    <AuthShell area="auth" panel="join" title={t('title')} lede={t('lede')} wide>
+    <AuthShell area="auth" title={t('title')} lede={t('lede')} wide>
       <FormMessage error={query.error} notice={query.notice} />
 
       <div className="join-grid">

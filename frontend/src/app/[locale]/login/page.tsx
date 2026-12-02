@@ -44,7 +44,6 @@ export default async function LoginPage({
   return (
     <AuthShell
       area={isOps || isCeo ? 'ops' : 'auth'}
-      panel={isOps || isCeo ? 'none' : 'login'}
       title={isOps ? t('opsSignInTitle') : isCeo ? t('ceoSignInTitle') : t('signInTitle')}
       lede={isOps ? t('opsSignInLede') : isCeo ? t('ceoSignInLede') : t('signInLede')}
     >

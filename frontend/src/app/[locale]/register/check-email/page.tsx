@@ -15,7 +15,7 @@ export default async function CheckEmailPage({
   const t = await getTranslations('Auth');
 
   return (
-    <AuthShell area="auth" panel="register" title={t('checkEmailTitle')} lede={t('checkEmailLede')}>
+    <AuthShell area="auth" title={t('checkEmailTitle')} lede={t('checkEmailLede')}>
       <p className="auth-notice">{t('checkEmailRemote')}</p>
       <div className="auth-actions auth-actions-stack">
         <Link href="/login" className="button primary auth-submit">{t('returnToSignIn')}</Link>

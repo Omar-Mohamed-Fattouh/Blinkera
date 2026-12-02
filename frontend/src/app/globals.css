@@ -54,7 +54,6 @@
   }
 
   body.font-arabic .auth-title,
-  body.font-arabic .auth-brand-title,
   body.font-arabic .join-path h2,
   body.font-arabic .hub-title {
     font-family: var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
@@ -70,40 +69,20 @@
   .language-switcher {
     display: inline-flex;
     align-items: center;
-    gap: 0.15rem;
-    padding: 0.18rem;
-    border: 1px solid var(--color-line);
-    border-radius: 999px;
-    background: #fff;
-  }
-
-  .language-switcher-option {
-    min-width: 2.35rem;
-    min-height: 1.9rem;
-    padding: 0.2rem 0.55rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.35rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-muted);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-size: 0.84rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: background 140ms ease, color 140ms ease;
   }
 
-  .language-switcher-option:hover {
+  .language-switcher:hover {
     color: var(--color-ink);
     background: var(--color-paper-deep);
-  }
-
-  .language-switcher-option.is-active {
-    background: var(--color-accent);
-    color: #fff;
-  }
-
-  .workspace-nav-panel .language-switcher {
-    width: fit-content;
   }
 
   a {
@@ -250,113 +229,39 @@
     z-index: 0;
   }
 
-  .auth-split {
-    @apply grid min-h-[calc(100vh-4.25rem)] w-full lg:grid-cols-[minmax(280px,0.92fr)_minmax(0,1.08fr)];
-    background:
-      linear-gradient(180deg, #f4f7f5 0%, #eef3f0 100%);
-  }
-
-  .auth-brand-panel {
-    @apply relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:justify-end;
-    min-height: calc(100vh - 4.25rem);
-    background:
-      radial-gradient(circle at 20% 15%, rgb(26 143 116 / 0.35), transparent 42%),
-      linear-gradient(160deg, #0b3d34 0%, #0f5c4c 48%, #08352e 100%);
-  }
-
-  .auth-brand-media {
-    @apply absolute inset-0;
-  }
-
-  .auth-brand-image {
-    @apply object-cover object-center opacity-55;
-  }
-
-  .auth-brand-scrim {
-    @apply absolute inset-0;
-    background:
-      linear-gradient(180deg, rgb(8 40 34 / 0.25) 0%, rgb(8 40 34 / 0.55) 42%, rgb(8 40 34 / 0.92) 100%),
-      linear-gradient(90deg, rgb(8 40 34 / 0.35), transparent 55%);
-  }
-
-  .auth-brand-copy {
-    @apply relative z-[1] grid gap-3 p-8 xl:p-10;
-    max-width: 34rem;
-  }
-
-  .auth-brand-kicker {
-    @apply m-0 text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-white/75;
-  }
-
-  .auth-brand-title {
-    @apply m-0 font-display text-[clamp(1.7rem,2.4vw,2.35rem)] leading-tight text-white;
-  }
-
-  .auth-brand-body {
-    @apply m-0 text-[0.98rem] leading-relaxed text-white/85;
-  }
-
-  .auth-brand-points {
-    @apply m-0 mt-2 grid list-none gap-2 p-0 text-[0.92rem] text-white/90;
-  }
-
-  .auth-brand-points li {
-    @apply relative ps-5;
-  }
-
-  .auth-brand-points li::before {
-    content: '';
-    @apply absolute start-0 top-[0.55em] h-1.5 w-1.5 rounded-full bg-[color:var(--color-accent-bright)];
-  }
-
-  .auth-form-pane {
-    @apply flex items-center justify-center px-4 py-8 sm:px-8 lg:px-10;
-  }
-
-  .auth-card,
-  .auth-form-card {
-    @apply relative z-[1] w-full max-w-[460px] grid gap-5 rounded-[22px] border border-line bg-white p-6 sm:p-8;
-    box-shadow:
-      0 1px 0 rgb(11 11 11 / 0.04),
-      0 22px 50px rgb(15 92 76 / 0.1);
+  .auth-card {
+    @apply relative z-[1] w-full max-w-[420px] grid gap-4 rounded-[14px] border border-line bg-white p-5 sm:p-6;
+    box-shadow: 0 8px 24px rgb(15 92 76 / 0.06);
   }
 
   .auth-card.is-wide,
-  .auth-form-card.is-wide,
-  .auth-card:has(.join-grid),
-  .auth-form-card:has(.join-grid) {
-    @apply max-w-[880px];
+  .auth-card:has(.join-grid) {
+    @apply max-w-[820px];
   }
 
   .join-grid {
-    @apply grid gap-4 md:grid-cols-2;
+    @apply grid gap-3 md:grid-cols-2;
   }
 
   .join-path {
-    @apply grid gap-3 rounded-[18px] border border-line bg-paper-deep/70 p-5 text-start transition-[border-color,box-shadow,transform] duration-[var(--motion-fast)];
-  }
-
-  .join-path:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
-    box-shadow: 0 10px 28px rgb(15 92 76 / 0.08);
-    transform: translateY(-1px);
+    @apply grid gap-2.5 rounded-[12px] border border-line bg-paper-deep/50 p-4 text-start;
   }
 
   .join-path h2 {
-    @apply m-0 font-display text-[1.28rem] leading-snug text-ink;
+    @apply m-0 font-display text-[1.1rem] leading-snug text-ink;
   }
 
   .join-path p {
-    @apply m-0 text-[0.95rem] leading-relaxed text-muted;
+    @apply m-0 text-[0.9rem] leading-relaxed text-muted;
   }
 
   .join-path ul {
-    @apply m-0 grid list-none gap-1.5 py-1 text-[0.9rem] text-charcoal;
+    @apply m-0 grid list-none gap-1 py-1 text-[0.86rem] text-charcoal;
     padding-inline-start: 0;
   }
 
   .join-path li {
-    @apply relative ps-4;
+    @apply relative ps-3.5;
   }
 
   .join-path li::before {
@@ -369,7 +274,7 @@
   }
 
   .join-kicker {
-    @apply m-0 text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-accent-bright;
+    @apply m-0 text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-accent-bright;
   }
 
   .dash-panel-copy {
@@ -377,40 +282,27 @@
   }
 
   .auth-card-head {
-    @apply grid gap-2;
+    @apply grid gap-1.5;
   }
 
   .auth-eyebrow {
-    @apply m-0 text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-accent-bright;
+    @apply m-0 text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-accent-bright;
   }
 
-  .auth-card .auth-title,
-  .auth-form-card .auth-title {
-    @apply mb-0 text-[clamp(1.85rem,4vw,2.3rem)] tracking-[-0.02em];
+  .auth-card .auth-title {
+    @apply mb-0 text-[1.55rem] tracking-[-0.01em];
   }
 
   .auth-lede {
-    @apply m-0 text-[1rem] leading-relaxed text-muted;
+    @apply m-0 text-[0.92rem] leading-relaxed text-muted;
   }
 
   .auth-form {
-    @apply grid gap-5;
+    @apply grid gap-4;
   }
 
   .auth-forgot {
-    @apply justify-self-center text-[0.92rem];
-  }
-
-  .auth-form-card .auth-form .field-control,
-  .auth-card .auth-form .field-control,
-  .auth-form-card .password-input,
-  .auth-card .password-input {
-    @apply min-h-12 rounded-[12px] border-line-strong bg-paper-deep/40 px-3.5 text-[0.98rem];
-  }
-
-  .auth-form-card .auth-submit,
-  .auth-card .auth-submit {
-    @apply min-h-12 rounded-[12px] text-[1rem];
+    @apply justify-self-center text-[0.88rem];
   }
 
   .auth-form .field label {

@@ -32,6 +32,11 @@ Each item awaits approval before broad implementation.
 | BL-025 | Wire member invite UI | MISSING_FEATURE | P3 | Org owner | account/org | `inviteMemberAction` unused | Grep auth-actions | Invite form + Better Auth + `member:invite` | BL-021 helpful | Owner invites member end-to-end | OPEN |
 | BL-019 | Softa match regression test | BUG | P2 | Provider | `/opportunities` | Empty inbox when listed after publish | Softa history + DB 24 matches | Keep sync-on-list + test | Matching | Listed Softa always sees software matches | DONE |
 | BL-020 | Lighthouse baseline | PERFORMANCE | P3 | Public | `/` | Scores unknown | Not run | Run Lighthouse; record honestly | Staging | Scores documented with env notes | OPEN |
+| BL-026 | Gate sandbox payment auto-confirm | SECURITY | P0 | Finance | payment actions | Create sandbox intent then auto webhook-succeeds | Auth audit 2026-12-02 | Require explicit non-prod flag; no silent success | CFM payments | Cannot mark paid without gated sandbox path | OPEN |
+| BL-027 | Elevate BFF role checks on mutations | SECURITY | P0 | All | server actions | Many actions only require session | Auth audit | Match page guards before DB authorize | workspace-guard | Forbidden roles never reach DB mutation | OPEN |
+| BL-028 | Role-aware staff nav + finance unlock UI | UI_UX | P1 | Finance/CEO | DashboardShell, `/finance` | Ops links shown to non-ops; unlock UI needs ops permission | Auth audit | Filter nav by permission; hide unlock for finance-only | BL-027 | Finance never sees ops-only destinations | OPEN |
+| BL-029 | Finance/support invite + seed seats | INCOMPLETE_FEATURE | P1 | Platform | invites/seed | Roles exist; no provision path | Auth audit | Extend invite contract + seed | Auth contracts | Finance/support seats creatable | OPEN |
+| BL-030 | Unwind database→AI + Next→DB BFF | ARCHITECTURE | P1 | Platform | database/ai, frontend BFF | Boundary inversion; Nest thin | Architecture audit | Orchestrate AI via backend/worker; migrate one Nest domain | ADR 0010 | One read domain served by Nest with authz | OPEN |
 
 ## Suggested implementation phases (await approval)
 

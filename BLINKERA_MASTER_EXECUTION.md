@@ -156,6 +156,8 @@ Status vocabulary for CIP: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETE
 
 **CIP blockers:** interim Next→DB BFF; Paymob not configured; production synthetic wipe forbidden.
 
+**CIP security queue (from auth/arch audits):** BL-026 sandbox auto-confirm (**P0**), BL-027 BFF role guards (**P0**), BL-028 staff nav (**P1**), BL-029 finance/support seats (**P1**), BL-030 Nest/BFF unwind (**P1**).
+
 ## Progress
 
 | Field | Value |

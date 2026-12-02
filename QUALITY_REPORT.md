@@ -20,9 +20,22 @@
 
 ## Security snapshot
 
-- No proven P0 in latest security notes
 - Watch items: Nest public readiness, IDOR suite depth, never expose staff passwords in production HTML
 - `/dev/email` must remain gated / `notFound` when disabled
+
+### Authz / architecture findings (2026-12-02)
+
+Evidence: [Audit authentication](d2cd48ec-a270-4b6f-a0ad-505e262a5db2), [Explore architecture](23158880-95b9-4126-91ea-213666c7b12d)
+
+| Severity | Finding | Action |
+|---|---|---|
+| **P0** | Sandbox payment action auto-confirms via `processSandboxWebhook` after create (`cfm-actions` + `payments.ts`) — conflicts with “no fake payment success” | Env-gate auto-confirm; keep sandbox explicit |
+| **P0** | Many server actions only `requireUser` / verified session; rely on DB `authorize*` alone | Align BFF guards with page role guards |
+| **P1** | Nest is thin (`health` + `/v1/me`); marketplace authz is Next BFF + `database/src/access.ts` only | Incremental Nest migration; don’t expose Nest as full API yet |
+| **P1** | Staff nav not role-aware (finance/support/CEO see ops links); finance UI shows unlock controls needing `chat:unlock` | Role-aware nav; hide unauthorized actions |
+| **P1** | `database` → `@blinkera/ai` dependency inversion; frontend ~69 `@blinkera/database` imports | Track under CIP-5 Nest/BFF unwind |
+| **P1** | No finance/support invite/seed path; invite contract limited to admin/member | Provision seats + contracts |
+| **P2** | Local staff credential prefill when `NODE_ENV !== production` | Keep prod-safe; avoid on shared staging |
 
 ## Visual review (CIP-2)
 

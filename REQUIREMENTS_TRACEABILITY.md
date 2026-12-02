@@ -25,8 +25,12 @@ Status: `IMPLEMENTED_AND_VERIFIED` | `PARTIALLY_IMPLEMENTED` | `UI_ONLY` | `MOCK
 | RT-16 | Progressive commission + finance | `/finance*` | Domain + UI | PARTIALLY_IMPLEMENTED | Live Paymob missing | P2 |
 | RT-17 | CEO intelligence | `/blinkera-ceo` | Live SQL counts | PARTIALLY_IMPLEMENTED | No forecasts | P2 |
 | RT-18 | Platform admin users/categories | — | Missing | NOT_IMPLEMENTED | BL-014 | P2 |
-| RT-19 | Nest owns marketplace API | `backend` health/me only | Code | PARTIALLY_IMPLEMENTED | Incremental migration | P2 |
-| RT-20 | Live payments | Payment port sandbox | Code | MOCKED / NOT_IMPLEMENTED | Honest not_configured | P2 |
+| RT-19 | Nest owns marketplace API | `backend` health/me only | Architecture audit | PARTIALLY_IMPLEMENTED | `marketplaceApi: not_migrated`; CIP-5 | P1 |
+| RT-20 | Live payments | Payment port sandbox | Code | MOCKED / NOT_IMPLEMENTED | Auto sandbox confirm is P0 to gate | P0 |
+| RT-24 | Server-side authz defense-in-depth | `access.ts` + actions | Auth audit | PARTIALLY_IMPLEMENTED | Elevate BFF role checks before DB | P0 |
+| RT-25 | Role-aware staff navigation | `DashboardShell` / `workspace.ts` | Auth audit | PARTIALLY_IMPLEMENTED | Finance/CEO must not see ops-only links | P1 |
+| RT-26 | Finance/support provisioning | seed + invites | Auth audit | NOT_IMPLEMENTED | Extend invite roles + seed | P1 |
+| RT-27 | No database→AI inversion | `database` deps | Architecture audit | NEEDS_REARCHITECTURE | Move AI orchestration to backend/worker | P1 |
 | RT-21 | Design system quiet premium | `globals.css` | Tokens exist | PARTIALLY_IMPLEMENTED | Document + tighten CIP-2 | P2 |
 | RT-22 | EN/AR RTL | layout + messages | Working | PARTIALLY_IMPLEMENTED | Keep parity on new pages | P2 |
 | RT-23 | Playwright smoke / a11y / SEO | — | Missing | NOT_IMPLEMENTED | BL-012/016/017 | P3 |

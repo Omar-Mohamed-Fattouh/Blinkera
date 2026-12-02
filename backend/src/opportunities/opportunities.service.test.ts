@@ -5,11 +5,13 @@ import { OpportunitiesService } from './opportunities.service.js';
 const listMatchedOpportunitiesForProvider = vi.hoisted(() => vi.fn());
 const listOpportunitiesForOps = vi.hoisted(() => vi.fn());
 const prepareOpportunityFromProject = vi.hoisted(() => vi.fn());
+const publishOpportunity = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/opportunities', () => ({
   listMatchedOpportunitiesForProvider,
   listOpportunitiesForOps,
-  prepareOpportunityFromProject
+  prepareOpportunityFromProject,
+  publishOpportunity
 }));
 
 vi.mock('@blinkera/domain/opportunities', async () => {
@@ -29,6 +31,7 @@ describe('OpportunitiesService', () => {
     listMatchedOpportunitiesForProvider.mockReset();
     listOpportunitiesForOps.mockReset();
     prepareOpportunityFromProject.mockReset();
+    publishOpportunity.mockReset();
     service = new OpportunitiesService(database as never);
   });
 
@@ -162,5 +165,42 @@ describe('OpportunitiesService', () => {
         categorySlug: 'manufacturing'
       }
     });
+  });
+
+  it('publishes an opportunity draft and returns match count', async () => {
+    const publishedAt = new Date('2026-12-02T12:00:00.000Z');
+    publishOpportunity.mockResolvedValue({
+      status: 'published',
+      matchCount: 12,
+      opportunity: {
+        id: 'opp-new',
+        title: 'Prepared opportunity',
+        status: 'published',
+        publishedAt
+      }
+    });
+
+    await expect(service.publish({
+      userId: 'ops-1',
+      opportunityId: 'opp-new'
+    })).resolves.toEqual({
+      status: 'published',
+      source: 'nest',
+      matchCount: 12,
+      opportunity: {
+        id: 'opp-new',
+        title: 'Prepared opportunity',
+        status: 'published',
+        publishedAt: publishedAt.toISOString()
+      }
+    });
+  });
+
+  it('rejects publish without opportunityId', async () => {
+    await expect(service.publish({
+      userId: 'ops-1',
+      opportunityId: '  '
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(publishOpportunity).not.toHaveBeenCalled();
   });
 });

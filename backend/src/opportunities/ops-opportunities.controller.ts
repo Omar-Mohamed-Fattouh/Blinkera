@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Inject, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -72,6 +73,27 @@ export class OpsOpportunitiesController {
       title: body?.title,
       publicBrief: body?.publicBrief,
       categorySlug: body?.categorySlug
+    });
+  }
+
+  @Post(':opportunityId/publish')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Publish a draft opportunity and create provider matches (Nest write domain).'
+  })
+  @ApiCreatedResponse({ description: 'Opportunity published.' })
+  @ApiBadRequestResponse({ description: 'Invalid transition or missing category.' })
+  @ApiNotFoundResponse({ description: 'Opportunity not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Platform opportunity:publish denied.' })
+  publish(
+    @Req() request: AuthenticatedRequest,
+    @Param('opportunityId') opportunityId: string
+  ) {
+    return this.opportunities.publish({
+      userId: request.blinkeraUser!.id,
+      opportunityId
     });
   }
 }

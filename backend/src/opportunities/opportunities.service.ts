@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   isOpportunityStatus,
   type OpportunityStatus
@@ -6,7 +6,8 @@ import {
 import {
   listMatchedOpportunitiesForProvider,
   listOpportunitiesForOps,
-  prepareOpportunityFromProject
+  prepareOpportunityFromProject,
+  publishOpportunity
 } from '@blinkera/database/opportunities';
 import { DatabaseService } from '../database/database.service.js';
 
@@ -135,6 +136,48 @@ export class OpportunitiesService {
         status: result.opportunity.status,
         projectId: result.opportunity.projectId,
         categorySlug: result.opportunity.categorySlug
+      }
+    };
+  }
+
+  async publish(input: { userId: string; opportunityId: string }) {
+    const opportunityId = input.opportunityId.trim();
+    if (!opportunityId) {
+      throw new BadRequestException('opportunityId is required.');
+    }
+
+    const result = await publishOpportunity(this.database.getDb(), {
+      userId: input.userId,
+      opportunityId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:publish is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Opportunity not found.');
+    }
+    if (result.status === 'missing_category') {
+      throw new BadRequestException('Opportunity needs a category before publish.');
+    }
+    if (result.status === 'invalid_project' || result.status === 'invalid_transition') {
+      throw new BadRequestException('Opportunity cannot be published from its current state.');
+    }
+    if (result.status !== 'published') {
+      throw new BadRequestException('Opportunity could not be published.');
+    }
+
+    return {
+      status: 'published' as const,
+      source: 'nest' as const,
+      matchCount: result.matchCount,
+      opportunity: {
+        id: result.opportunity.id,
+        title: result.opportunity.title,
+        status: result.opportunity.status,
+        publishedAt: result.opportunity.publishedAt
+          ? result.opportunity.publishedAt.toISOString()
+          : null
       }
     };
   }

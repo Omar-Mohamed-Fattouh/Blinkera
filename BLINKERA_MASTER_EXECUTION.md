@@ -421,8 +421,9 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 |---|---|
 | Branch | `exec/master-product-ai-discovery` |
 | Just finished | UI i18n cleanup (nav keys, dispute/SLA/CEO/finance EN↔AR); local wipe + 10k SYNTH users (5k buyer + 5k provider) + 1 CEO + staff; Tailwind @apply migration of `globals.css` (complex brand gradients only remaining); screen-verified AR CEO counts 5000/5000; pushed `exec/master-product-ai-discovery` |
-| Current task | Expand Nest write domains beyond `POST /v1/projects` |
-| Remaining unblocked | Nest write for opportunities/proposals; optional taxonomy editor product decision; residual EN seed-content labels in finance |
+| Current task | Nest write for proposals (create/submit) next |
+| Remaining unblocked | Nest proposal writes; optional taxonomy editor product decision; residual EN seed-content labels in finance |
+| Last verified state | 2026-12-02: API **19/19**; local wipe+10k SYNTH; AR i18n screen pass; Tailwind globals mostly @apply; branch pushed |
 | Failures | None open from this cycle |
 | Blockers | Paymob credentials; production email; S3 optional; synthetic prod wipe forbidden |
 

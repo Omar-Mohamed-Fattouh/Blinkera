@@ -1,0 +1,23 @@
+{
+  "name": "@blinkera/auth",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blinkera/database": "workspace:*",
+    "better-auth": "1.7.18",
+    "drizzle-orm": "^0.45.4",
+    "mailtrap": "^6.2.1",
+    "nodemailer": "^10.6.3"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
+  }
+}

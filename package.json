@@ -1,0 +1,41 @@
+{
+  "name": "blinkera",
+  "private": true,
+  "packageManager": "pnpm@10.26.2",
+  "scripts": {
+    "dev": "pnpm --filter @blinkera/web dev",
+    "dev:api": "pnpm --filter @blinkera/api dev",
+    "build": "pnpm --filter @blinkera/web build && pnpm --filter @blinkera/api build",
+    "build:web": "pnpm --filter @blinkera/web build",
+    "build:api": "pnpm --filter @blinkera/api build",
+    "start": "pnpm --filter @blinkera/web start",
+    "start:api": "pnpm --filter @blinkera/api start",
+    "worker": "pnpm --filter @blinkera/worker start",
+    "worker:smoke": "pnpm --filter @blinkera/worker smoke",
+    "lint": "pnpm exec eslint tests && pnpm --recursive --if-present run lint",
+    "typecheck": "pnpm exec tsc --noEmit -p tsconfig.json && pnpm --recursive --if-present run typecheck",
+    "test": "vitest run && pnpm --filter @blinkera/api test",
+    "test:e2e": "pnpm --filter @blinkera/web test:e2e",
+    "test:e2e:install": "pnpm --filter @blinkera/web test:e2e:install",
+    "db:generate": "pnpm --filter @blinkera/database db:generate",
+    "db:migrate": "pnpm --filter @blinkera/database db:migrate",
+    "db:seed": "pnpm --filter @blinkera/database db:seed",
+    "db:seed-platform-owner": "pnpm --filter @blinkera/database db:seed-platform-owner",
+    "db:seed-demo-marketplace": "pnpm --filter @blinkera/database db:seed-demo-marketplace",
+    "db:seed-synthetic-pe8": "pnpm --filter @blinkera/database db:seed-synthetic-pe8",
+    "db:wipe-local": "pnpm --filter @blinkera/database db:wipe-local",
+    "nlp:train": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python scripts\\train_model.py\"",
+    "nlp:dev": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8100\"",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "^5.1.0",
+    "drizzle-orm": "^0.45.4",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

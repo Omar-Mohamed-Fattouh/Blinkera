@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-psql}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
+      POSTGRES_DB: ${POSTGRES_DB:-Blinkera}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - blinkera-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - blinkera-redis:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  nlp:
+    build:
+      context: ./ai/python
+    ports:
+      - "127.0.0.1:8100:8100"
+    environment:
+      BLINKERA_NLP_HOST: 0.0.0.0
+      BLINKERA_NLP_PORT: 8100
+    volumes:
+      - blinkera-nlp-artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  blinkera-postgres:
+  blinkera-redis:
+  blinkera-nlp-artifacts:

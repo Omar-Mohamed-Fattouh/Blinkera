@@ -1,0 +1,41 @@
+{
+  "name": "@blinkera/domain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./authorization": "./src/authorization.ts",
+    "./categories": "./src/categories.ts",
+    "./commerce": "./src/commerce.ts",
+    "./opportunities": "./src/opportunities.ts",
+    "./organizations": "./src/organizations.ts",
+    "./project-analysis": "./src/project-analysis.ts",
+    "./projects": "./src/projects.ts",
+    "./proposals": "./src/proposals.ts",
+    "./proposal-scoring": "./src/proposal-scoring.ts",
+    "./proposal-ranking": "./src/proposal-ranking.ts",
+    "./membership": "./src/membership.ts",
+    "./providers": "./src/providers.ts",
+    "./provider-types": "./src/provider-types.ts",
+    "./business-discovery": "./src/business-discovery.ts",
+    "./business-blueprint": "./src/business-blueprint.ts",
+    "./provider-matching": "./src/provider-matching.ts",
+    "./attachment-storage": "./src/attachment-storage.ts",
+    "./negotiations": "./src/negotiations.ts",
+    "./notifications": "./src/notifications.ts",
+    "./requirements": "./src/requirements.ts",
+    "./conversations": "./src/conversations.ts",
+    "./support-tickets": "./src/support-tickets.ts",
+    "./commerce-transactions": "./src/commerce-transactions.ts",
+    "./payments": "./src/payments.ts",
+    "./payouts": "./src/payouts.ts",
+    "./disputes": "./src/disputes.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@blinkera/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./auth": "./src/auth.ts",
+    "./projects": "./src/projects.ts",
+    "./proposals": "./src/proposals.ts",
+    "./requests": "./src/requests.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blinkera/domain": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

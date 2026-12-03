@@ -24,14 +24,17 @@ export function ProfilePhotoField({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(initialSrc ?? null);
+  const [syncedSrc, setSyncedSrc] = useState(initialSrc ?? null);
   const [pendingFile, setPendingFile] = useState(false);
   const [broken, setBroken] = useState(false);
+  const nextSrc = initialSrc ?? null;
 
-  useEffect(() => {
-    setPreviewUrl(initialSrc ?? null);
+  if (syncedSrc !== nextSrc) {
+    setSyncedSrc(nextSrc);
+    setPreviewUrl(nextSrc);
     setBroken(false);
     setPendingFile(false);
-  }, [initialSrc]);
+  }
 
   useEffect(() => {
     return () => {
@@ -46,7 +49,6 @@ export function ProfilePhotoField({
   return (
     <div className="profile-photo-row">
       {showImage ? (
-        // eslint-disable-next-line @next/next/no-img-element -- local blob or API avatar route
         <img
           src={previewUrl!}
           alt=""

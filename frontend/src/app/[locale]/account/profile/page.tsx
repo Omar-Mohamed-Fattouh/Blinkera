@@ -51,7 +51,7 @@ export default async function PersonalProfilePage({
   }
 
   const profile = bundle.profile;
-  const avatarVersion = profile?.updatedAt ? new Date(profile.updatedAt).getTime() : Date.now();
+  const avatarVersion = profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0;
   const avatarSrc = profile?.avatarStorageKey
     ? `/api/account/avatar?v=${avatarVersion}`
     : bundle.account.image;

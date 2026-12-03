@@ -27,7 +27,6 @@ function AccountAvatar({
 
   if (showImage) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- may be /api/account/avatar
       <img
         src={userImage!}
         alt=""

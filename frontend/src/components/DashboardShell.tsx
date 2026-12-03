@@ -16,7 +16,6 @@ export async function DashboardShell({
   userImage = null,
   organizationName,
   unreadNotificationCount = 0,
-  beginnerMode = false,
   staffMode = 'ops',
   searchPlaceholder,
   hero = true,
@@ -32,6 +31,7 @@ export async function DashboardShell({
   userImage?: string | null;
   organizationName?: string | null;
   unreadNotificationCount?: number;
+  /** Reserved for guided beginner chrome; callers may still pass it. */
   beginnerMode?: boolean;
   /** Ops / CEO / Finance / Support staff nav trees. */
   staffMode?: 'ops' | 'ceo' | 'finance' | 'support';

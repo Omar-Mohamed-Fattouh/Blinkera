@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { usePathname } from '@/i18n/navigation';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -41,13 +41,11 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
   const pathname = usePathname();
   const t = useTranslations('Common');
   const [open, setOpen] = useState(false);
-  const [routeReady, setRouteReady] = useState(false);
-
-  useEffect(() => {
-    setRouteReady(true);
-  }, []);
-
-  const activePath = routeReady ? pathname : '';
+  const activePath = useSyncExternalStore(
+    () => () => {},
+    () => pathname,
+    () => ''
+  );
 
   return (
     <div className="dash-nav-wrap">

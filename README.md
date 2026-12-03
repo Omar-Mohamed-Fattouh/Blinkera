@@ -1,10 +1,12 @@
 # Blinkera
 
-AI-powered business solutions and provider sourcing platform. A customer explains a goal in plain language; Blinkera identifies multi-category needs, Operations reviews, providers propose per need, and humans make commercial decisions.
+AI-powered managed B2B marketplace and business brokerage platform.
 
 This repository is under active implementation — **not production-ready**.
 
-Progress: [BLINKERA_MASTER_EXECUTION.md](BLINKERA_MASTER_EXECUTION.md) · [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) · [Product vision](docs/product/BLINKERA_PRODUCT_VISION.md)
+**All project documentation is in one file:** [BLINKERA.md](BLINKERA.md)
+
+Agent rules: [AGENTS.md](AGENTS.md)
 
 ## Architecture
 
@@ -15,19 +17,6 @@ ai/         Adapters + Python NLP/ML service (`ai/python`)
 database/   Drizzle schema, migrations, repositories
 packages/   auth, config, contracts, domain, worker
 ```
-
-## What works today
-
-- Better Auth, organizations (`customer` / `provider` / `platform`)
-- Buyer project intake + analysis (`deterministic_dev` / `python_nlp` / OpenAI-when-keyed)
-- **Requirements** extracted into `project_requirements` (multi-need model)
-- Ops can prepare **one opportunity per requirement** (not one post for the whole world)
-- Proposals, scoring, shortlist, recommendations, agreements, commission ledger records
-- Local staff (`pnpm db:seed-platform-owner`): Ops Admin `ops@blinkera.local` / `BlinkeraOpsLocal1!` · CEO `ceo@blinkera.local` / `BlinkeraCeoLocal1!`
-- Demo marketplace volume: `pnpm db:seed-demo-marketplace` → 50 buyers / 100 projects / 80 providers / competing scored proposals (labeled demo data)
-- Ops can add/edit/reject/clarify requirements on `/admin`; buyers answer on `/clarifications`; recommendations are grouped by category/need
-
-Honest gaps: Nest domain migration, clarification chat, payment/escrow, production email.
 
 ## Local development
 

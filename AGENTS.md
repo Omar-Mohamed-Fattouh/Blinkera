@@ -2,19 +2,15 @@
 
 Blinkera is an AI-powered managed B2B marketplace and business brokerage platform.
 
-## Progress sources of truth
+**Single documentation source of truth:** [BLINKERA.md](BLINKERA.md)
 
-- [BLINKERA_MASTER_EXECUTION.md](BLINKERA_MASTER_EXECUTION.md) — persistent execution plan and progress
-- [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) — target architecture
-- Supporting ADRs: [docs/architecture/DECISIONS.md](docs/architecture/DECISIONS.md)
-
-Use the master execution file at the start of every session. Do not create competing roadmaps.
+Do not create competing markdown roadmaps, audits, or ADRs as separate files. Update `BLINKERA.md` only.
 
 ## Engineering loop
 
 PLAN → INSPECT → IMPLEMENT → TEST → VERIFY → REVIEW → DOCUMENT → NEXT TASK.
 
-Work in complete, verifiable vertical slices. Do not generate decorative pages or claim features that lack working, tested behavior. Update the master execution file after each cycle. Run relevant quality gates before marking work complete.
+Work in complete, verifiable vertical slices. Do not generate decorative pages or claim features that lack working, tested behavior. Run relevant quality gates before marking work complete.
 
 ## Project guardrails
 

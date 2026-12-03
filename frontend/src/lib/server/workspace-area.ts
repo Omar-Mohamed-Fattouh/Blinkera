@@ -1,4 +1,4 @@
-import type { WorkspaceArea } from '@/components/workspace';
+import type { WorkspaceArea } from '../../components/workspace';
 
 /** Map active organization kind to DashboardShell area for CFM/message pages. */
 export function dashboardAreaForOrganizationKind(

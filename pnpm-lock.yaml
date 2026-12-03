@@ -12,15 +12,9 @@ importers:
 
   .:
     devDependencies:
-      '@axe-core/playwright':
-        specifier: 4.10.2
-        version: 4.10.2(playwright-core@1.57.0)
       '@electric-sql/pglite':
         specifier: ^0.5.15
         version: 0.5.15
-      '@playwright/test':
-        specifier: 1.57.0
-        version: 1.57.0
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -187,6 +181,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.10.2
+        version: 4.10.2(playwright-core@1.57.0)
+      '@playwright/test':
+        specifier: 1.57.0
+        version: 1.57.0
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5

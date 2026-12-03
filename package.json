@@ -15,8 +15,8 @@
     "lint": "pnpm exec eslint tests && pnpm --recursive --if-present run lint",
     "typecheck": "pnpm exec tsc --noEmit -p tsconfig.json && pnpm --recursive --if-present run typecheck",
     "test": "vitest run && pnpm --filter @blinkera/api test",
-    "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium",
+    "test:e2e": "pnpm --filter @blinkera/web test:e2e",
+    "test:e2e:install": "pnpm --filter @blinkera/web test:e2e:install",
     "db:generate": "pnpm --filter @blinkera/database db:generate",
     "db:migrate": "pnpm --filter @blinkera/database db:migrate",
     "db:seed": "pnpm --filter @blinkera/database db:seed",
@@ -29,9 +29,7 @@
     "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.10.2",
     "@electric-sql/pglite": "^0.5.15",
-    "@playwright/test": "1.57.0",
     "@types/node": "^24.19.2",
     "@vitest/coverage-v8": "^5.1.0",
     "drizzle-orm": "^0.45.4",

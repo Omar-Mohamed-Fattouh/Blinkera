@@ -20,7 +20,11 @@ Thumbs.db
 !.vscode/extensions.json
 .vercel
 .env*
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+.pytest_cache/
+**/pytest_cache/
+

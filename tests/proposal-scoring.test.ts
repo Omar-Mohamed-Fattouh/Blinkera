@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultProposalScoreWeights,
   scoreProposalDeterministic
-} from '../packages/domain/src/proposal-scoring';
+} from '../shared/domain/src/proposal-scoring';
 
 describe('scoreProposalDeterministic', () => {
   it('returns a labeled deterministic adapter and weighted total', () => {

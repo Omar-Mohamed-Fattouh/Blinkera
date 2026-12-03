@@ -41,10 +41,10 @@ importers:
     dependencies:
       '@blinkera/config':
         specifier: workspace:*
-        version: link:../packages/config
+        version: link:../shared/config
       '@blinkera/domain':
         specifier: workspace:*
-        version: link:../packages/domain
+        version: link:../shared/domain
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -57,19 +57,19 @@ importers:
     dependencies:
       '@blinkera/auth':
         specifier: workspace:*
-        version: link:../packages/auth
+        version: link:../shared/auth
       '@blinkera/config':
         specifier: workspace:*
-        version: link:../packages/config
+        version: link:../shared/config
       '@blinkera/contracts':
         specifier: workspace:*
-        version: link:../packages/contracts
+        version: link:../shared/contracts
       '@blinkera/database':
         specifier: workspace:*
         version: link:../database
       '@blinkera/domain':
         specifier: workspace:*
-        version: link:../packages/domain
+        version: link:../shared/domain
       '@nestjs/common':
         specifier: ^11.1.9
         version: 11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -106,10 +106,10 @@ importers:
     dependencies:
       '@blinkera/config':
         specifier: workspace:*
-        version: link:../packages/config
+        version: link:../shared/config
       '@blinkera/domain':
         specifier: workspace:*
-        version: link:../packages/domain
+        version: link:../shared/domain
       better-auth:
         specifier: 1.7.18
         version: 1.7.18(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.5.15)(kysely@0.29.8)(postgres@4.0.0))(next@16.4.5(@babel/core@7.29.13)(@playwright/test@1.57.0)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.0)
@@ -140,19 +140,19 @@ importers:
         version: link:../ai
       '@blinkera/auth':
         specifier: workspace:*
-        version: link:../packages/auth
+        version: link:../shared/auth
       '@blinkera/config':
         specifier: workspace:*
-        version: link:../packages/config
+        version: link:../shared/config
       '@blinkera/contracts':
         specifier: workspace:*
-        version: link:../packages/contracts
+        version: link:../shared/contracts
       '@blinkera/database':
         specifier: workspace:*
         version: link:../database
       '@blinkera/domain':
         specifier: workspace:*
-        version: link:../packages/domain
+        version: link:../shared/domain
       '@heroicons/react':
         specifier: ^2.2.0
         version: 2.2.0(react@19.3.1)
@@ -206,7 +206,7 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
 
-  packages/auth:
+  shared/auth:
     dependencies:
       '@blinkera/database':
         specifier: workspace:*
@@ -228,13 +228,13 @@ importers:
         specifier: ^8.0.2
         version: 8.0.2
 
-  packages/config:
+  shared/config:
     dependencies:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/contracts:
+  shared/contracts:
     dependencies:
       '@blinkera/domain':
         specifier: workspace:*
@@ -243,13 +243,13 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/domain:
+  shared/domain:
     dependencies:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/worker:
+  shared/worker:
     dependencies:
       '@blinkera/ai':
         specifier: workspace:*

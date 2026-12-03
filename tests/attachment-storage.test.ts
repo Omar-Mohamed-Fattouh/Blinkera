@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLocalAttachmentStorageKey,
   isSafeAttachmentStorageKey
-} from '../packages/domain/src/attachment-storage';
+} from '../shared/domain/src/attachment-storage';
 
 describe('attachment storage keys', () => {
   it('builds safe local keys and rejects traversal', () => {

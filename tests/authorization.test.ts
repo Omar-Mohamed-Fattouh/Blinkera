@@ -7,8 +7,8 @@ import {
   permissionsForRoles,
   platformRoleAllows,
   roleAllows
-} from '../packages/domain/src/authorization';
-import { safeInvitationPath, safePostAuthPath } from '../packages/contracts/src/auth';
+} from '../shared/domain/src/authorization';
+import { safeInvitationPath, safePostAuthPath } from '../shared/contracts/src/auth';
 
 describe('organization authorization', () => {
   it('grants request access to members and keeps destructive organization access with the owner', () => {

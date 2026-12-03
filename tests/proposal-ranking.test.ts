@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateDeliveryDays, rankProposalsForOpportunity } from '../packages/domain/src/proposal-ranking';
+import { estimateDeliveryDays, rankProposalsForOpportunity } from '../shared/domain/src/proposal-ranking';
 
 describe('rankProposalsForOpportunity', () => {
   it('ranks within one category and keeps price/technical/delivery dimensions separate', () => {

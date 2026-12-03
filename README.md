@@ -15,7 +15,7 @@ frontend/   Next.js UI (public + buyer/provider/ops workspaces; interim BFF)
 backend/    NestJS API (session boundary + modules as they migrate)
 ai/         Adapters + Python NLP/ML service (`ai/python`)
 database/   Drizzle schema, migrations, repositories
-packages/   auth, config, contracts, domain, worker
+shared/     Cross-cutting libs: auth, config, contracts, domain, worker
 ```
 
 ## Local development

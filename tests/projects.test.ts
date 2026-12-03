@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeterministicProjectAnalysis } from '../packages/domain/src/project-analysis';
+import { buildDeterministicProjectAnalysis } from '../shared/domain/src/project-analysis';
 import {
   buyerMustUseChangeRequestFlow,
   canEditProjectBrief,
   canTransitionProject,
   nextProjectStatuses
-} from '../packages/domain/src/projects';
-import { canMutateRequirementWithOpportunity } from '../packages/domain/src/requirements';
+} from '../shared/domain/src/projects';
+import { canMutateRequirementWithOpportunity } from '../shared/domain/src/requirements';
 import {
   canTransitionProviderProfile,
   isProviderDelisting,
   shouldWithdrawProposalOnProviderDelist,
   summarizeProviderDelistEffects
-} from '../packages/domain/src/providers';
-import { projectInputSchema, providerProfileInputSchema } from '../packages/contracts/src/projects';
+} from '../shared/domain/src/providers';
+import { projectInputSchema, providerProfileInputSchema } from '../shared/contracts/src/projects';
 
 describe('project and provider profile rules', () => {
   it('routes drafts through submission and keeps completed/cancelled terminal', () => {
@@ -58,7 +58,7 @@ describe('project and provider profile rules', () => {
   });
 
   it('reformats packed legacy ops public-brief guidance into readable lines', async () => {
-    const { presentAnalysisItemContent } = await import('../packages/domain/src/project-analysis');
+    const { presentAnalysisItemContent } = await import('../shared/domain/src/project-analysis');
     const packed =
       'Ops public brief should ask matched providers for: company profile, service area or facility location, capacity/MOQ, pricing, lead time, and evidence they can fulfill (product=Woodworking machines; volume=1 starter setup; location=Ismailia; technical specs requested; quality/sample expectations stated; budget=Open for quotes; timeline=6 to 10 weeks).';
     const organized = presentAnalysisItemContent(packed);

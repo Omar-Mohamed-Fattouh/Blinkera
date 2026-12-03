@@ -15,8 +15,8 @@ Work in complete, verifiable vertical slices. Do not generate decorative pages o
 ## Project guardrails
 
 - Strict TypeScript; separate UI, domain, and infrastructure.
-- Four architectural directories: `frontend/`, `backend/`, `ai/`, `database/`.
-- Shared libraries may live under `packages/` (`auth`, `config`, `contracts`, `domain`, `worker`).
+- Four product directories: `frontend/`, `backend/`, `ai/`, `database/`.
+- Cross-cutting libraries live under `shared/` (`auth`, `config`, `contracts`, `domain`, `worker`) — not “another backend”.
 - Validate untrusted input at every server boundary.
 - Enforce authentication, authorization, and tenant isolation on the server.
 - Target topology: Next.js web + NestJS API + worker. Persist with Drizzle. Identity via Better Auth.

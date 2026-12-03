@@ -4,8 +4,8 @@ import {
   canDownloadMessageAttachment,
   canExternalParticipantSeeMessage,
   evaluateChatUnlock
-} from '../packages/domain/src/conversations';
-import { platformRoleAllows, roleAllows } from '../packages/domain/src/authorization';
+} from '../shared/domain/src/conversations';
+import { platformRoleAllows, roleAllows } from '../shared/domain/src/authorization';
 
 describe('CFM access boundaries', () => {
   it('hides internal notes from external participants', () => {

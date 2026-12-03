@@ -4,11 +4,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildDeterministicBusinessBlueprint } from '../packages/domain/src/business-blueprint';
+import { buildDeterministicBusinessBlueprint } from '../shared/domain/src/business-blueprint';
 import {
   assessDiscoveryCompleteness,
   type DiscoveryAnswer
-} from '../packages/domain/src/business-discovery';
+} from '../shared/domain/src/business-discovery';
 import { approveBuyerBlueprint } from '../database/src/ai-discovery';
 import {
   createProjectFromBlueprintSession,
@@ -17,7 +17,7 @@ import {
 import { syncCategoryCatalog } from '../database/src/catalog';
 import {
   applyBlueprintRequirementDecisions
-} from '../packages/domain/src/business-blueprint';
+} from '../shared/domain/src/business-blueprint';
 import * as schema from '../database/src/schema';
 
 const migrationDirectory = join(process.cwd(), 'database', 'drizzle');

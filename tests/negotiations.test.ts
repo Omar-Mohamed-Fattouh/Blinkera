@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { platformRoleAllows, roleAllows } from '../packages/domain/src/authorization';
+import { platformRoleAllows, roleAllows } from '../shared/domain/src/authorization';
 import {
   agreementIntermediaryDisclosure,
   canPostNegotiationMessage,
   canTransitionAgreement,
   canTransitionNegotiationThread
-} from '../packages/domain/src/negotiations';
+} from '../shared/domain/src/negotiations';
 
 describe('negotiation and agreement rules', () => {
   it('keeps threads open for messaging and closes as a terminal transition', () => {

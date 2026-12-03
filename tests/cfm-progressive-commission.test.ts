@@ -3,7 +3,7 @@ import {
   DEMO_PROGRESSIVE_EGP_TIERS,
   calculateProgressiveCommission,
   calculateProviderCommission
-} from '../packages/domain/src/commerce';
+} from '../shared/domain/src/commerce';
 
 describe('progressive commission engine', () => {
   it('calculates EGP 500000 marginal commission as 17450.00', () => {

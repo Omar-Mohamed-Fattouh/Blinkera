@@ -4,8 +4,8 @@ import {
   canPublishOpportunity,
   canTransitionOpportunity,
   evaluateProviderEligibility
-} from '../packages/domain/src/opportunities';
-import { platformRoleAllows, roleAllows } from '../packages/domain/src/authorization';
+} from '../shared/domain/src/opportunities';
+import { platformRoleAllows, roleAllows } from '../shared/domain/src/authorization';
 
 describe('opportunity rules', () => {
   it('publishes only from draft and keeps closed terminal', () => {

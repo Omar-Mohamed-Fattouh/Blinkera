@@ -4,7 +4,7 @@ import {
   moneyToMinorUnits,
   minorUnitsToMoney,
   normalizeMoneyAmount
-} from '../packages/domain/src/commerce';
+} from '../shared/domain/src/commerce';
 
 describe('decimal-safe commerce helpers', () => {
   it('normalizes money without floating point', () => {

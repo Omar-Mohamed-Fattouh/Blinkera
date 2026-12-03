@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProposalAssistantSignals } from '../packages/domain/src/proposals';
+import { buildProposalAssistantSignals } from '../shared/domain/src/proposals';
 
 describe('proposal assistant signals', () => {
   it('labels gaps without claiming win probability', () => {

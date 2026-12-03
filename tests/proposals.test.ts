@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { platformRoleAllows } from '../packages/domain/src/authorization';
+import { platformRoleAllows } from '../shared/domain/src/authorization';
 import {
   canEvaluateProposal,
   canExpireProposal,
@@ -8,7 +8,7 @@ import {
   canWithdrawProposal,
   computeProposalExpiresAt,
   needsProposalRecovery
-} from '../packages/domain/src/proposals';
+} from '../shared/domain/src/proposals';
 
 describe('proposal lifecycle rules', () => {
   it('allows evaluation before shortlist and blocks auto-award shortcuts', () => {

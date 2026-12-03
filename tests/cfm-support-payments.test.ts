@@ -2,23 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   canTransitionSupportTicket,
   measureSupportSla
-} from '../packages/domain/src/support-tickets';
-import { canTransitionPayment, isPaymentSettled } from '../packages/domain/src/payments';
-import { canMarkPayoutPaid, canTransitionPayout } from '../packages/domain/src/payouts';
+} from '../shared/domain/src/support-tickets';
+import { canTransitionPayment, isPaymentSettled } from '../shared/domain/src/payments';
+import { canMarkPayoutPaid, canTransitionPayout } from '../shared/domain/src/payouts';
 import {
   canRequestCommerceCancellation,
   canTransitionCommerceTransaction,
   canTransitionMilestone,
   cancelTargetsForTransactionStatus,
   shouldCancelMilestoneOnTransactionCancel
-} from '../packages/domain/src/commerce-transactions';
-import { canTransitionDispute } from '../packages/domain/src/disputes';
+} from '../shared/domain/src/commerce-transactions';
+import { canTransitionDispute } from '../shared/domain/src/disputes';
 import {
   isPlatformFinanceRole,
   isPlatformSupportRole,
   platformRoleAllows,
   resolvePlatformStaffNavMode
-} from '../packages/domain/src/authorization';
+} from '../shared/domain/src/authorization';
 import { processSandboxWebhook } from '../database/src/payments';
 import { platformStaffNavByMode } from '../frontend/src/components/workspace';
 

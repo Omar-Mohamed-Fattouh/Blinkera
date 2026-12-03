@@ -4,12 +4,12 @@ import {
   isVagueDiscoveryAnswer,
   selectNextDiscoveryQuestion,
   type DiscoveryAnswer
-} from '../packages/domain/src/business-discovery';
+} from '../shared/domain/src/business-discovery';
 import {
   applyBlueprintRequirementDecisions,
   approveBusinessBlueprint,
   buildDeterministicBusinessBlueprint
-} from '../packages/domain/src/business-blueprint';
+} from '../shared/domain/src/business-blueprint';
 import { runAiWorkflow } from '../ai/src/orchestrator';
 import { createMemoryAiUsageRecorder } from '../ai/src/usage';
 import { promptVersionLabel } from '../ai/src/prompt-registry';

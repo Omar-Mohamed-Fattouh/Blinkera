@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequirementDraft, industryCategories, requirementDraftSchema } from '../packages/domain/src/requirements';
+import { buildRequirementDraft, industryCategories, requirementDraftSchema } from '../shared/domain/src/requirements';
 
 const validInput = {
   category: 'Technology',

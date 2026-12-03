@@ -6,8 +6,8 @@ import {
   providerTypeCatalog,
   sanitizeProviderTypeAttributes,
   verificationBadgeLabel
-} from '../packages/domain/src/provider-types';
-import { categoryTaxonomyCatalog, categoryCatalog } from '../packages/domain/src/categories';
+} from '../shared/domain/src/provider-types';
+import { categoryTaxonomyCatalog, categoryCatalog } from '../shared/domain/src/categories';
 
 describe('provider ecosystem domain foundations', () => {
   it('ships an extensible provider-type seed catalog', () => {

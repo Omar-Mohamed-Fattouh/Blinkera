@@ -3,8 +3,8 @@ import {
   invitationFormSchema,
   inviteRolesForOrganizationKind,
   isInviteRoleAllowedForOrganizationKind
-} from '../packages/contracts/src/auth';
-import { blinkeraOrgRoles } from '../packages/auth/src/organization-access';
+} from '../shared/contracts/src/auth';
+import { blinkeraOrgRoles } from '../shared/auth/src/organization-access';
 
 describe('organization invitation roles', () => {
   it('limits tenant invites to admin and member', () => {

@@ -3,7 +3,7 @@ import {
   DEMO_PROGRESSIVE_EGP_TIERS,
   calculateProgressiveCommission,
   parseCommissionTiersInput
-} from '../packages/domain/src/commerce';
+} from '../shared/domain/src/commerce';
 
 describe('progressive tier authoring', () => {
   it('parses JSON schedules and keeps demo math', () => {

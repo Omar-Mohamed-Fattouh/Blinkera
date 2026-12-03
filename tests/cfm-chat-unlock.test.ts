@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateChatUnlock } from '../packages/domain/src/conversations';
+import { evaluateChatUnlock } from '../shared/domain/src/conversations';
 
 describe('buyer–provider chat unlock policy', () => {
   it('locks before selection', () => {

@@ -4,7 +4,7 @@ import {
   safePostAuthPath,
   safeWorkspacePath,
   signupIntentSchema
-} from '../packages/contracts/src/auth';
+} from '../shared/contracts/src/auth';
 
 describe('signup intent contracts', () => {
   it('accepts buyer and provider intents only', () => {

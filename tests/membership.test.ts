@@ -5,7 +5,7 @@ import {
   canTransferOrganizationOwnership,
   countOrganizationOwners,
   isOrganizationOwnerRole
-} from '../packages/domain/src/membership';
+} from '../shared/domain/src/membership';
 
 describe('organization membership guards (MDB-025)', () => {
   it('counts owners and identifies owner role lists', () => {

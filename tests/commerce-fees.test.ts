@@ -3,7 +3,7 @@ import {
   calculateCustomerServiceFee,
   calculateProviderCommission,
   previewPlatformTake
-} from '../packages/domain/src/commerce';
+} from '../shared/domain/src/commerce';
 
 describe('platform revenue fees', () => {
   it('calculates provider commission and buyer service fee separately', () => {

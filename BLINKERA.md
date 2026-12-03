@@ -4,6 +4,8 @@
 
 This is the **only** project documentation file. All former markdown docs were merged here verbatim under source-path headings so nothing is lost.
 
+**Layout note (2026-12-03):** workspace shared libraries moved from `packages/` → `shared/`. Historical mentions of `packages/auth|config|contracts|domain|worker` mean `shared/...`. Product pillars remain `frontend/`, `backend/`, `ai/`, `database/`.
+
 Historical links inside merged sections that still point at old paths like `SYSTEM_DESIGN.md` or `docs/...` refer to **sections in this same file** (see the table of contents below). Do not recreate those files.
 
 ## How agents and humans should use this file

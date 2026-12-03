@@ -11,7 +11,7 @@ import {
   readAuthEnvironment,
   readMarketplaceApiBaseUrl,
   sandboxPaymentConfirmEnabled
-} from '../packages/config/src/env';
+} from '../shared/config/src/env';
 
 describe('server environment validation', () => {
   it('accepts a PostgreSQL connection URL', () => {

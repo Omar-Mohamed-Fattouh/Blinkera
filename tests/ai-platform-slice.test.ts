@@ -12,7 +12,7 @@ import { estimateUsdCost } from '../ai/src/pricing';
 import { runResearchAgent } from '../ai/src/research';
 import { runAiWorkflow } from '../ai/src/orchestrator';
 import { createMemoryAiUsageRecorder } from '../ai/src/usage';
-import { scoreProviderMatch } from '../packages/domain/src/provider-matching';
+import { scoreProviderMatch } from '../shared/domain/src/provider-matching';
 
 describe('AI platform slice', () => {
   it('builds deterministic embeddings and cosine similarity', async () => {

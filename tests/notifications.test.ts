@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNotificationKind, notificationKinds } from '../packages/domain/src/notifications';
+import { isNotificationKind, notificationKinds } from '../shared/domain/src/notifications';
 
 describe('notification kinds', () => {
   it('includes opportunity match and publish events', () => {

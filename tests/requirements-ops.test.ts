@@ -9,9 +9,9 @@ import {
   opsRequirementWriteSchema,
   requirementClarificationAnswerSchema,
   requirementClarificationQuestionSchema
-} from '../packages/domain/src/requirements';
-import { getCategorySourcingRole } from '../packages/domain/src/categories';
-import { buildDeterministicProjectAnalysis } from '../packages/domain/src/project-analysis';
+} from '../shared/domain/src/requirements';
+import { getCategorySourcingRole } from '../shared/domain/src/categories';
+import { buildDeterministicProjectAnalysis } from '../shared/domain/src/project-analysis';
 
 describe('ops requirement guards', () => {
   it('recognizes clarification thread author kinds', () => {

@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createBlinkeraAuth } from '../packages/auth/src/create-auth';
+import { createBlinkeraAuth } from '../shared/auth/src/create-auth';
 import { createOrganizationDraft, listOrganizationDrafts } from '../database/src/access';
 import * as schema from '../database/src/schema';
 

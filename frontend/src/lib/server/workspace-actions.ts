@@ -555,7 +555,7 @@ export async function transitionProviderProfileAction(formData: FormData) {
     if (viaNest.status === 'forbidden') {
       await redirectWithMessage('/provider', 'error', 'flash.providerStatusForbidden');
     }
-    if (viaNest.status === 'missing' || viaNest.status === 'not_found' || viaNest.status === 'incomplete') {
+    if (viaNest.status === 'not_found' || viaNest.status === 'incomplete') {
       await redirectWithMessage('/provider', 'error', 'flash.providerStatusIncomplete');
     }
     if (viaNest.status === 'invalid') {

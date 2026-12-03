@@ -175,6 +175,9 @@ export default async function ProviderProfilePage({
           ? transitions.map((status) => (
               <form key={status} action={transitionProviderProfileAction}>
                 <input type="hidden" name="status" value={status} />
+                {status === 'draft' ? (
+                  <p className="notice">{t('unlistWarning')}</p>
+                ) : null}
                 <button className="ghost" type="submit">
                   {status === 'listed' ? t('listDirectory') : t('unlistDirectory')}
                 </button>

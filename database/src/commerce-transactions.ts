@@ -5,6 +5,7 @@ import {
   canTransitionCommerceTransaction,
   canTransitionMilestone,
   isCommerceTransactionTerminal,
+  shouldCancelMilestoneOnTransactionCancel,
   type CommerceTransactionStatus,
   type MilestoneStatus
 } from '@blinkera/domain/commerce-transactions';
@@ -224,31 +225,70 @@ export async function transitionCommerceTransaction<
     return { status: 'invalid' as const, reason: `Cannot transition from ${from} to ${input.newStatus}.` };
   }
 
-  const [updated] = await db
-    .update(commerceTransactions)
-    .set({ status: input.newStatus, updatedAt: new Date() })
-    .where(eq(commerceTransactions.id, tx.id))
-    .returning();
+  return db.transaction(async (transaction) => {
+    const [updated] = await transaction
+      .update(commerceTransactions)
+      .set({ status: input.newStatus, updatedAt: new Date() })
+      .where(eq(commerceTransactions.id, tx.id))
+      .returning();
 
-  await db.insert(transactionEvents).values({
-    commerceTransactionId: tx.id,
-    actorUserId: input.userId,
-    previousStatus: from,
-    newStatus: input.newStatus,
-    reason: input.reason?.trim() || null
-  });
-
-  for (const organizationId of [tx.buyerOrganizationId, tx.providerOrganizationId]) {
-    await createOrganizationNotifications(db, {
-      organizationId,
-      kind: 'transaction_updated',
-      title: 'Transaction updated',
-      body: `Status → ${input.newStatus}`,
-      href: `/transactions/${tx.id}`
+    await transaction.insert(transactionEvents).values({
+      commerceTransactionId: tx.id,
+      actorUserId: input.userId,
+      previousStatus: from,
+      newStatus: input.newStatus,
+      reason: input.reason?.trim() || null
     });
-  }
 
-  return { status: 'ok' as const, transaction: updated };
+    let cancelledMilestoneCount = 0;
+    if (input.newStatus === 'CANCELLED') {
+      const openMilestones = await transaction
+        .select({
+          id: transactionMilestones.id,
+          status: transactionMilestones.status
+        })
+        .from(transactionMilestones)
+        .where(eq(transactionMilestones.commerceTransactionId, tx.id));
+
+      for (const milestone of openMilestones) {
+        if (!shouldCancelMilestoneOnTransactionCancel(milestone.status)) {
+          continue;
+        }
+        if (!canTransitionMilestone(milestone.status as MilestoneStatus, 'cancelled')) {
+          continue;
+        }
+        const [changed] = await transaction
+          .update(transactionMilestones)
+          .set({ status: 'cancelled', updatedAt: new Date() })
+          .where(and(
+            eq(transactionMilestones.id, milestone.id),
+            eq(transactionMilestones.status, milestone.status)
+          ))
+          .returning({ id: transactionMilestones.id });
+        if (changed) {
+          cancelledMilestoneCount += 1;
+        }
+      }
+    }
+
+    for (const organizationId of [tx.buyerOrganizationId, tx.providerOrganizationId]) {
+      await createOrganizationNotifications(transaction, {
+        organizationId,
+        kind: 'transaction_updated',
+        title: 'Transaction updated',
+        body: input.newStatus === 'CANCELLED' && cancelledMilestoneCount > 0
+          ? `Status → CANCELLED (${cancelledMilestoneCount} open milestone(s) cancelled). Paid milestones unchanged.`
+          : `Status → ${input.newStatus}`,
+        href: `/transactions/${tx.id}`
+      });
+    }
+
+    return {
+      status: 'ok' as const,
+      transaction: updated,
+      cancelledMilestoneCount
+    };
+  });
 }
 
 export async function listCommerceTransactionsForOrganization<

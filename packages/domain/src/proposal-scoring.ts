@@ -46,6 +46,13 @@ export type DeterministicProposalScoreInput = {
   providerListed: boolean;
   providerCategoryMatch: boolean;
   opportunityCategorySlug: string | null;
+  /** Optional trust signals from platform history — never invented. */
+  providerVerificationStatus?: 'unverified' | 'pending' | 'verified' | 'rejected' | string | null;
+  /** Average star rating 1–5 when reviews exist; null = no reviews yet. */
+  providerReviewAverage?: number | null;
+  providerReviewCount?: number | null;
+  /** Count of recorded agreements / completed commercial history on Blinkera. */
+  providerCompletedAgreementCount?: number | null;
   weights?: ProposalScoreWeights;
 };
 
@@ -124,14 +131,30 @@ export function scoreProposalDeterministic(
     priceExplanation = `Standalone price ${input.currency} ${input.priceAmount}; no peers to compare.`;
   }
 
+  const verificationBoost =
+    input.providerVerificationStatus === 'verified'
+      ? 15
+      : input.providerVerificationStatus === 'pending'
+        ? 5
+        : 0;
+  const historyCount = Math.max(0, input.providerCompletedAgreementCount ?? 0);
+  const historyBoost = Math.min(15, historyCount * 5);
   const reliabilityScore = clampScore(
-    (input.providerListed ? 70 : 25) + (input.providerCategoryMatch ? 20 : 0)
+    (input.providerListed ? 55 : 20)
+    + (input.providerCategoryMatch ? 15 : 0)
+    + verificationBoost
+    + historyBoost
   );
-  const reliabilityExplanation = input.providerListed
-    ? input.providerCategoryMatch
-      ? 'Provider is listed and matches the opportunity category.'
-      : 'Provider is listed but category match was not confirmed.'
-    : 'Provider profile is not listed.';
+  const reliabilityExplanation = [
+    input.providerListed ? 'Listed in directory.' : 'Not listed.',
+    input.providerCategoryMatch ? 'Category match.' : 'Weak/missing category match.',
+    input.providerVerificationStatus === 'verified'
+      ? 'Verification accepted on platform.'
+      : 'Verification not completed.',
+    historyCount > 0
+      ? `${historyCount} recorded agreement(s) on Blinkera.`
+      : 'No recorded Blinkera agreement history yet.'
+  ].join(' ');
 
   const deliveryText = input.deliveryTimeline.trim();
   const weekMatch = deliveryText.match(/(\d+)\s*(?:week|wk|أسابيع|اسبوع|أسبوع)/i);
@@ -150,11 +173,22 @@ export function scoreProposalDeterministic(
     deliveryExplanation = 'Delivery timeline is thin; request more detail.';
   }
 
+  const reviewCount = Math.max(0, input.providerReviewCount ?? 0);
+  const reviewAverage = input.providerReviewAverage;
+  const reviewBoost =
+    reviewCount > 0 && typeof reviewAverage === 'number' && Number.isFinite(reviewAverage)
+      ? clampScore((reviewAverage / 5) * 40)
+      : 0;
   const experienceScore = clampScore(
-    (input.providerListed ? 50 : 15) + (input.providerCategoryMatch ? 35 : 0)
+    (input.providerListed ? 35 : 10)
+    + (input.providerCategoryMatch ? 20 : 0)
+    + (input.providerVerificationStatus === 'verified' ? 15 : 0)
+    + reviewBoost
   );
   const experienceExplanation =
-    'Experience/certifications are inferred only from listing and category match until verification data exists.';
+    reviewCount > 0 && typeof reviewAverage === 'number'
+      ? `Platform reviews: ${reviewAverage.toFixed(1)}/5 across ${reviewCount} review(s); listing/verification also weighed.`
+      : 'No platform reviews yet — experience inferred from listing, category match, and verification only.';
 
   const termsLength = input.commercialTerms.trim().length;
   const commercialScore = clampScore(termsLength >= 40 ? 80 : termsLength > 0 ? 50 : 25);

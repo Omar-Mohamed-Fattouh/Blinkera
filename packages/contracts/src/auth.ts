@@ -39,6 +39,28 @@ export const passwordResetSchema = z.object({
   message: 'Passwords do not match.'
 });
 
+const otpCodeSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from your email.');
+
+export const emailOtpVerifySchema = z.object({
+  email: emailSchema,
+  otp: otpCodeSchema
+}).strict();
+
+export const emailOtpResendSchema = z.object({
+  email: emailSchema,
+  purpose: z.enum(['email-verification', 'forget-password']).default('email-verification')
+}).strict();
+
+export const passwordResetOtpSchema = z.object({
+  email: emailSchema,
+  otp: otpCodeSchema,
+  password: passwordSchema,
+  confirmPassword: z.string()
+}).strict().refine((value) => value.password === value.confirmPassword, {
+  path: ['confirmPassword'],
+  message: 'Passwords do not match.'
+});
+
 export const createOrganizationFormSchema = z.object({
   name: z.string().trim().min(2, 'Enter an organization name.').max(80),
   slug: organizationSlugSchema,
@@ -65,6 +87,9 @@ export function safeWorkspacePath(value: string | undefined): string | null {
 
   const allowed = [
     '/account',
+    '/account/verify-email',
+    '/account/password',
+    '/account/password/reset',
     '/join',
     '/ops',
     '/ops/inbox',

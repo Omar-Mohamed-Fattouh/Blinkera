@@ -22,6 +22,14 @@ function sessionCookie(headers: Headers): string {
   return cookie;
 }
 
+function otpFromOutboxBody(body: string | null | undefined): string {
+  const match = body?.match(/\b(\d{6})\b/);
+  if (!match?.[1]) {
+    throw new Error('Expected a 6-digit OTP in the outbox body.');
+  }
+  return match[1];
+}
+
 describe('authentication and organization isolation', () => {
   let client: PGlite;
   let db: ReturnType<typeof drizzle<typeof schema>>;
@@ -39,7 +47,7 @@ describe('authentication and organization isolation', () => {
     await client.close();
   });
 
-  it('verifies email, scopes drafts to the active organization, and rotates a password', async () => {
+  it('verifies email via OTP, scopes drafts to the active organization, and rotates a password via OTP', async () => {
     const auth = createBlinkeraAuth({
       db,
       baseURL: 'http://localhost:3000',
@@ -60,10 +68,12 @@ describe('authentication and organization isolation', () => {
 
     const [verificationMessage] = await db.select().from(schema.emailMessages)
       .where(eq(schema.emailMessages.purpose, 'verify_email'));
-    const verificationToken = new URL(verificationMessage.link).searchParams.get('token');
-    expect(verificationToken).toBeTruthy();
-    await auth.api.verifyEmail({
-      query: { token: verificationToken ?? '' }
+    const verificationOtp = otpFromOutboxBody(verificationMessage.body);
+    await auth.api.verifyEmailOTP({
+      body: {
+        email: 'amina@example.test',
+        otp: verificationOtp
+      }
     });
 
     const signedIn = await auth.api.signInEmail({
@@ -108,8 +118,10 @@ describe('authentication and organization isolation', () => {
     });
     const verificationMessages = await db.select().from(schema.emailMessages)
       .where(eq(schema.emailMessages.recipient, 'jonah@example.test'));
-    const jonahToken = new URL(verificationMessages[0].link).searchParams.get('token');
-    await auth.api.verifyEmail({ query: { token: jonahToken ?? '' } });
+    const jonahOtp = otpFromOutboxBody(verificationMessages[0].body);
+    await auth.api.verifyEmailOTP({
+      body: { email: 'jonah@example.test', otp: jonahOtp }
+    });
     const jonahSignIn = await auth.api.signInEmail({
       body: { email: 'jonah@example.test', password },
       returnHeaders: true
@@ -150,22 +162,17 @@ describe('authentication and organization isolation', () => {
       expect(ownRead.rows).toHaveLength(0);
     }
 
-    await auth.api.requestPasswordReset({
+    await auth.api.requestPasswordResetEmailOTP({
+      body: { email: 'amina@example.test' }
+    });
+    const resetMessages = await db.select().from(schema.emailMessages)
+      .where(eq(schema.emailMessages.purpose, 'reset_password'));
+    const resetOtp = otpFromOutboxBody(resetMessages.at(-1)?.body);
+    await auth.api.resetPasswordEmailOTP({
       body: {
         email: 'amina@example.test',
-        redirectTo: 'http://localhost:3000/account/password/reset'
-      }
-    });
-    const [resetMessage] = await db.select().from(schema.emailMessages)
-      .where(eq(schema.emailMessages.purpose, 'reset_password'));
-    const resetToken = new URL(resetMessage.link).pathname.split('/').filter(Boolean).at(-1);
-    if (!resetToken) {
-      throw new Error('Expected a password reset token.');
-    }
-    await auth.api.resetPassword({
-      body: {
-        token: resetToken,
-        newPassword: replacementPassword
+        otp: resetOtp,
+        password: replacementPassword
       }
     });
 

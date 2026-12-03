@@ -59,6 +59,8 @@ export async function submitProjectForAnalysis<
     /** When omitted, persists domain deterministic analysis only (no @blinkera/ai import). */
     analysisDraft?: ProjectAnalysisDraft | null;
     usageRecords?: AiUsageRecordInput[];
+    /** Prefer Arabic deterministic templates when the buyer is in AR locale (MDB-011). */
+    locale?: 'en' | 'ar';
   }
 ) {
   const membership = await authorizeOrganizationAction(db, {userId: input.userId,
@@ -121,7 +123,8 @@ export async function submitProjectForAnalysis<
       objective: project.objective,
       budget: project.budget,
       deadline: project.deadline,
-      attachedDraftObjectives: attachedDrafts.map((draft) => draft.customerObjective)
+      attachedDraftObjectives: attachedDrafts.map((draft) => draft.customerObjective),
+      locale: input.locale === 'ar' ? 'ar' as const : 'en' as const
     };
     // Orchestration belongs in web/Nest/worker; this repository only persists an analysis draft.
     const analysisDraft: ProjectAnalysisDraft = input.analysisDraft ?? buildDeterministicProjectAnalysis(analysisInput);

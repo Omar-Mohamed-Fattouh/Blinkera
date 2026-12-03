@@ -1,6 +1,7 @@
 'use server';
 
 import { unstable_rethrow } from 'next/navigation';
+import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import {
@@ -30,7 +31,11 @@ import {
   updateProjectBrief
 } from '@blinkera/database/projects';
 import { saveProviderProfile, transitionProviderProfile } from '@blinkera/database/providers';
-import { createProjectViaMarketplaceApi } from './marketplace-api';
+import {
+  createProjectViaMarketplaceApi,
+  saveProviderProfileViaMarketplaceApi,
+  transitionProviderProfileViaMarketplaceApi
+} from './marketplace-api';
 import { readActiveOrganization } from './organization-session';
 import { logServerError } from './logger';
 
@@ -288,11 +293,14 @@ export async function submitProjectAnalysisAction(formData: FormData) {
     }
 
     const usageRecords: AiUsageRecordInput[] = [];
+    const localeRaw = await getLocale();
+    const locale = localeRaw === 'ar' ? 'ar' as const : 'en' as const;
     const resolved = await analyzeProjectRequest({
       name: loaded.project.name,
       objective: loaded.project.objective,
       budget: loaded.project.budget,
-      deadline: loaded.project.deadline
+      deadline: loaded.project.deadline,
+      locale
     }, {
       organizationId: access.organizationId,
       projectId,
@@ -326,7 +334,8 @@ export async function submitProjectAnalysisAction(formData: FormData) {
       organizationId: access.organizationId,
       projectId,
       analysisDraft,
-      usageRecords
+      usageRecords,
+      locale
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage('/projects', 'error', 'flash.projectSubmitForbidden');
@@ -476,6 +485,29 @@ export async function saveProviderProfileAction(formData: FormData) {
   }
 
   try {
+    const viaNest = await saveProviderProfileViaMarketplaceApi({
+      summary: parsed.data.summary,
+      serviceArea: parsed.data.serviceArea,
+      categorySlugs: parsed.data.categorySlugs,
+      capabilities: parsed.data.capabilities,
+      providerTypeSlug: parsed.data.providerTypeSlug || '',
+      legalName: parsed.data.legalName,
+      websiteUrl: parsed.data.websiteUrl,
+      hqCountry: parsed.data.hqCountry,
+      hqCity: parsed.data.hqCity,
+      yearEstablished: parsed.data.yearEstablished ?? null,
+      employeeBand: parsed.data.employeeBand || ''
+    });
+    if (viaNest.status === 'forbidden') {
+      await redirectWithMessage('/provider', 'error', 'flash.providerEditForbidden');
+    }
+    if (viaNest.status === 'invalid') {
+      await redirectWithMessage('/provider', 'error', 'flash.providerCategoriesInvalid');
+    }
+    if (viaNest.status === 'saved') {
+      await redirectLocalized('/provider?notice=' + encodeURIComponent('Provider profile saved as a draft. Listing it is a separate step.'));
+    }
+
     const result = await saveProviderProfile(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
@@ -517,6 +549,32 @@ export async function transitionProviderProfileAction(formData: FormData) {
   }
 
   try {
+    const viaNest = await transitionProviderProfileViaMarketplaceApi({
+      status: parsed.data.status
+    });
+    if (viaNest.status === 'forbidden') {
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusForbidden');
+    }
+    if (viaNest.status === 'missing' || viaNest.status === 'not_found' || viaNest.status === 'incomplete') {
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusIncomplete');
+    }
+    if (viaNest.status === 'invalid') {
+      await redirectWithMessage('/provider', 'error', 'flash.providerStatusUnavailable');
+    }
+    if (viaNest.status === 'updated') {
+      let notice: string;
+      if (parsed.data.status === 'listed') {
+        notice = viaNest.matchCount > 0
+          ? `Profile listed. Matched to ${viaNest.matchCount} published opportunity(ies) in your categories. This is not verification.`
+          : 'Profile listed for signed-in users. Matching runs for published opportunities in your categories. This is not verification.';
+      } else {
+        notice = viaNest.withdrawnProposalCount > 0
+          ? `Profile removed from the directory. ${viaNest.withdrawnProposalCount} open proposal(s) were withdrawn. Accepted awards and commerce stay unchanged.`
+          : 'Profile removed from the directory. It is now a private draft. Accepted awards and commerce stay unchanged.';
+      }
+      await redirectLocalized(`/provider?notice=${encodeURIComponent(notice)}`);
+    }
+
     const result = await transitionProviderProfile(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
@@ -531,13 +589,19 @@ export async function transitionProviderProfileAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage('/provider', 'error', 'flash.providerStatusUnavailable');
     }
-    const notice = parsed.data.status === 'listed'
-      ? (
-          result.status === 'updated' && result.matchCount > 0
-            ? `Profile listed. Matched to ${result.matchCount} published opportunity(ies) in your categories. This is not verification.`
-            : 'Profile listed for signed-in users. Matching runs for published opportunities in your categories. This is not verification.'
-        )
-      : 'Profile removed from the directory. It is now a private draft.';
+    let notice: string;
+    if (parsed.data.status === 'listed') {
+      notice = result.status === 'updated' && result.matchCount > 0
+        ? `Profile listed. Matched to ${result.matchCount} published opportunity(ies) in your categories. This is not verification.`
+        : 'Profile listed for signed-in users. Matching runs for published opportunities in your categories. This is not verification.';
+    } else if (result.status === 'updated') {
+      const withdrawn = result.withdrawnProposalCount ?? 0;
+      notice = withdrawn > 0
+        ? `Profile removed from the directory. ${withdrawn} open proposal(s) were withdrawn. Accepted awards and commerce stay unchanged.`
+        : 'Profile removed from the directory. It is now a private draft. Accepted awards and commerce stay unchanged.';
+    } else {
+      notice = 'Profile removed from the directory. It is now a private draft.';
+    }
     await redirectLocalized(`/provider?notice=${encodeURIComponent(notice)}`);
   } catch (error) {
     unstable_rethrow(error);

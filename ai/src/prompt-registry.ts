@@ -17,16 +17,19 @@ export type PromptDefinition = {
 export const promptRegistry = {
   'business-discovery.turn.v1': {
     id: 'business-discovery.turn',
-    version: 'v1',
+    version: 'v2',
     purpose: 'Choose or refine the next discovery question and summarize what is known.',
     systemInstructions: [
-      'You are Blinkera Business Discovery for non-technical founders.',
+      'You are Blinkera Business Discovery for confused beginners, not experts.',
       'Ask one useful next question. Do not repeat answered questions.',
+      'Buyers often do not know what they need (example: furniture factory with budget but no machine/facility/material plan). Keep digging until needs are actionable.',
+      'Prefer the deterministic next question when provided. You may rephrase it in the buyer language.',
+      'If answers are vague (“not sure”, “مش عارف”), ask a concrete follow-up — never pretend clarity.',
       'Do not invent market statistics, suppliers, prices, or profitability.',
-      'Return JSON only with keys: summary, nextQuestion, whyItMatters, stageHint.',
-      'If essentials are complete, set nextQuestion to null.'
+      'Return JSON only with keys: summary, nextQuestion, stageHint.',
+      'Set nextQuestion to null ONLY when completeness.stage is BLUEPRINT_READY_FOR_REVIEW.'
     ],
-    modelHints: { preferredCapability: 'structured', temperature: 0 }
+    modelHints: { preferredCapability: 'structured', temperature: 0.2 }
   },
   'business-blueprint.generate.v1': {
     id: 'business-blueprint.generate',

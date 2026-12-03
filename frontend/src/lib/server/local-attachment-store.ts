@@ -1,10 +1,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   isSafeAttachmentStorageKey,
   type AttachmentStoragePort,
   type StoredAttachmentObject
 } from '@blinkera/domain/attachment-storage';
+
+/** Pin store to the frontend package so Turbopack/monorepo cwd changes cannot split put/get. */
+const PACKAGE_LOCAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.local-attachments');
 
 function resolveAttachmentRoot(): string | null {
   const configured = process.env.BLINKERA_ATTACHMENT_ROOT?.trim();
@@ -14,15 +18,17 @@ function resolveAttachmentRoot(): string | null {
   if (process.env.NODE_ENV === 'production') {
     return null;
   }
-  return path.resolve(process.cwd(), '.local-attachments');
+  return PACKAGE_LOCAL_ROOT;
 }
 
 function resolveObjectPath(root: string, storageKey: string): string | null {
   if (!isSafeAttachmentStorageKey(storageKey)) {
     return null;
   }
-  const absolute = path.resolve(root, storageKey);
-  if (!absolute.startsWith(path.resolve(root) + path.sep) && absolute !== path.resolve(root)) {
+  const resolvedRoot = path.resolve(root);
+  const absolute = path.resolve(resolvedRoot, storageKey);
+  const relative = path.relative(resolvedRoot, absolute);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     return null;
   }
   return absolute;

@@ -5,11 +5,19 @@ import { countUnreadNotifications } from '@blinkera/database/notifications';
 import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listUserOrganizations } from '@blinkera/database/access';
+import { listOrganizationMembers } from '@blinkera/database/membership';
 import { resolvePlatformStaffNavMode, roleAllows } from '@blinkera/domain/authorization';
+import { isOrganizationOwnerRole } from '@blinkera/domain/membership';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
-import { inviteMemberAction, setActiveOrganizationAction, signOutAction } from '@/lib/server/auth-actions';
+import {
+  inviteMemberAction,
+  removeOrganizationMemberAction,
+  setActiveOrganizationAction,
+  signOutAction,
+  transferOrganizationOwnershipAction
+} from '@/lib/server/auth-actions';
 import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -89,6 +97,28 @@ export default async function AccountPage({
   const firstName = session.user.name.split(' ')[0] || session.user.name;
   const preferredKind = intent ?? (providerOrgs.length > 0 && customerOrgs.length === 0 ? 'provider' : 'customer');
 
+  let orgMembers: Awaited<ReturnType<typeof listOrganizationMembers>>['members'] = [];
+  let ownerCount = 0;
+  let canManageMembers = false;
+  if (activeOrganization) {
+    try {
+      const listed = await listOrganizationMembers(database, {
+        userId: session.user.id,
+        organizationId: activeOrganization.id
+      });
+      if (listed.status === 'ok') {
+        orgMembers = listed.members;
+        ownerCount = listed.ownerCount;
+        canManageMembers = listed.canManageMembers;
+      }
+    } catch {
+      orgMembers = [];
+    }
+  }
+  const actorIsOwner = Boolean(
+    activeOrganization && isOrganizationOwnerRole(activeOrganization.role)
+  );
+
   if (canCreateOrg && organizations.length === 0 && intent) {
     await redirectLocalized(organizationPathForIntent(intent));
   }
@@ -124,44 +154,60 @@ export default async function AccountPage({
       ) : null}
 
       {!canCreateOrg ? (
-        <section className="dash-action-banner is-warn">
+        <section className="dash-next-strip is-warn">
           <div>
-            <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-            <h2 className="dash-action-title">{t('verifyFirstTitle')}</h2>
-            <p className="dash-action-copy">{t('verifyFirstSimple')}</p>
+            <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
+            <h2 className="dash-next-strip-title">{t('verifyFirstTitle')}</h2>
+            <p className="dash-next-strip-copy">{t('verifyFirstSimple')}</p>
+          </div>
+          <div className="dash-feed-actions">
+            <Link
+              className="button primary"
+              href={`/account/verify-email?email=${encodeURIComponent(session.user.email)}`}
+            >
+              {t('enterVerifyCode')}
+            </Link>
           </div>
         </section>
       ) : null}
 
       {canCreateOrg && organizations.length === 0 ? (
-        <section className="dash-action-banner">
+        <section className="dash-next-strip">
           <div>
-            <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-            <h2 className="dash-action-title">
+            <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
+            <h2 className="dash-next-strip-title">
               {preferredKind === 'provider' ? t('createProviderBigTitle') : t('createCompanyBigTitle')}
             </h2>
-            <p className="dash-action-copy">
+            <p className="dash-next-strip-copy">
               {preferredKind === 'provider' ? t('createProviderBigCopy') : t('createCompanyBigCopy')}
             </p>
           </div>
-          <Link className="button primary" href={organizationPathForIntent(preferredKind)}>
-            {preferredKind === 'provider' ? t('createProviderBigCta') : t('createCompanyBigCta')}
-          </Link>
+          <div className="dash-feed-actions">
+            <Link className="button primary" href={organizationPathForIntent(preferredKind)}>
+              {preferredKind === 'provider' ? t('createProviderBigCta') : t('createCompanyBigCta')}
+            </Link>
+          </div>
         </section>
       ) : null}
 
-      {customerOrgs.length > 0 ? (
-        <section className="dash-panel">
-          <h2 className="dash-panel-title">{t('buyerWorkspaceTitle')}</h2>
-          <p className="dash-panel-copy">{t('buyerWorkspaceCopy')}</p>
-          <ul className="dash-member-list">
+      {customerOrgs.length > 0 || providerOrgs.length > 0 || platformOrgs.length > 0 ? (
+        <section className="dash-section">
+          <div className="dash-section-head">
+            <h2>{t('choosePath')}</h2>
+            <p>{t('choosePathHint')}</p>
+          </div>
+          <ul className="dash-feed">
             {customerOrgs.map((org) => (
-              <li key={org.id}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong>{org.name}</strong>
+              <li key={org.id} className="dash-feed-item">
+                <div>
+                  <span className="dash-status is-ok">{t('buyerWorkspaceTitle')}</span>
+                  <h3 className="dash-feed-title">{org.name}</h3>
+                  <p className="dash-feed-meta">
                     <span>{org.slug}</span>
-                  </div>
+                    <span>{t('buyerWorkspaceCopy')}</span>
+                  </p>
+                </div>
+                <div className="dash-feed-actions">
                   <form action={setActiveOrganizationAction}>
                     <input type="hidden" name="organizationId" value={org.id} />
                     <input type="hidden" name="next" value="/projects" />
@@ -170,22 +216,17 @@ export default async function AccountPage({
                 </div>
               </li>
             ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {providerOrgs.length > 0 ? (
-        <section className="dash-panel">
-          <h2 className="dash-panel-title">{t('providerWorkspaceTitle')}</h2>
-          <p className="dash-panel-copy">{t('providerWorkspaceCopy')}</p>
-          <ul className="dash-member-list">
             {providerOrgs.map((org) => (
-              <li key={org.id}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong>{org.name}</strong>
+              <li key={org.id} className="dash-feed-item">
+                <div>
+                  <span className="dash-status is-ok">{t('providerWorkspaceTitle')}</span>
+                  <h3 className="dash-feed-title">{org.name}</h3>
+                  <p className="dash-feed-meta">
                     <span>{org.slug}</span>
-                  </div>
+                    <span>{t('providerWorkspaceCopy')}</span>
+                  </p>
+                </div>
+                <div className="dash-feed-actions">
                   <form action={setActiveOrganizationAction}>
                     <input type="hidden" name="organizationId" value={org.id} />
                     <input type="hidden" name="next" value="/opportunities" />
@@ -194,15 +235,6 @@ export default async function AccountPage({
                 </div>
               </li>
             ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {platformOrgs.length > 0 ? (
-        <section className="dash-panel">
-          <h2 className="dash-panel-title">{t('opsWorkspaceTitle')}</h2>
-          <p className="dash-panel-copy">{t('opsWorkspaceCopy')}</p>
-          <ul className="dash-member-list">
             {platformOrgs.map((org) => {
               const mode = resolvePlatformStaffNavMode(org.role);
               const nextPath =
@@ -222,17 +254,66 @@ export default async function AccountPage({
                       ? t('enterCeo')
                       : t('enterOps');
               return (
-                <li key={org.id}>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <strong>{org.name}</strong>
-                      <span>{org.slug} · {org.role}</span>
-                    </div>
+                <li key={org.id} className="dash-feed-item">
+                  <div>
+                    <span className="dash-status is-neutral">{t('opsWorkspaceTitle')}</span>
+                    <h3 className="dash-feed-title">{org.name}</h3>
+                    <p className="dash-feed-meta">
+                      <span>{org.slug}</span>
+                      <span>{org.role}</span>
+                    </p>
+                  </div>
+                  <div className="dash-feed-actions">
                     <form action={setActiveOrganizationAction}>
                       <input type="hidden" name="organizationId" value={org.id} />
                       <input type="hidden" name="next" value={nextPath} />
                       <button className="primary" type="submit">{enterLabel}</button>
                     </form>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {activeOrganization && orgMembers.length > 0 ? (
+        <section className="dash-panel">
+          <h2 className="dash-panel-title">{t('membersHeading')}</h2>
+          <p className="dash-panel-copy">{t('membersCopy')}</p>
+          <ul className="dash-feed">
+            {orgMembers.map((row) => {
+              const isSelf = row.userId === session.user.id;
+              const targetIsOwner = isOrganizationOwnerRole(row.role);
+              const canRemoveThis = canManageMembers
+                && !(targetIsOwner && ownerCount <= 1)
+                && (!targetIsOwner || actorIsOwner);
+              const canTransferToThis = actorIsOwner && !targetIsOwner && !isSelf;
+              return (
+                <li key={row.memberId} className="dash-feed-item">
+                  <div>
+                    <h3 className="dash-feed-title">
+                      {row.name}
+                      {isSelf ? ` · ${t('youLabel')}` : ''}
+                    </h3>
+                    <p className="dash-feed-meta">
+                      <span>{row.email}</span>
+                      <span>{row.role}</span>
+                    </p>
+                  </div>
+                  <div className="dash-feed-actions">
+                    {canTransferToThis ? (
+                      <form action={transferOrganizationOwnershipAction}>
+                        <input type="hidden" name="memberId" value={row.memberId} />
+                        <button className="ghost" type="submit">{t('transferOwnership')}</button>
+                      </form>
+                    ) : null}
+                    {canRemoveThis ? (
+                      <form action={removeOrganizationMemberAction}>
+                        <input type="hidden" name="memberId" value={row.memberId} />
+                        <button className="ghost" type="submit">{t('removeMember')}</button>
+                      </form>
+                    ) : null}
                   </div>
                 </li>
               );

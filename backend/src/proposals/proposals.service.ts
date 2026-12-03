@@ -10,6 +10,7 @@ import { isProposalStatus, type ProposalStatus } from '@blinkera/domain/proposal
 import {
   evaluateProposalForOps,
   getProposalForOps,
+  listCustomerRecommendations,
   listProviderProposals,
   listProposalsForOps,
   shortlistProposalForOps,
@@ -18,9 +19,13 @@ import {
   withdrawProposal
 } from '@blinkera/database/proposals';
 import {
+  closeNegotiationThreadForOps,
   createAgreementDraftForOps,
   getNegotiationForProposalOps,
+  getProviderNegotiationThread,
   openNegotiationThreadForOps,
+  postPlatformNegotiationMessage,
+  postProviderNegotiationMessage,
   recordAgreementForOps
 } from '@blinkera/database/negotiations';
 import { DatabaseService } from '../database/database.service.js';
@@ -60,6 +65,58 @@ export class ProposalsService {
         opportunityId: row.opportunityId,
         opportunityTitle: row.opportunityTitle,
         updatedAt: row.updatedAt.toISOString()
+      }))
+    };
+  }
+
+  async listRecommendationsForActiveCustomer(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    projectId?: string;
+    limit?: number;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active customer organization first.');
+    }
+
+    const projectId = input.projectId?.trim() || undefined;
+    const limit = Math.min(Math.max(input.limit ?? 80, 1), 100);
+    const result = await listCustomerRecommendations(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      projectId,
+      limit
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('This organization cannot list recommendations.');
+    }
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      organizationId: input.organizationId,
+      rows: result.rows.map((row) => ({
+        proposalId: row.proposalId,
+        projectId: row.projectId,
+        projectName: row.projectName,
+        opportunityId: row.opportunityId,
+        opportunityTitle: row.opportunityTitle,
+        categorySlug: row.categorySlug,
+        requirementId: row.requirementId,
+        requirementTitle: row.requirementTitle,
+        providerName: row.providerName,
+        priceAmount: row.priceAmount,
+        currency: row.currency,
+        deliveryTimeline: row.deliveryTimeline,
+        commercialTerms: row.commercialTerms,
+        summary: row.summary,
+        shortlistReason: row.shortlistReason,
+        shortlistedAt: row.shortlistedAt.toISOString(),
+        evaluationAdapter: row.evaluationAdapter,
+        evaluationScore: row.evaluationScore,
+        evaluationSummary: row.evaluationSummary,
+        evaluationRisksJson: row.evaluationRisksJson
       }))
     };
   }
@@ -497,6 +554,102 @@ export class ProposalsService {
     };
   }
 
+  async postNegotiationMessageForOps(input: {
+    userId: string;
+    proposalId: string;
+    threadId: string;
+    body: string;
+  }) {
+    const proposalId = input.proposalId.trim();
+    const threadId = input.threadId.trim();
+    const body = input.body.trim();
+    if (!proposalId || !threadId) {
+      throw new BadRequestException('proposalId and threadId are required.');
+    }
+    if (body.length < 1 || body.length > 2000) {
+      throw new BadRequestException('Message body must be between 1 and 2000 characters.');
+    }
+
+    const negotiation = await getNegotiationForProposalOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId
+    });
+    if (negotiation.status === 'forbidden') {
+      throw new ForbiddenException('Platform opportunity:read is required.');
+    }
+    if (negotiation.status !== 'ok' || !negotiation.thread || negotiation.thread.id !== threadId) {
+      throw new NotFoundException('Negotiation thread not found.');
+    }
+
+    const result = await postPlatformNegotiationMessage(this.database.getDb(), {
+      userId: input.userId,
+      threadId,
+      body
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform negotiation:moderate is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Negotiation thread not found.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Message body is invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Messages cannot be posted on this thread status.');
+    }
+    if (result.status !== 'posted') {
+      throw new BadRequestException('Negotiation message could not be posted.');
+    }
+
+    return {
+      status: 'posted' as const,
+      source: 'nest' as const,
+      proposalId,
+      threadId,
+      messageId: result.messageId
+    };
+  }
+
+  async closeNegotiationForOps(input: {
+    userId: string;
+    proposalId: string;
+    threadId: string;
+  }) {
+    const proposalId = input.proposalId.trim();
+    const threadId = input.threadId.trim();
+    if (!proposalId || !threadId) {
+      throw new BadRequestException('proposalId and threadId are required.');
+    }
+
+    const result = await closeNegotiationThreadForOps(this.database.getDb(), {
+      userId: input.userId,
+      proposalId,
+      threadId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('Platform negotiation:moderate is required.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Negotiation thread not found.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Negotiation cannot be closed from its current status.');
+    }
+    if (result.status !== 'closed') {
+      throw new BadRequestException('Negotiation could not be closed.');
+    }
+
+    return {
+      status: 'closed' as const,
+      source: 'nest' as const,
+      proposalId,
+      threadId: result.threadId
+    };
+  }
+
   async createAgreementDraftForOps(input: {
     userId: string;
     proposalId: string;
@@ -545,6 +698,71 @@ export class ProposalsService {
       proposalId,
       agreementId: result.agreementId,
       versionNumber: result.versionNumber
+    };
+  }
+
+  async postProviderNegotiationMessageForActiveProvider(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    proposalId: string;
+    threadId: string;
+    body: string;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active provider organization first.');
+    }
+
+    const proposalId = input.proposalId.trim();
+    const threadId = input.threadId.trim();
+    const body = input.body.trim();
+    if (!proposalId || !threadId) {
+      throw new BadRequestException('proposalId and threadId are required.');
+    }
+    if (body.length < 1 || body.length > 2000) {
+      throw new BadRequestException('Message body must be between 1 and 2000 characters.');
+    }
+
+    const negotiation = await getProviderNegotiationThread(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      proposalId
+    });
+    if (negotiation.status === 'forbidden') {
+      throw new ForbiddenException('This organization cannot post negotiation messages.');
+    }
+    if (!negotiation.thread || negotiation.thread.id !== threadId) {
+      throw new NotFoundException('Negotiation thread not found.');
+    }
+
+    const result = await postProviderNegotiationMessage(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      threadId,
+      body
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('This organization cannot post negotiation messages.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Negotiation thread not found.');
+    }
+    if (result.status === 'invalid') {
+      throw new BadRequestException('Message body is invalid.');
+    }
+    if (result.status === 'invalid_transition') {
+      throw new BadRequestException('Messages cannot be posted on this thread status.');
+    }
+    if (result.status !== 'posted') {
+      throw new BadRequestException('Negotiation message could not be posted.');
+    }
+
+    return {
+      status: 'posted' as const,
+      source: 'nest' as const,
+      proposalId,
+      threadId,
+      messageId: result.messageId
     };
   }
 

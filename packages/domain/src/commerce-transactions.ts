@@ -73,3 +73,33 @@ const milestoneTransitions: Record<MilestoneStatus, readonly MilestoneStatus[]> 
 export function canTransitionMilestone(from: MilestoneStatus, to: MilestoneStatus): boolean {
   return milestoneTransitions[from].includes(to);
 }
+
+/**
+ * Open (unpaid) milestones that must be cancelled when a commerce transaction is cancelled mid-flight.
+ * Paid milestones stay paid for ledger honesty — refunds are a separate finance path.
+ */
+export function shouldCancelMilestoneOnTransactionCancel(status: string): boolean {
+  return (
+    status === 'pending'
+    || status === 'submitted'
+    || status === 'approved'
+    || status === 'rejected'
+  );
+}
+
+export function canRequestCommerceCancellation(status: CommerceTransactionStatus): boolean {
+  return canTransitionCommerceTransaction(status, 'CANCEL_REQUESTED')
+    || canTransitionCommerceTransaction(status, 'CANCELLED');
+}
+
+export function cancelTargetsForTransactionStatus(
+  status: CommerceTransactionStatus
+): CommerceTransactionStatus | null {
+  if (canTransitionCommerceTransaction(status, 'CANCELLED')) {
+    return 'CANCELLED';
+  }
+  if (canTransitionCommerceTransaction(status, 'CANCEL_REQUESTED')) {
+    return 'CANCEL_REQUESTED';
+  }
+  return null;
+}

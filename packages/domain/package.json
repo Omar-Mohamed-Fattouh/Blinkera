@@ -14,6 +14,7 @@
     "./proposals": "./src/proposals.ts",
     "./proposal-scoring": "./src/proposal-scoring.ts",
     "./proposal-ranking": "./src/proposal-ranking.ts",
+    "./membership": "./src/membership.ts",
     "./providers": "./src/providers.ts",
     "./provider-types": "./src/provider-types.ts",
     "./business-discovery": "./src/business-discovery.ts",

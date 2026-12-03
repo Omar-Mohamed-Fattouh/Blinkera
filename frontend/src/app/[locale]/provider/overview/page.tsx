@@ -97,67 +97,92 @@ export default async function ProviderOverviewPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      <section className="dash-metrics" aria-label={t('metricsLabel')}>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('completeness')}</p>
-          <p className="dash-metric-value">{metrics.profileCompleteness}%</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('matches')}</p>
-          <p className="dash-metric-value">{metrics.matchedOpportunities}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('proposals')}</p>
-          <p className="dash-metric-value">{metrics.proposals}</p>
-          <p className="dash-metric-hint">{t('pendingProposals', { count: metrics.pendingProposals })}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('verification')}</p>
-          <p className="dash-metric-value" style={{ fontSize: '1rem' }}>
-            {verificationBadgeLabel(metrics.verificationStatus as 'unverified')}
-          </p>
-        </article>
-      </section>
 
-      <section className="dash-action-banner">
-        <div>
-          <p className="dash-action-kicker">{t('nextKicker')}</p>
-          <h2 className="dash-action-title">
-            {!profile ? t('nextStartOnboarding') : metrics.profileCompleteness < 70 ? t('nextContinueOnboarding') : t('nextOpportunities')}
-          </h2>
-          <p className="dash-action-copy">{t('nextCopy')}</p>
+      <div className="dash-layout-split">
+        <div className="dash-layout-main">
+          <section className="dash-next-strip">
+            <div>
+              <p className="dash-next-strip-kicker">{t('nextKicker')}</p>
+              <h2 className="dash-next-strip-title">
+                {!profile
+                  ? t('nextStartOnboarding')
+                  : metrics.profileCompleteness < 70
+                    ? t('nextContinueOnboarding')
+                    : t('nextOpportunities')}
+              </h2>
+              <p className="dash-next-strip-copy">{t('nextCopy')}</p>
+            </div>
+            <div className="dash-feed-actions">
+              <Link className="button primary" href="/provider/onboarding">{t('openOnboarding')}</Link>
+              <Link className="button ghost" href="/opportunities">{t('openInbox')}</Link>
+            </div>
+          </section>
+
+          <section className="dash-metrics" aria-label={t('metricsLabel')}>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('completeness')}</p>
+              <p className="dash-metric-value">{metrics.profileCompleteness}%</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('matches')}</p>
+              <p className="dash-metric-value">{metrics.matchedOpportunities}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('proposals')}</p>
+              <p className="dash-metric-value">{metrics.proposals}</p>
+              <p className="dash-metric-hint">{t('pendingProposals', { count: metrics.pendingProposals })}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('verification')}</p>
+              <p className="dash-metric-value" style={{ fontSize: '1rem' }}>
+                {verificationBadgeLabel(metrics.verificationStatus as 'unverified')}
+              </p>
+            </article>
+          </section>
+
+          <section className="dash-section">
+            <div className="dash-section-head">
+              <h2>{t('recentProposals')}</h2>
+            </div>
+            {recentProposals.length === 0 ? (
+              <p className="notice">{t('noProposals')}</p>
+            ) : (
+              <ul className="dash-feed">
+                {recentProposals.map((row) => (
+                  <li key={row.id} className="dash-feed-item">
+                    <div>
+                      <span className="dash-status is-neutral">{row.status}</span>
+                      <h3 className="dash-feed-title">{row.id.slice(0, 8)}…</h3>
+                      <p className="dash-feed-meta">
+                        <span>v{row.currentVersion}</span>
+                      </p>
+                    </div>
+                    <div className="dash-feed-actions">
+                      <Link href={`/proposals/${row.id}`} className="button primary">
+                        {t('openInbox')}
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
-        <div className="dash-action-buttons">
-          <Link className="button primary" href="/provider/onboarding">{t('openOnboarding')}</Link>
-          <Link className="button ghost" href="/provider/recommendations">{t('openRecommendations')}</Link>
-          <Link className="button ghost" href="/opportunities">{t('openInbox')}</Link>
-        </div>
-      </section>
 
-      <ul className="summary-list">
-        <li><strong>{t('directory')}:</strong> {metrics.directoryStatus}</li>
-        <li><strong>{t('portfolio')}:</strong> {metrics.portfolioItems}</li>
-        <li><strong>{t('documents')}:</strong> {metrics.verificationDocuments}</li>
-      </ul>
-
-      <h2>{t('recentProposals')}</h2>
-      {recentProposals.length === 0 ? (
-        <p className="notice">{t('noProposals')}</p>
-      ) : (
-        <ul className="summary-list">
-          {recentProposals.map((row) => (
-            <li key={row.id}>
-              <Link href={`/proposals/${row.id}`} className="text-link">{row.id.slice(0, 8)}…</Link>
-              <span className="muted"> · {row.status} · v{row.currentVersion}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="dash-action-buttons mt-6">
-        <Link href="/provider" className="button ghost">{t('openProfileEditor')}</Link>
-        <Link href="/provider/portfolio" className="button ghost">{t('openPortfolio')}</Link>
-        <Link href="/provider/documents" className="button ghost">{t('openDocuments')}</Link>
+        <aside className="dash-layout-aside">
+          <div className="dash-aside-card">
+            <h2>{t('directory')}</h2>
+            <p>{metrics.directoryStatus}</p>
+            <p>{t('portfolio')}: {metrics.portfolioItems}</p>
+            <p>{t('documents')}: {metrics.verificationDocuments}</p>
+            <ul className="dash-aside-links">
+              <li><Link href="/provider">{t('openProfileEditor')}</Link></li>
+              <li><Link href="/provider/portfolio">{t('openPortfolio')}</Link></li>
+              <li><Link href="/provider/documents">{t('openDocuments')}</Link></li>
+              <li><Link href="/provider/recommendations">{t('openRecommendations')}</Link></li>
+            </ul>
+          </div>
+        </aside>
       </div>
     </DashboardShell>
   );

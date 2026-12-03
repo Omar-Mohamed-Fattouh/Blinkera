@@ -1,7 +1,8 @@
-import { Controller, Get, Inject, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -34,6 +35,26 @@ export class OpportunitiesController {
       userId: request.blinkeraUser!.id,
       organizationId: request.blinkeraSession?.activeOrganizationId,
       limit
+    });
+  }
+
+  @Get(':opportunityId')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Get one published opportunity matched to the active provider organization.'
+  })
+  @ApiNotFoundResponse({ description: 'Matched opportunity not found for this provider.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or opportunity:respond denied.' })
+  getMatched(
+    @Req() request: AuthenticatedRequest,
+    @Param('opportunityId') opportunityId: string
+  ) {
+    return this.opportunities.getMatchedForActiveProvider({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      opportunityId
     });
   }
 }

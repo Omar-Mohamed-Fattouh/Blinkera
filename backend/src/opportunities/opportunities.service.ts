@@ -4,12 +4,15 @@ import {
   type OpportunityStatus
 } from '@blinkera/domain/opportunities';
 import {
+  getMatchedOpportunityForProvider,
   getOpportunityForOps,
   listMatchedOpportunitiesForProvider,
   listOpportunitiesForOps,
+  listProjectsWithoutOpportunity,
   prepareOpportunityFromProject,
   publishOpportunity
 } from '@blinkera/database/opportunities';
+import { listProposalsForOps } from '@blinkera/database/proposals';
 import { DatabaseService } from '../database/database.service.js';
 
 @Injectable()
@@ -49,6 +52,137 @@ export class OpportunitiesService {
         publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         matchStatus: row.matchStatus,
         eligibilityReason: row.eligibilityReason
+      }))
+    };
+  }
+
+  async getMatchedForActiveProvider(input: {
+    userId: string;
+    organizationId: string | null | undefined;
+    opportunityId: string;
+  }) {
+    if (!input.organizationId) {
+      throw new ForbiddenException('Select an active provider organization first.');
+    }
+
+    const opportunityId = input.opportunityId.trim();
+    if (!opportunityId) {
+      throw new BadRequestException('opportunityId is required.');
+    }
+
+    const result = await getMatchedOpportunityForProvider(this.database.getDb(), {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      opportunityId
+    });
+
+    if (result.status === 'forbidden') {
+      throw new ForbiddenException('This organization cannot read that opportunity.');
+    }
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Matched opportunity not found.');
+    }
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      organizationId: input.organizationId,
+      opportunity: {
+        id: result.opportunity.id,
+        title: result.opportunity.title,
+        publicBrief: result.opportunity.publicBrief,
+        categorySlug: result.opportunity.categorySlug,
+        status: result.opportunity.status,
+        publishedAt: result.opportunity.publishedAt
+          ? result.opportunity.publishedAt.toISOString()
+          : null,
+        matchStatus: result.opportunity.matchStatus,
+        eligibilityReason: result.opportunity.eligibilityReason,
+        customerOrganizationId: result.opportunity.customerOrganizationId
+      }
+    };
+  }
+
+  async getOverviewForOps(input: {
+    userId: string;
+    readyLimit?: number;
+    opportunityLimit?: number;
+  }) {
+    const readyLimit = Math.min(Math.max(input.readyLimit ?? 50, 1), 100);
+    const opportunityLimit = Math.min(Math.max(input.opportunityLimit ?? 20, 1), 100);
+    const db = this.database.getDb();
+
+    const [readyResult, opportunitiesResult, proposalsResult] = await Promise.all([
+      listProjectsWithoutOpportunity(db, { userId: input.userId, limit: readyLimit }),
+      listOpportunitiesForOps(db, {
+        userId: input.userId,
+        limit: opportunityLimit,
+        offset: 0
+      }),
+      listProposalsForOps(db, {
+        userId: input.userId,
+        limit: 1,
+        offset: 0
+      })
+    ]);
+
+    if (
+      readyResult.status === 'forbidden'
+      || opportunitiesResult.status === 'forbidden'
+      || proposalsResult.status === 'forbidden'
+    ) {
+      throw new ForbiddenException('Platform ops overview permissions are required.');
+    }
+
+    return {
+      status: 'ok' as const,
+      source: 'nest' as const,
+      proposalInboxCount: proposalsResult.total,
+      readyProjects: readyResult.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        organizationName: row.organizationName,
+        objective: row.objective,
+        budget: row.budget,
+        deadline: row.deadline,
+        analysisSummary: row.analysisSummary,
+        completenessScore: row.completenessScore,
+        suggestedCategorySlug: row.suggestedCategorySlug,
+        analysisAdapter: row.analysisAdapter,
+        requirements: row.requirements.map((requirement) => ({
+          id: requirement.id,
+          title: requirement.title,
+          description: requirement.description,
+          categorySlug: requirement.categorySlug,
+          priority: requirement.priority,
+          origin: requirement.origin,
+          confidence: requirement.confidence,
+          reason: requirement.reason,
+          status: requirement.status,
+          clarificationQuestion: requirement.clarificationQuestion,
+          clarificationAnswer: requirement.clarificationAnswer,
+          clarificationAskedAt: requirement.clarificationAskedAt
+            ? requirement.clarificationAskedAt.toISOString()
+            : null,
+          clarificationAnsweredAt: requirement.clarificationAnsweredAt
+            ? requirement.clarificationAnsweredAt.toISOString()
+            : null,
+          opportunityId: requirement.opportunityId,
+          clarificationMessages: (requirement.clarificationMessages ?? []).map((message) => ({
+            id: message.id,
+            authorKind: message.authorKind,
+            body: message.body,
+            createdAt: message.createdAt.toISOString()
+          }))
+        }))
+      })),
+      recentOpportunities: opportunitiesResult.rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        categorySlug: row.categorySlug,
+        customerOrganizationName: row.customerOrganizationName,
+        projectName: row.projectName
       }))
     };
   }

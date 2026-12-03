@@ -1,17 +1,19 @@
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, avg, count, desc, eq, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { rankProposalsForOpportunity } from '@blinkera/domain/proposal-ranking';
 import { scoreProposalDeterministic } from '@blinkera/domain/proposal-scoring';
 import { authorizePlatformAction } from './access';
 import {
+  agreements,
   opportunities,
   organization,
   proposalEvaluations,
   proposals,
   proposalVersions,
   providerProfileCategories,
-  providerProfiles
+  providerProfiles,
+  providerReviews
 } from './schema';
 
 type Database<
@@ -82,7 +84,10 @@ export async function rankOpportunityProposalsForOps<
 
   for (const row of rows) {
     const [profile] = await db
-      .select({ status: providerProfiles.status })
+      .select({
+        status: providerProfiles.status,
+        verificationStatus: providerProfiles.verificationStatus
+      })
       .from(providerProfiles)
       .where(eq(providerProfiles.organizationId, row.providerOrganizationId))
       .limit(1);
@@ -94,6 +99,30 @@ export async function rankOpportunityProposalsForOps<
       opportunity.categorySlug
       && categoryRows.some((entry) => entry.categorySlug === opportunity.categorySlug)
     );
+
+    const [reviewStats] = await db
+      .select({
+        reviewCount: count(providerReviews.id),
+        reviewAverage: avg(providerReviews.rating)
+      })
+      .from(providerReviews)
+      .where(eq(providerReviews.providerOrganizationId, row.providerOrganizationId));
+
+    const [agreementStats] = await db
+      .select({ agreementCount: count(agreements.id) })
+      .from(agreements)
+      .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
+      .where(and(
+        eq(proposals.providerOrganizationId, row.providerOrganizationId),
+        eq(agreements.status, 'recorded')
+      ));
+
+    const providerReviewCount = Number(reviewStats?.reviewCount ?? 0);
+    const providerReviewAverage = reviewStats?.reviewAverage != null
+      ? Number(reviewStats.reviewAverage)
+      : null;
+    const providerCompletedAgreementCount = Number(agreementStats?.agreementCount ?? 0);
+    const providerVerificationStatus = profile?.verificationStatus ?? null;
 
     const [stored] = await db
       .select()
@@ -118,7 +147,11 @@ export async function rankOpportunityProposalsForOps<
             peerPriceAmounts: peerPriceAmounts.filter((amount) => amount !== row.priceAmount),
             providerListed: profile?.status === 'listed',
             providerCategoryMatch,
-            opportunityCategorySlug: opportunity.categorySlug
+            opportunityCategorySlug: opportunity.categorySlug,
+            providerVerificationStatus,
+            providerReviewAverage,
+            providerReviewCount,
+            providerCompletedAgreementCount
           });
           return {
             totalScore: computed.totalScore,
@@ -135,6 +168,10 @@ export async function rankOpportunityProposalsForOps<
       deliveryTimeline: row.deliveryTimeline,
       summary: row.summary,
       status: row.status,
+      providerVerificationStatus,
+      providerReviewAverage,
+      providerReviewCount,
+      providerCompletedAgreementCount,
       score
     });
   }
@@ -147,7 +184,11 @@ export async function rankOpportunityProposalsForOps<
     deliveryTimeline: row.deliveryTimeline,
     summary: row.summary,
     score: row.score,
-    categorySlug: opportunity.categorySlug
+    categorySlug: opportunity.categorySlug,
+    providerVerificationStatus: row.providerVerificationStatus,
+    providerReviewAverage: row.providerReviewAverage,
+    providerReviewCount: row.providerReviewCount,
+    providerCompletedAgreementCount: row.providerCompletedAgreementCount
   })));
 
   return {

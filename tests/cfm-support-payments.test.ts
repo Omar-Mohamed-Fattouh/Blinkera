@@ -6,8 +6,11 @@ import {
 import { canTransitionPayment, isPaymentSettled } from '../packages/domain/src/payments';
 import { canMarkPayoutPaid, canTransitionPayout } from '../packages/domain/src/payouts';
 import {
+  canRequestCommerceCancellation,
   canTransitionCommerceTransaction,
-  canTransitionMilestone
+  canTransitionMilestone,
+  cancelTargetsForTransactionStatus,
+  shouldCancelMilestoneOnTransactionCancel
 } from '../packages/domain/src/commerce-transactions';
 import { canTransitionDispute } from '../packages/domain/src/disputes';
 import {
@@ -91,6 +94,18 @@ describe('CFM lifecycle machines', () => {
     expect(canTransitionCommerceTransaction('COMPLETED', 'ACTIVE')).toBe(false);
     expect(canTransitionMilestone('pending', 'submitted')).toBe(true);
     expect(canTransitionDispute('OPEN', 'UNDER_REVIEW')).toBe(true);
+  });
+
+  it('cancels open milestones on mid-flight transaction cancel but not paid ones', () => {
+    expect(shouldCancelMilestoneOnTransactionCancel('pending')).toBe(true);
+    expect(shouldCancelMilestoneOnTransactionCancel('approved')).toBe(true);
+    expect(shouldCancelMilestoneOnTransactionCancel('paid')).toBe(false);
+    expect(shouldCancelMilestoneOnTransactionCancel('cancelled')).toBe(false);
+    expect(canRequestCommerceCancellation('IN_PROGRESS')).toBe(true);
+    expect(canRequestCommerceCancellation('COMPLETED')).toBe(false);
+    expect(cancelTargetsForTransactionStatus('ACTIVE')).toBe('CANCEL_REQUESTED');
+    expect(cancelTargetsForTransactionStatus('CANCEL_REQUESTED')).toBe('CANCELLED');
+    expect(cancelTargetsForTransactionStatus('COMPLETED')).toBe(null);
   });
 
   it('separates support and finance platform grants from CEO', () => {

@@ -4,6 +4,9 @@ import createNextIntlPlugin from 'next-intl/plugin';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  serverActions: {
+    bodySizeLimit: '3mb'
+  },
   transpilePackages: [
     '@blinkera/ai',
     '@blinkera/auth',

@@ -47,8 +47,18 @@ export class HealthController {
           status: 'partial' as const,
           migrated: [
             'projects',
+            'project-detail',
             'opportunities',
+            'opportunity-detail',
             'proposals',
+            'recommendations',
+            'ops-overview',
+            'ops-requirements',
+            'negotiations',
+            'negotiation-detail',
+            'agreements',
+            'provider-negotiation-post',
+            'customer-negotiation-post',
             'ops-opportunities',
             'ops-proposals',
             'ops-proposal-evaluate',
@@ -57,9 +67,14 @@ export class HealthController {
             'ops-opportunity-detail',
             'ops-proposal-negotiation',
             'ops-negotiation-open',
+            'ops-negotiation-post',
+            'ops-negotiation-close',
             'ops-agreement-draft',
             'ops-agreement-record',
-            'proposal-withdraw'
+            'proposal-withdraw',
+            'provider-profile',
+            'provider-profile-save',
+            'provider-profile-transition'
           ] as const,
           remaining: 'next_bff' as const
         }

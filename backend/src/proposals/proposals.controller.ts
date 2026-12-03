@@ -117,4 +117,29 @@ export class ProposalsController {
       proposalId
     });
   }
+
+  @Post(':proposalId/negotiation/messages')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Post a provider message on an open negotiation thread for their proposal.'
+  })
+  @ApiCreatedResponse({ description: 'Message posted.' })
+  @ApiBadRequestResponse({ description: 'Invalid body or thread status.' })
+  @ApiNotFoundResponse({ description: 'Thread not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or negotiation:post denied.' })
+  postProviderNegotiationMessage(
+    @Req() request: AuthenticatedRequest,
+    @Param('proposalId') proposalId: string,
+    @Body() body: { threadId?: string; body?: string }
+  ) {
+    return this.proposals.postProviderNegotiationMessageForActiveProvider({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      proposalId,
+      threadId: body?.threadId ?? '',
+      body: body?.body ?? ''
+    });
+  }
 }

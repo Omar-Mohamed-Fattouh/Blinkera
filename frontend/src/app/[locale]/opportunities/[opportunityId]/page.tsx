@@ -20,6 +20,7 @@ import { generateProviderProposalDraftAction } from '@/lib/server/ai-platform-ac
 import { saveProposalDraftAction } from '@/lib/server/proposal-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { getMatchedOpportunityViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { logServerError } from '@/lib/server/logger';
 
@@ -57,16 +58,32 @@ export default async function ProviderOpportunityDetailPage({
     throw new Error('Unauthenticated.');
   }
 
-  let result: Awaited<ReturnType<typeof getMatchedOpportunityForProvider>> | { status: 'unavailable' };
+  type MatchedOk = Extract<
+    Awaited<ReturnType<typeof getMatchedOpportunityForProvider>>,
+    { status: 'ok' }
+  >;
+  let result: MatchedOk | { status: 'unavailable' | 'forbidden' | 'not_found' };
   let matchExplanation: ReturnType<typeof scoreProviderMatch> | null = null;
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [matched, profileResult, embeddingSimilarity] = await Promise.all([
-      getMatchedOpportunityForProvider(database, {
+    const nestMatched = await getMatchedOpportunityViaMarketplaceApi({ opportunityId });
+    let matched: MatchedOk | { status: 'forbidden' | 'not_found' | 'unavailable' };
+    if (nestMatched.status === 'ok') {
+      matched = {
+        status: 'ok',
+        opportunity: nestMatched.opportunity
+      };
+    } else if (nestMatched.status === 'forbidden' || nestMatched.status === 'not_found') {
+      matched = { status: nestMatched.status };
+    } else {
+      matched = await getMatchedOpportunityForProvider(database, {
         userId: access.userId,
         organizationId: access.organizationId,
         opportunityId
-      }),
+      });
+    }
+
+    const [profileResult, embeddingSimilarity] = await Promise.all([
       getProviderProfile(database, {
         userId: access.userId,
         organizationId: access.organizationId

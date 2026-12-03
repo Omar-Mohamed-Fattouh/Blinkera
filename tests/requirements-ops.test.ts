@@ -5,6 +5,7 @@ import {
   canPrepareFromRequirement,
   canRejectProjectRequirement,
   canRequestRequirementClarification,
+  isRequirementClarificationAuthorKind,
   opsRequirementWriteSchema,
   requirementClarificationAnswerSchema,
   requirementClarificationQuestionSchema
@@ -13,6 +14,12 @@ import { getCategorySourcingRole } from '../packages/domain/src/categories';
 import { buildDeterministicProjectAnalysis } from '../packages/domain/src/project-analysis';
 
 describe('ops requirement guards', () => {
+  it('recognizes clarification thread author kinds', () => {
+    expect(isRequirementClarificationAuthorKind('ops')).toBe(true);
+    expect(isRequirementClarificationAuthorKind('customer')).toBe(true);
+    expect(isRequirementClarificationAuthorKind('provider')).toBe(false);
+  });
+
   it('blocks prepare while clarification is open and allows after suggested/approved', () => {
     expect(canPrepareFromRequirement('needs_clarification')).toBe(false);
     expect(canPrepareFromRequirement('suggested')).toBe(true);

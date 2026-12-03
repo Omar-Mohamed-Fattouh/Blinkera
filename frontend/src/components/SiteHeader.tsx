@@ -3,21 +3,37 @@ import { Link } from '@/i18n/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
 import { WorkspaceNav } from '@/components/WorkspaceNav';
 import { workspaceLabels, type WorkspaceArea } from '@/components/workspace';
+import { readDashboardIdentity } from '@/lib/server/dashboard';
 
 export async function SiteHeader({
   area = 'marketing',
   signedIn = false,
   activeOrganizationName,
+  userName,
+  userEmail,
+  userImage,
   unreadNotificationCount = 0
 }: {
   area?: WorkspaceArea;
   signedIn?: boolean;
   activeOrganizationName?: string | null;
+  userName?: string | null;
+  userEmail?: string | null;
+  userImage?: string | null;
   unreadNotificationCount?: number;
 }) {
   const tNav = await getTranslations('Nav');
   const tCommon = await getTranslations('Common');
   const tWorkspace = await getTranslations('Workspace');
+
+  // Always resolve session identity here so marketing/home headers cannot forget avatar/name.
+  const identity = await readDashboardIdentity();
+  const resolvedSignedIn = signedIn || Boolean(identity);
+  const resolvedName = userName ?? identity?.userName ?? null;
+  const resolvedEmail = userEmail ?? identity?.userEmail ?? null;
+  const resolvedImage = userImage ?? identity?.userImage ?? null;
+  const resolvedOrg = activeOrganizationName ?? identity?.organizationName ?? null;
+  const resolvedUnread = unreadNotificationCount || identity?.unreadNotificationCount || 0;
 
   const labels: Record<string, string> = {
     howItWorks: tNav('howItWorks'),
@@ -66,7 +82,7 @@ export async function SiteHeader({
 
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-md">
-      <div className="site-header-inner mx-auto flex min-h-16 w-[min(1120px,calc(100%-40px))] items-center justify-between gap-x-4 py-2.5">
+      <div className="site-header-inner mx-auto flex min-h-16 w-[min(1200px,calc(100%-2rem))] items-center justify-between gap-x-6 py-2.5">
         <div className="flex shrink-0 items-center gap-3">
           <Link href="/" className="site-brand-link no-underline">
             <BrandLogo
@@ -84,9 +100,12 @@ export async function SiteHeader({
 
         <WorkspaceNav
           area={area}
-          signedIn={signedIn}
-          activeOrganizationName={activeOrganizationName}
-          unreadNotificationCount={unreadNotificationCount}
+          signedIn={resolvedSignedIn}
+          activeOrganizationName={resolvedOrg}
+          userName={resolvedName}
+          userEmail={resolvedEmail}
+          userImage={resolvedImage}
+          unreadNotificationCount={resolvedUnread}
           labels={labels}
         />
       </div>

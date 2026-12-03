@@ -196,35 +196,32 @@ export default async function AdminOpportunitiesPage({
       ) : (
         <div className="project-pack-list">
           {[...packs.entries()].map(([projectId, pack]) => (
-            <section key={projectId} className="ops-work-card project-pack">
-              <div className="ops-work-card-head">
-                <div>
-                  <p className="ops-work-kicker">{t('projectPackBadge')}</p>
-                  <h2>{pack.projectName}</h2>
-                  <p className="ops-work-meta">
-                    {t('customer')}: {pack.customerOrganizationName}
-                    {' · '}
-                    {t('packNeedsCount', { count: pack.opportunities.length })}
-                  </p>
-                </div>
+            <section key={projectId} className="dash-section">
+              <div className="dash-section-head">
+                <h2>{pack.projectName}</h2>
+                <p>
+                  {t('customer')}: {pack.customerOrganizationName}
+                  {' · '}
+                  {t('packNeedsCount', { count: pack.opportunities.length })}
+                </p>
               </div>
-              <ul className="ops-card-list">
+              <ul className="dash-feed">
                 {pack.opportunities.map((opportunity) => (
-                  <li key={opportunity.id} className="ops-mini-card">
-                    <div className="ops-work-card-head">
-                      <div>
-                        <p className={`ops-status-pill is-${opportunity.status === 'draft' ? 'warn' : 'ok'}`}>
-                          {opportunityStatusLabel(tLabels, opportunity.status)}
-                        </p>
-                        <strong>
-                          {opportunity.categorySlug
-                            ? categoryLabel(tLabels, opportunity.categorySlug)
-                            : opportunity.title}
-                        </strong>
-                        <p className="ops-work-meta">
-                          {categoryRoleLabel(tLabels, opportunity.categorySlug)}
-                        </p>
-                      </div>
+                  <li key={opportunity.id} className="dash-feed-item">
+                    <div>
+                      <span className={`dash-status is-${opportunity.status === 'draft' ? 'warn' : 'ok'}`}>
+                        {opportunityStatusLabel(tLabels, opportunity.status)}
+                      </span>
+                      <h3 className="dash-feed-title">
+                        {opportunity.categorySlug
+                          ? categoryLabel(tLabels, opportunity.categorySlug)
+                          : opportunity.title}
+                      </h3>
+                      <p className="dash-feed-meta">
+                        {categoryRoleLabel(tLabels, opportunity.categorySlug)}
+                      </p>
+                    </div>
+                    <div className="dash-feed-actions">
                       <Link className="button primary" href={`/admin/opportunities/${opportunity.id}`}>
                         {opportunity.status === 'draft' ? t('openAndPublish') : t('openOpportunity')}
                       </Link>

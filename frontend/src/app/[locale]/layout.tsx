@@ -1,27 +1,17 @@
 import '../globals.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DM_Sans, IBM_Plex_Sans_Arabic, Syne } from 'next/font/google';
+import { Cairo } from 'next/font/google';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { isRtlLocale, routing } from '@/i18n/routing';
+import { readSiteOrigin } from '@/lib/site-url';
 
-const bodyFont = DM_Sans({
-  subsets: ['latin'],
-  variable: '--font-body',
-  display: 'swap'
-});
-
-const displayFont = Syne({
-  subsets: ['latin'],
-  variable: '--font-syne',
-  display: 'swap'
-});
-
-const arabicFont = IBM_Plex_Sans_Arabic({
-  subsets: ['arabic'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-arabic',
+/** Unified Arabic+Latin face — modern geometric sans matching the product UI target. */
+const appFont = Cairo({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-cairo',
   display: 'swap'
 });
 
@@ -36,9 +26,35 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Meta' });
+  const origin = readSiteOrigin();
+  const title = t('title');
+  const description = t('description');
+  const canonicalPath = `/${locale}`;
+
   return {
-    title: t('title'),
-    description: t('description')
+    metadataBase: new URL(origin),
+    title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+      languages: {
+        en: '/en',
+        ar: '/ar'
+      }
+    },
+    openGraph: {
+      type: 'website',
+      locale: locale === 'ar' ? 'ar_EG' : 'en_US',
+      url: canonicalPath,
+      siteName: title,
+      title,
+      description
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description
+    }
   };
 }
 
@@ -62,7 +78,7 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       dir={dir}
-      className={`${bodyFont.variable} ${displayFont.variable} ${arabicFont.variable}`}
+      className={appFont.variable}
       suppressHydrationWarning
     >
       <body className={`font-sans ${locale === 'ar' ? 'font-arabic' : ''}`} suppressHydrationWarning>

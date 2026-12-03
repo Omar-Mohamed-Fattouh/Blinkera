@@ -25,7 +25,7 @@ export async function resolvePostAuthDestination(input: {
   }
 
   if (!input.emailVerified) {
-    return '/account';
+    return '/account/verify-email';
   }
 
   const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
@@ -77,7 +77,7 @@ export async function resolveOnboardingDestination(input: {
   emailVerified: boolean;
 }): Promise<string> {
   if (!input.emailVerified) {
-    return '/account';
+    return '/account/verify-email';
   }
 
   const intent = await readSignupIntent();

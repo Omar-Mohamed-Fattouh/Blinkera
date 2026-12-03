@@ -1,7 +1,12 @@
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { canTransitionProviderProfile, isProviderProfileStatus } from '@blinkera/domain/providers';
+import {
+  canTransitionProviderProfile,
+  isProviderDelisting,
+  isProviderProfileStatus,
+  shouldWithdrawProposalOnProviderDelist
+} from '@blinkera/domain/providers';
 import {
   computeProviderProfileCompleteness,
   isEmployeeBand,
@@ -12,9 +17,15 @@ import {
 import { authorizeOrganizationAction } from './access';
 import { syncPublishedMatchesForProvider } from './opportunities';
 import { recomputeProviderCompleteness } from './provider-completeness';
+import { createOrganizationNotifications } from './notifications';
 import {
   categories,
+  opportunities,
+  opportunityMatches,
   organization,
+  projects,
+  proposalEvents,
+  proposals,
   providerProfileCapabilities,
   providerProfileCategories,
   providerProfiles,
@@ -365,6 +376,9 @@ export async function transitionProviderProfile<
     }
 
     let matchCount = 0;
+    let withdrawnProposalCount = 0;
+    let withdrawnMatchCount = 0;
+
     if (nextStatus === 'listed') {
       const sync = await syncPublishedMatchesForProvider(transaction, {
         providerOrganizationId: input.organizationId,
@@ -373,7 +387,76 @@ export async function transitionProviderProfile<
       matchCount = sync.matchCount;
     }
 
-    return { status: 'updated' as const, matchCount };
+    // MDB-024: leaving the directory withdraws open proposals and marks matches withdrawn.
+    // Accepted awards and commerce records are preserved.
+    if (isProviderDelisting(currentStatus, nextStatus)) {
+      const openRows = await transaction
+        .select({ id: proposals.id, status: proposals.status })
+        .from(proposals)
+        .where(eq(proposals.providerOrganizationId, input.organizationId));
+
+      const toWithdraw = openRows.filter((row) => shouldWithdrawProposalOnProviderDelist(row.status));
+      const withdrawnIds: string[] = [];
+      for (const row of toWithdraw) {
+        const [changed] = await transaction
+          .update(proposals)
+          .set({ status: 'withdrawn', updatedAt: new Date() })
+          .where(and(
+            eq(proposals.id, row.id),
+            eq(proposals.status, row.status)
+          ))
+          .returning({ id: proposals.id });
+        if (changed) {
+          withdrawnProposalCount += 1;
+          withdrawnIds.push(row.id);
+          await transaction.insert(proposalEvents).values({
+            proposalId: row.id,
+            actorUserId: input.userId,
+            eventType: 'withdrawn'
+          });
+        }
+      }
+
+      if (withdrawnIds.length > 0) {
+        const notifyRows = await transaction
+          .select({
+            opportunityId: opportunities.id,
+            opportunityTitle: opportunities.title,
+            buyerOrganizationId: projects.organizationId
+          })
+          .from(proposals)
+          .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+          .innerJoin(projects, eq(projects.id, opportunities.projectId))
+          .where(inArray(proposals.id, withdrawnIds));
+
+        for (const row of notifyRows) {
+          await createOrganizationNotifications(transaction, {
+            organizationId: row.buyerOrganizationId,
+            kind: 'proposal_withdrawn',
+            title: 'Proposal withdrawn',
+            body: row.opportunityTitle,
+            href: `/recommendations`
+          });
+        }
+      }
+
+      const matchUpdates = await transaction
+        .update(opportunityMatches)
+        .set({ status: 'withdrawn' })
+        .where(and(
+          eq(opportunityMatches.providerOrganizationId, input.organizationId),
+          ne(opportunityMatches.status, 'withdrawn')
+        ))
+        .returning({ id: opportunityMatches.id });
+      withdrawnMatchCount = matchUpdates.length;
+    }
+
+    return {
+      status: 'updated' as const,
+      matchCount,
+      withdrawnProposalCount,
+      withdrawnMatchCount
+    };
   });
 }
 

@@ -17,6 +17,8 @@ import {
   projectStatusLabel,
   proposalStatusLabel
 } from '@/lib/i18n/marketplace-labels';
+import { presentAnalysisItemContent } from '@blinkera/domain/project-analysis';
+import { needsProposalRecovery } from '@blinkera/domain/proposals';
 import { publishOpportunityAction } from '@/lib/server/admin-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -219,6 +221,7 @@ export default async function AdminOpportunityDetailPage({
 
   const { opportunity, matches } = result;
   const isDraft = opportunity.status === 'draft';
+  const recoveryNeeded = !isDraft && needsProposalRecovery(proposalRows.map((row) => row.status));
 
   return (
     <DashboardShell
@@ -269,6 +272,22 @@ export default async function AdminOpportunityDetailPage({
             <input type="hidden" name="opportunityId" value={opportunity.id} />
             <button className="primary" type="submit">{t('publish')}</button>
           </form>
+        </section>
+      ) : recoveryNeeded ? (
+        <section className="dash-action-banner ops-next-banner">
+          <div>
+            <p className="dash-action-kicker">{t('recoveryKicker')}</p>
+            <h2 className="dash-action-title">{t('recoveryTitle')}</h2>
+            <p className="dash-action-copy">{t('recoveryCopy')}</p>
+          </div>
+          <div className="dash-action-buttons">
+            <Link className="button primary" href={`/admin/proposals?status=rejected`}>
+              {t('recoveryReviewRejected')}
+            </Link>
+            <Link className="button ghost" href={`/admin`}>
+              {t('recoveryPrepareNewNeed')}
+            </Link>
+          </div>
         </section>
       ) : (
         <section className="dash-action-banner">
@@ -324,7 +343,7 @@ export default async function AdminOpportunityDetailPage({
                   <li key={item.id} className="ops-mini-card">
                     <strong>{item.kind.replaceAll('_', ' ')}</strong>
                     <span className="muted"> · {item.decision.replaceAll('_', ' ')}</span>
-                    <p>{item.content}</p>
+                    <p className="analysis-content">{presentAnalysisItemContent(item.content)}</p>
                   </li>
                 ))}
               </ul>

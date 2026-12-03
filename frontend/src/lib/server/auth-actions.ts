@@ -7,10 +7,13 @@ import { APIError } from 'better-auth/api';
 import { EmailDeliveryNotConfiguredError } from '@blinkera/auth';
 import {
   createOrganizationFormSchema,
+  emailOtpResendSchema,
+  emailOtpVerifySchema,
   invitationFormSchema,
   invitationIdSchema,
   isInviteRoleAllowedForOrganizationKind,
   loginFormSchema,
+  passwordResetOtpSchema,
   passwordResetRequestSchema,
   passwordResetSchema,
   registerFormSchema,
@@ -21,6 +24,10 @@ import {
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { authorizeOrganizationAction, listUserOrganizations } from '@blinkera/database/access';
+import {
+  removeOrganizationMember,
+  transferOrganizationOwnership
+} from '@blinkera/database/membership';
 import { organization } from '@blinkera/database/schema';
 import { eq } from 'drizzle-orm';
 import { workspaceHomeForKind } from '@/components/workspace';
@@ -61,6 +68,12 @@ function failureMessage(error: unknown, fallback: string): string {
     }
     if (code === 'INVALID_TOKEN' || code === 'TOKEN_EXPIRED') {
       return 'This link is invalid or has expired.';
+    }
+    if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED') {
+      return 'That code is invalid or has expired. Request a new one.';
+    }
+    if (code === 'TOO_MANY_ATTEMPTS') {
+      return 'Too many attempts. Request a new code and try again.';
     }
     if (code === 'ORGANIZATION_ALREADY_EXISTS' || code === 'ORGANIZATION_EXISTS' || /slug/i.test(error.message)) {
       return 'That public slug is already taken. Choose another.';
@@ -123,6 +136,35 @@ export async function registerAction(formData: FormData) {
       headers: await headers()
     });
   } catch (error) {
+    unstable_rethrow(error);
+    const alreadyExists = error instanceof APIError
+      && error.body
+      && typeof error.body === 'object'
+      && 'code' in error.body
+      && (String(error.body.code) === 'USER_ALREADY_EXISTS'
+        || String(error.body.code) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+    if (alreadyExists) {
+      // Account exists but may still need verification — resend OTP instead of a dead-end.
+      try {
+        await getAuth().api.sendVerificationOTP({
+          body: {
+            email: parsed.data.email,
+            type: 'email-verification'
+          },
+          headers: await headers()
+        });
+        await redirectLocalized(
+          `/register/check-email?intent=${parsed.data.intent}&email=${encodeURIComponent(parsed.data.email)}&notice=${encodeURIComponent('Account already exists. We sent a new verification code.')}`
+        );
+      } catch (resendError) {
+        unstable_rethrow(resendError);
+        await redirectWithMessage(
+          `/register?intent=${parsed.data.intent}`,
+          'error',
+          failureMessage(resendError, 'An account with that email already exists. Sign in or request a new code.')
+        );
+      }
+    }
     await redirectWithMessage(
       `/register?intent=${parsed.data.intent}`,
       'error',
@@ -130,7 +172,9 @@ export async function registerAction(formData: FormData) {
     );
   }
 
-  await redirectLocalized(`/register/check-email?intent=${parsed.data.intent}`);
+  await redirectLocalized(
+    `/register/check-email?intent=${parsed.data.intent}&email=${encodeURIComponent(parsed.data.email)}`
+  );
 }
 
 export async function signInAction(formData: FormData) {
@@ -155,13 +199,31 @@ export async function signInAction(formData: FormData) {
     });
   } catch (error) {
     const loginPath = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
-    await redirectWithMessage(loginPath, 'error', failureMessage(error, 'The email or password is incorrect.'));
+    const message = failureMessage(error, 'The email or password is incorrect.');
+    if (
+      error instanceof APIError
+      && error.body
+      && typeof error.body === 'object'
+      && 'code' in error.body
+      && String(error.body.code) === 'EMAIL_NOT_VERIFIED'
+    ) {
+      await redirectWithMessage(
+        `/account/verify-email?email=${encodeURIComponent(parsed.data.email)}`,
+        'error',
+        message
+      );
+    }
+    await redirectWithMessage(loginPath, 'error', message);
   }
 
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) {
     await redirectLocalized(nextPath ?? '/account');
     throw new Error('Missing session after sign-in.');
+  }
+
+  if (!session.user.emailVerified) {
+    await redirectLocalized(`/account/verify-email?email=${encodeURIComponent(session.user.email)}`);
   }
 
   const destination = await resolvePostAuthDestination({
@@ -171,6 +233,104 @@ export async function signInAction(formData: FormData) {
     preferredPath: nextPath
   });
   await redirectLocalized(destination);
+}
+
+export async function verifyEmailOtpAction(formData: FormData) {
+  const returnTo = formString(formData, 'returnTo');
+  const verifyPath = returnTo.startsWith('/register/check-email')
+    ? '/register/check-email'
+    : '/account/verify-email';
+  const parsed = emailOtpVerifySchema.safeParse({
+    email: formString(formData, 'email'),
+    otp: formString(formData, 'otp')
+  });
+  if (!parsed.success) {
+    await redirectWithMessage(
+      `${verifyPath}?email=${encodeURIComponent(formString(formData, 'email'))}`,
+      'error',
+      parsed.error.issues[0]?.message ?? 'Enter your email and the 6-digit code.'
+    );
+    throw new Error('Invalid form input.');
+  }
+
+  try {
+    await getAuth().api.verifyEmailOTP({
+      body: {
+        email: parsed.data.email,
+        otp: parsed.data.otp
+      },
+      headers: await headers()
+    });
+  } catch (error) {
+    await redirectWithMessage(
+      `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
+      'error',
+      failureMessage(error, 'The verification code could not be accepted.')
+    );
+  }
+
+  const session = await getAuth().api.getSession({ headers: await headers() });
+  if (!session) {
+    await redirectWithMessage('/login', 'notice', 'Email verified. Sign in to continue.');
+    return;
+  }
+
+  const destination = await resolvePostAuthDestination({
+    userId: session.user.id,
+    emailVerified: Boolean(session.user.emailVerified),
+    activeOrganizationId: session.session.activeOrganizationId
+  });
+  await redirectWithMessage(destination, 'notice', 'Email verified.');
+}
+
+export async function resendEmailOtpAction(formData: FormData) {
+  const returnTo = formString(formData, 'returnTo');
+  const verifyPath = returnTo.startsWith('/register/check-email')
+    ? '/register/check-email'
+    : returnTo.startsWith('/account/password')
+      ? '/account/password'
+      : '/account/verify-email';
+  const parsed = emailOtpResendSchema.safeParse({
+    email: formString(formData, 'email'),
+    purpose: formString(formData, 'purpose') || 'email-verification'
+  });
+  if (!parsed.success) {
+    await redirectWithMessage(
+      `${verifyPath}?email=${encodeURIComponent(formString(formData, 'email'))}`,
+      'error',
+      'Enter the email address for the account.'
+    );
+    throw new Error('Invalid form input.');
+  }
+
+  try {
+    if (parsed.data.purpose === 'forget-password') {
+      await getAuth().api.requestPasswordResetEmailOTP({
+        body: { email: parsed.data.email },
+        headers: await headers()
+      });
+    } else {
+      await getAuth().api.sendVerificationOTP({
+        body: {
+          email: parsed.data.email,
+          type: 'email-verification'
+        },
+        headers: await headers()
+      });
+    }
+  } catch (error) {
+    await redirectWithMessage(
+      `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
+      'error',
+      failureMessage(error, 'A new code could not be sent. Check email delivery configuration.')
+    );
+  }
+
+  await redirectWithMessage(
+    `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
+    'notice',
+    'If an account exists for that email, a new 6-digit code was sent.'
+  );
 }
 
 export async function signOutAction() {
@@ -194,11 +354,8 @@ export async function requestPasswordResetAction(formData: FormData) {
   }
 
   try {
-    await getAuth().api.requestPasswordReset({
-      body: {
-        email: parsed.data.email,
-        redirectTo: '/account/password/reset'
-      },
+    await getAuth().api.requestPasswordResetEmailOTP({
+      body: { email: parsed.data.email },
       headers: await headers()
     });
   } catch (error) {
@@ -209,20 +366,54 @@ export async function requestPasswordResetAction(formData: FormData) {
   }
 
   await redirectWithMessage(
-    '/account/password',
+    `/account/password/reset?email=${encodeURIComponent(parsed.data.email)}`,
     'notice',
-    'If an account exists for that email, a password reset message has been created.'
+    'If an account exists for that email, a 6-digit reset code was sent.'
   );
 }
 
 export async function resetPasswordAction(formData: FormData) {
+  const otpAttempt = passwordResetOtpSchema.safeParse({
+    email: formString(formData, 'email'),
+    otp: formString(formData, 'otp'),
+    password: formString(formData, 'password'),
+    confirmPassword: formString(formData, 'confirmPassword')
+  });
+  if (otpAttempt.success) {
+    try {
+      await getAuth().api.resetPasswordEmailOTP({
+        body: {
+          email: otpAttempt.data.email,
+          otp: otpAttempt.data.otp,
+          password: otpAttempt.data.password
+        },
+        headers: await headers()
+      });
+    } catch (error) {
+      await redirectWithMessage(
+        `/account/password/reset?email=${encodeURIComponent(otpAttempt.data.email)}`,
+        'error',
+        failureMessage(error, 'The password could not be reset.')
+      );
+    }
+    await redirectWithMessage('/login', 'notice', 'Password updated. Sign in with the new password.');
+    return;
+  }
+
+  // Legacy link-token path (still supported if an old email link is opened).
   const parsed = passwordResetSchema.safeParse({
     token: formString(formData, 'token'),
     password: formString(formData, 'password'),
     confirmPassword: formString(formData, 'confirmPassword')
   });
   if (!parsed.success) {
-    await redirectWithMessage('/account/password/reset', 'error', parsed.error.issues[0]?.message ?? 'Check the new password and try again.');
+    await redirectWithMessage(
+      '/account/password/reset',
+      'error',
+      otpAttempt.error.issues[0]?.message
+        ?? parsed.error.issues[0]?.message
+        ?? 'Check the code and new password and try again.'
+    );
     throw new Error('Invalid form input.');
   }
 
@@ -394,6 +585,107 @@ export async function inviteMemberAction(formData: FormData) {
   }
 
   await redirectWithMessage('/account', 'notice', 'flash.invitationCreated');
+}
+
+export async function removeOrganizationMemberAction(formData: FormData) {
+  const access = await readVerifiedAccount();
+  if (access.status !== 'ready') {
+    await redirectWithMessage('/login', 'error', 'flash.signInRequired');
+    return;
+  }
+
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+
+  const memberId = formString(formData, 'memberId');
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(memberId)) {
+    await redirectWithMessage('/account', 'error', 'flash.memberRemoveInvalid');
+    return;
+  }
+
+  try {
+    const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const result = await removeOrganizationMember(db, {
+      userId: access.userId,
+      organizationId: active.organizationId,
+      memberId
+    });
+    if (result.status === 'forbidden') {
+      await redirectWithMessage('/account', 'error', 'flash.memberRemoveForbidden');
+      return;
+    }
+    if (result.status === 'last_owner') {
+      await redirectWithMessage('/account', 'error', 'flash.memberRemoveLastOwner');
+      return;
+    }
+    if (result.status === 'cannot_remove_owner') {
+      await redirectWithMessage('/account', 'error', 'flash.memberRemoveOwnerDenied');
+      return;
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage('/account', 'error', 'flash.memberRemoveMissing');
+      return;
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('membership.remove_failed', 'account', error);
+    await redirectWithMessage('/account', 'error', 'flash.memberRemoveFailed');
+    return;
+  }
+
+  await redirectWithMessage('/account', 'notice', 'flash.memberRemoved');
+}
+
+export async function transferOrganizationOwnershipAction(formData: FormData) {
+  const access = await readVerifiedAccount();
+  if (access.status !== 'ready') {
+    await redirectWithMessage('/login', 'error', 'flash.signInRequired');
+    return;
+  }
+
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
+    return;
+  }
+
+  const memberId = formString(formData, 'memberId');
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(memberId)) {
+    await redirectWithMessage('/account', 'error', 'flash.ownershipTransferInvalid');
+    return;
+  }
+
+  try {
+    const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const result = await transferOrganizationOwnership(db, {
+      userId: access.userId,
+      organizationId: active.organizationId,
+      targetMemberId: memberId,
+      demoteActorToAdmin: true
+    });
+    if (result.status === 'forbidden') {
+      await redirectWithMessage('/account', 'error', 'flash.ownershipTransferForbidden');
+      return;
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage('/account', 'error', 'flash.ownershipTransferMissing');
+      return;
+    }
+    if (result.status === 'already_owner') {
+      await redirectWithMessage('/account', 'error', 'flash.ownershipTransferAlready');
+      return;
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('membership.transfer_failed', 'account', error);
+    await redirectWithMessage('/account', 'error', 'flash.ownershipTransferFailed');
+    return;
+  }
+
+  await redirectWithMessage('/account', 'notice', 'flash.ownershipTransferred');
 }
 
 export async function acceptInvitationAction(formData: FormData) {

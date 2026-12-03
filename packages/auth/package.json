@@ -13,6 +13,11 @@
   "dependencies": {
     "@blinkera/database": "workspace:*",
     "better-auth": "1.7.18",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "mailtrap": "^6.2.1",
+    "nodemailer": "^10.6.3"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

@@ -5,12 +5,15 @@ import { getDatabase } from '@blinkera/database';
 import { listCustomerRecommendations } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { previewLine } from '@/components/project-workspace/analysis-display';
+import { RecommendationOfferRow } from '@/components/project-workspace/RecommendationOfferRow';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import { submitAiFeedbackAction } from '@/lib/server/ai-platform-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listRecommendationsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +49,7 @@ type RecommendationRow = {
   commercialTerms: string;
   summary: string;
   shortlistReason: string;
-  shortlistedAt: Date;
+  shortlistedAt: string;
   evaluationAdapter: string | null;
   evaluationScore: number | null;
   evaluationSummary: string | null;
@@ -85,17 +88,30 @@ export default async function RecommendationsPage({
   let rows: RecommendationRow[] = [];
 
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const result = await listCustomerRecommendations(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
+    const nest = await listRecommendationsViaMarketplaceApi({
       projectId: query.projectId,
       limit: 80
     });
-    if (result.status === 'forbidden') {
+    if (nest.status === 'ok') {
+      rows = nest.rows;
+    } else if (nest.status === 'forbidden') {
       forbidden = true;
     } else {
-      rows = result.rows;
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const result = await listCustomerRecommendations(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        projectId: query.projectId,
+        limit: 80
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else {
+        rows = result.rows.map((row) => ({
+          ...row,
+          shortlistedAt: row.shortlistedAt.toISOString()
+        }));
+      }
     }
   } catch (error) {
     logServerError('recommendations.list_failed', 'customer', error);
@@ -124,101 +140,142 @@ export default async function RecommendationsPage({
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      heroCompact
     >
       <FormMessage error={query.error} notice={query.notice} />
       {forbidden ? (
         <p><Link href="/account">{t('openAccount')}</Link></p>
       ) : (
-        <>
-          <p className="notice">{t('honesty')}</p>
-          <p className="notice">{t('categoryFeedHint')}</p>
+        <div className="pw">
+          <section className="pw-metrics" aria-label={t('title')}>
+            <article className="pw-metric">
+              <span className="pw-metric-label">{t('metricOffers')}</span>
+              <strong>{rows.length}</strong>
+              <span className="pw-metric-hint">{t('metricOffersHint')}</span>
+            </article>
+            <article className="pw-metric">
+              <span className="pw-metric-label">{t('metricProjects')}</span>
+              <strong>{byProject.size}</strong>
+              <span className="pw-metric-hint">{t('metricProjectsHint')}</span>
+            </article>
+            <article className="pw-metric">
+              <span className="pw-metric-label">{t('honestyLabel')}</span>
+              <strong className="pw-metric-soft">{t('honestyShort')}</strong>
+            </article>
+          </section>
+
+          <p className="pw-muted">{t('categoryFeedHint')}</p>
           {unavailable ? <p className="error" role="alert">{t('unavailable')}</p> : null}
+
           {rows.length === 0 ? (
-            <p className="notice">{t('empty')}</p>
+            <section className="pw-block is-soft" role="status">
+              <p className="notice">{t('empty')}</p>
+              <p className="pw-muted">{t('emptyRecovery')}</p>
+              <div className="dash-action-buttons">
+                <Link href="/projects" className="button primary">{t('backProjects')}</Link>
+                <Link href="/clarifications" className="button ghost">{t('openClarifications')}</Link>
+                <Link href="/support/new" className="button ghost">{t('openSupport')}</Link>
+              </div>
+            </section>
           ) : (
-            <div className="rec-feed">
+            <div className="pw-rec-feed">
               {[...byProject.entries()].map(([projectId, projectBucket]) => (
-                <section key={projectId} className="dash-section">
-                  <div className="dash-section-head">
-                    <h2>
-                      <Link href={`/projects/${projectId}`} className="no-underline">
-                        {projectBucket.projectName}
-                      </Link>
-                    </h2>
-                    <p>{t('projectFeedCopy')}</p>
+                <section key={projectId} className="pw-rec-project">
+                  <div className="pw-block-head">
+                    <div>
+                      <h2>
+                        <Link href={`/projects/${projectId}`} className="no-underline">
+                          {projectBucket.projectName}
+                        </Link>
+                      </h2>
+                      <p className="pw-muted">{t('projectFeedCopy')}</p>
+                    </div>
                   </div>
+
                   {[...projectBucket.groups.entries()].map(([categoryKey, offers]) => {
                     const best = [...offers].sort((left, right) => (
                       (right.evaluationScore ?? 0) - (left.evaluationScore ?? 0)
                     ))[0];
                     const role = getCategorySourcingRole(categoryKey === 'uncategorized' ? null : categoryKey);
                     return (
-                      <article key={categoryKey} className="ops-work-card rec-category-block">
-                        <div className="ops-work-card-head">
+                      <div key={categoryKey} className="pw-rec-category">
+                        <div className="pw-rec-category-head">
                           <div>
-                            <p className="ops-work-kicker">{t('needLabel')}</p>
+                            <p className="pw-clarify-kicker">{t('needLabel')}</p>
                             <h3>{offers[0]?.requirementTitle || offers[0]?.opportunityTitle || categoryKey}</h3>
-                            <p className="ops-work-meta">
+                            <p className="pw-req-meta">
                               {categoryKey === 'uncategorized' ? t('uncategorized') : categoryKey}
                               {' · '}
                               {role}
                             </p>
                           </div>
                           {best ? (
-                            <div className="rec-best-pill">
+                            <div className="pw-rec-best">
                               <span>{t('bestInCategory')}</span>
                               <strong>{best.providerName}</strong>
                               {best.evaluationScore !== null ? (
-                                <span className="muted">{best.evaluationScore}/100</span>
+                                <span>{best.evaluationScore}/100</span>
                               ) : null}
                             </div>
                           ) : null}
                         </div>
-                        <ul className="ops-card-list">
+
+                        <ul className="pw-offer-list">
                           {offers.map((row) => {
                             const risks = parseRisks(row.evaluationRisksJson);
                             const isBest = best?.proposalId === row.proposalId;
                             return (
-                              <li key={row.proposalId} className={`ops-mini-card${isBest ? ' is-best-offer' : ''}`}>
-                                <div className="ops-work-card-head">
-                                  <div>
-                                    <strong>{row.providerName}</strong>
-                                    <p className="ops-work-meta">
-                                      {row.currency} {row.priceAmount} · {row.deliveryTimeline}
-                                      {row.evaluationScore !== null ? ` · ${row.evaluationScore}/100` : ''}
-                                    </p>
-                                  </div>
-                                  {isBest ? <span className="ops-status-pill is-ok">{t('bestPick')}</span> : null}
-                                </div>
-                                <p>{row.shortlistReason}</p>
-                                {row.summary ? <p className="ops-work-meta">{row.summary}</p> : null}
-                                {risks.length > 0 ? (
-                                  <p className="muted">{t('risks')}: {risks.slice(0, 2).join(' · ')}</p>
-                                ) : null}
-                                <form action={submitAiFeedbackAction} className="ops-req-form">
-                                  <input type="hidden" name="targetKind" value="buyer_recommendation" />
-                                  <input type="hidden" name="targetId" value={row.proposalId} />
-                                  <input type="hidden" name="returnTo" value="/recommendations" />
-                                  <div className="dash-action-buttons">
-                                    <button className="ghost" type="submit" name="helpful" value="1">{t('helpful')}</button>
-                                    <button className="ghost" type="submit" name="helpful" value="0">{t('notHelpful')}</button>
-                                  </div>
-                                </form>
-                              </li>
+                              <RecommendationOfferRow
+                                key={row.proposalId}
+                                providerName={row.providerName}
+                                meta={[
+                                  `${row.currency} ${row.priceAmount}`,
+                                  row.deliveryTimeline,
+                                  row.evaluationScore !== null ? `${row.evaluationScore}/100` : null
+                                ].filter(Boolean).join(' · ')}
+                                bestLabel={isBest ? t('bestPick') : undefined}
+                                preview={previewLine(row.shortlistReason || row.summary, 120)}
+                                expandLabel={t('showDetails')}
+                                collapseLabel={t('hideDetails')}
+                                details={(
+                                  <>
+                                    {row.shortlistReason ? <p className="pw-body">{row.shortlistReason}</p> : null}
+                                    {row.summary ? <p className="pw-muted">{row.summary}</p> : null}
+                                    {row.evaluationAdapter ? (
+                                      <p className="pw-muted">{t('adapterLabel', { adapter: row.evaluationAdapter })}</p>
+                                    ) : null}
+                                    {risks.length > 0 ? (
+                                      <p className="pw-muted">{t('risks')}: {risks.slice(0, 3).join(' · ')}</p>
+                                    ) : null}
+                                  </>
+                                )}
+                                feedback={(
+                                  <form action={submitAiFeedbackAction} className="pw-offer-feedback-form">
+                                    <input type="hidden" name="targetKind" value="buyer_recommendation" />
+                                    <input type="hidden" name="targetId" value={row.proposalId} />
+                                    <input type="hidden" name="returnTo" value="/recommendations" />
+                                    <div className="dash-action-buttons">
+                                      <button className="ghost" type="submit" name="helpful" value="1">{t('helpful')}</button>
+                                      <button className="ghost" type="submit" name="helpful" value="0">{t('notHelpful')}</button>
+                                    </div>
+                                  </form>
+                                )}
+                              />
                             );
                           })}
                         </ul>
-                      </article>
+                      </div>
                     );
                   })}
                 </section>
               ))}
             </div>
           )}
-          <div className="dash-action-buttons mt-6">
+
+          <div className="dash-action-buttons">
             <Link href="/projects" className="button ghost">{t('backProjects')}</Link>
           </div>
-        </>
+        </div>
       )}
     </DashboardShell>
   );

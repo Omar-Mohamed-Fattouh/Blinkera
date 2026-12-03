@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Inject, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -36,6 +37,26 @@ export class ProjectsController {
       userId: request.blinkeraUser!.id,
       organizationId: request.blinkeraSession?.activeOrganizationId,
       limit
+    });
+  }
+
+  @Get(':projectId')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Get one project with drafts, analysis, and requirements for the active customer organization.'
+  })
+  @ApiNotFoundResponse({ description: 'Project not found in the active organization.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Missing active org or project:read denied.' })
+  getProject(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId') projectId: string
+  ) {
+    return this.projects.getForActiveOrganization({
+      userId: request.blinkeraUser!.id,
+      organizationId: request.blinkeraSession?.activeOrganizationId,
+      projectId
     });
   }
 

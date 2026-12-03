@@ -43,6 +43,7 @@ export default async function PasswordResetRequestPage({
           </button>
         </div>
       </form>
+      <p className={identity ? 'muted mt-4' : 'auth-notice'}>{t('passwordOtpHint')}</p>
     </>
   );
 

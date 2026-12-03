@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { buildDeterministicProjectAnalysis } from '../packages/domain/src/project-analysis';
-import { canTransitionProject, nextProjectStatuses } from '../packages/domain/src/projects';
-import { canTransitionProviderProfile } from '../packages/domain/src/providers';
+import {
+  buyerMustUseChangeRequestFlow,
+  canEditProjectBrief,
+  canTransitionProject,
+  nextProjectStatuses
+} from '../packages/domain/src/projects';
+import { canMutateRequirementWithOpportunity } from '../packages/domain/src/requirements';
+import {
+  canTransitionProviderProfile,
+  isProviderDelisting,
+  shouldWithdrawProposalOnProviderDelist,
+  summarizeProviderDelistEffects
+} from '../packages/domain/src/providers';
 import { projectInputSchema, providerProfileInputSchema } from '../packages/contracts/src/projects';
 
 describe('project and provider profile rules', () => {
@@ -17,6 +28,16 @@ describe('project and provider profile rules', () => {
     expect(canTransitionProject('cancelled', 'draft')).toBe(false);
   });
 
+  it('blocks silent buyer brief edits after opportunities can go live (MDB-013)', () => {
+    expect(canEditProjectBrief('approved')).toBe(false);
+    expect(canEditProjectBrief('active')).toBe(false);
+    expect(buyerMustUseChangeRequestFlow('approved')).toBe(true);
+    expect(buyerMustUseChangeRequestFlow('active')).toBe(true);
+    expect(buyerMustUseChangeRequestFlow('draft')).toBe(false);
+    expect(canMutateRequirementWithOpportunity(null)).toBe(true);
+    expect(canMutateRequirementWithOpportunity('opp-1')).toBe(false);
+  });
+
   it('labels deterministic analysis as a development adapter and asks for missing budget', () => {
     const analysis = buildDeterministicProjectAnalysis({
       name: 'Export cartons',
@@ -28,6 +49,38 @@ describe('project and provider profile rules', () => {
     expect(analysis.summary).toContain('not a live AI model');
     expect(analysis.items.some((item) => item.kind === 'missing' && item.content.includes('Budget'))).toBe(true);
     expect(analysis.suggestedCategorySlug).toBe('packaging-and-printing');
+    const briefGuidance = analysis.items.find((item) =>
+      item.content.includes('Ops public brief — ask matched providers for:')
+    );
+    expect(briefGuidance?.content).toContain('• Company profile');
+    expect(briefGuidance?.content).toContain('• Timeline: June');
+    expect(briefGuidance?.content).not.toMatch(/product=/);
+  });
+
+  it('reformats packed legacy ops public-brief guidance into readable lines', async () => {
+    const { presentAnalysisItemContent } = await import('../packages/domain/src/project-analysis');
+    const packed =
+      'Ops public brief should ask matched providers for: company profile, service area or facility location, capacity/MOQ, pricing, lead time, and evidence they can fulfill (product=Woodworking machines; volume=1 starter setup; location=Ismailia; technical specs requested; quality/sample expectations stated; budget=Open for quotes; timeline=6 to 10 weeks).';
+    const organized = presentAnalysisItemContent(packed);
+    expect(organized).toContain('Ops public brief — ask matched providers for:');
+    expect(organized).toContain('• Company profile');
+    expect(organized).toContain('• Product: Woodworking machines');
+    expect(organized).toContain('• Location: Ismailia');
+    expect(organized).toContain('• Technical specs: Requested in the buyer brief');
+    expect(organized).not.toMatch(/product=/);
+  });
+
+  it('emits Arabic deterministic templates when locale is ar (MDB-011)', () => {
+    const analysis = buildDeterministicProjectAnalysis({
+      name: 'كراتين تصدير',
+      objective: 'أحتاج شريك تغليف لكراتين التصدير.',
+      budget: '40000 جنيه',
+      deadline: 'يونيو',
+      locale: 'ar'
+    });
+    expect(analysis.summary).toMatch(/تحليل منظم/);
+    expect(analysis.items[0]?.content).toMatch(/تم تأكيد عنوان المشروع/);
+    expect(analysis.suggestedRequirements[0]?.description).toMatch(/بلينكيرا/);
   });
 
   it('extracts apparel needs and recommends manufacturing for provider matching', () => {
@@ -76,6 +129,25 @@ describe('project and provider profile rules', () => {
     expect(canTransitionProviderProfile('draft', 'listed')).toBe(true);
     expect(canTransitionProviderProfile('listed', 'draft')).toBe(true);
     expect(canTransitionProviderProfile('draft', 'draft')).toBe(false);
+  });
+
+  it('withdraws open proposals on provider delist but preserves accepted work (MDB-024)', () => {
+    expect(isProviderDelisting('listed', 'draft')).toBe(true);
+    expect(isProviderDelisting('draft', 'listed')).toBe(false);
+    expect(shouldWithdrawProposalOnProviderDelist('submitted')).toBe(true);
+    expect(shouldWithdrawProposalOnProviderDelist('shortlisted')).toBe(true);
+    expect(shouldWithdrawProposalOnProviderDelist('accepted')).toBe(false);
+    expect(shouldWithdrawProposalOnProviderDelist('rejected')).toBe(false);
+
+    const effects = summarizeProviderDelistEffects([
+      'submitted',
+      'shortlisted',
+      'accepted',
+      'rejected'
+    ]);
+    expect(effects.removesDirectoryListing).toBe(true);
+    expect(effects.withdrawnProposalCount).toBe(2);
+    expect(effects.preservesAcceptedWork).toBe(true);
   });
 
   it('rejects an incomplete provider profile before it can be saved', () => {

@@ -39,7 +39,8 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/support', labelKey: 'support' },
     { href: '/messages', labelKey: 'messages' },
-    { href: '/account/profile', labelKey: 'workspaces' },
+    { href: '/account/profile', labelKey: 'myProfile' },
+    { href: '/account/company-profile', labelKey: 'companyProfile' },
     { href: '/account/preferences', labelKey: 'notifications' },
     { href: '/projects', labelKey: 'myProjects' },
     { href: '/projects/new', labelKey: 'newProject' },
@@ -54,6 +55,7 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   provider: [
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/support', labelKey: 'support' },
+    { href: '/messages', labelKey: 'messages' },
     { href: '/opportunities', labelKey: 'opportunities' },
     { href: '/proposals', labelKey: 'myProposals' },
     { href: '/provider', labelKey: 'companyProfile' },
@@ -63,6 +65,7 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   ops: [
     { href: '/admin', labelKey: 'operationsHome' },
     { href: '/ops/inbox', labelKey: 'opsInbox' },
+    { href: '/messages', labelKey: 'messages' },
     { href: '/ops/audit', labelKey: 'commercialAudit' },
     { href: '/admin/opportunities', labelKey: 'adminOpportunities' },
     { href: '/admin/proposals', labelKey: 'adminProposals' },
@@ -86,6 +89,7 @@ export const platformStaffNavByMode: Record<'ops' | 'ceo' | 'finance' | 'support
   ],
   support: [
     { href: '/ops/inbox', labelKey: 'opsInbox' },
+    { href: '/messages', labelKey: 'messages' },
     { href: '/support', labelKey: 'support' },
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/account', labelKey: 'workspaces' }

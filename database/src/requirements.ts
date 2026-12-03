@@ -1,10 +1,11 @@
-import { and, desc, eq, isNotNull, max } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, max } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
   canAnswerRequirementClarification,
   canCancelProjectRequirement,
   canEditProjectRequirement,
+  canMutateRequirementWithOpportunity,
   canRejectProjectRequirement,
   canRequestRequirementClarification,
   opsRequirementWriteSchema,
@@ -14,7 +15,13 @@ import {
 } from '@blinkera/domain/requirements';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
-import { opportunities, organization, projectRequirements, projects } from './schema';
+import {
+  opportunities,
+  organization,
+  projectRequirements,
+  projects,
+  requirementClarificationMessages
+} from './schema';
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
@@ -161,7 +168,7 @@ export async function updateRequirementForOps<
   }
 
   const status = row.requirement.status as ProjectRequirementStatus;
-  if (!canEditProjectRequirement(status) || row.opportunityId) {
+  if (!canEditProjectRequirement(status) || !canMutateRequirementWithOpportunity(row.opportunityId)) {
     return { status: 'invalid_transition' as const };
   }
 
@@ -289,19 +296,29 @@ export async function requestRequirementClarificationForOps<
   }
 
   const now = new Date();
-  await db
-    .update(projectRequirements)
-    .set({
-      status: 'needs_clarification',
-      clarificationQuestion: parsed.data.question,
-      clarificationAnswer: null,
-      clarificationAskedAt: now,
-      clarificationAskedByUserId: input.userId,
-      clarificationAnsweredAt: null,
-      clarificationAnsweredByUserId: null,
-      updatedAt: now
-    })
-    .where(eq(projectRequirements.id, input.requirementId));
+  await db.transaction(async (transaction) => {
+    await transaction
+      .update(projectRequirements)
+      .set({
+        status: 'needs_clarification',
+        clarificationQuestion: parsed.data.question,
+        clarificationAnswer: null,
+        clarificationAskedAt: now,
+        clarificationAskedByUserId: input.userId,
+        clarificationAnsweredAt: null,
+        clarificationAnsweredByUserId: null,
+        updatedAt: now
+      })
+      .where(eq(projectRequirements.id, input.requirementId));
+
+    await transaction.insert(requirementClarificationMessages).values({
+      requirementId: input.requirementId,
+      authorUserId: input.userId,
+      authorKind: 'ops',
+      body: parsed.data.question,
+      createdAt: now
+    });
+  });
 
   await createOrganizationNotifications(db, {
     organizationId: row.organizationId,
@@ -366,18 +383,50 @@ export async function answerRequirementClarificationForCustomer<
   }
 
   const now = new Date();
-  await db
-    .update(projectRequirements)
-    .set({
-      status: 'suggested',
-      clarificationAnswer: parsed.data.answer,
-      clarificationAnsweredAt: now,
-      clarificationAnsweredByUserId: input.userId,
-      updatedAt: now
-    })
-    .where(eq(projectRequirements.id, input.requirementId));
+  await db.transaction(async (transaction) => {
+    await transaction
+      .update(projectRequirements)
+      .set({
+        status: 'suggested',
+        clarificationAnswer: parsed.data.answer,
+        clarificationAnsweredAt: now,
+        clarificationAnsweredByUserId: input.userId,
+        updatedAt: now
+      })
+      .where(eq(projectRequirements.id, input.requirementId));
+
+    await transaction.insert(requirementClarificationMessages).values({
+      requirementId: input.requirementId,
+      authorUserId: input.userId,
+      authorKind: 'customer',
+      body: parsed.data.answer,
+      createdAt: now
+    });
+  });
 
   return { status: 'answered' as const };
+}
+
+export async function listClarificationMessagesForRequirement<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { requirementId: string; limit?: number }
+) {
+  const limit = Math.min(Math.max(input.limit ?? 100, 1), 200);
+  return db
+    .select({
+      id: requirementClarificationMessages.id,
+      authorKind: requirementClarificationMessages.authorKind,
+      body: requirementClarificationMessages.body,
+      createdAt: requirementClarificationMessages.createdAt
+    })
+    .from(requirementClarificationMessages)
+    .where(eq(requirementClarificationMessages.requirementId, input.requirementId))
+    .orderBy(asc(requirementClarificationMessages.createdAt))
+    .limit(limit);
 }
 
 export async function listOpenClarificationsForCustomer<
@@ -422,7 +471,28 @@ export async function listOpenClarificationsForCustomer<
     .orderBy(desc(projectRequirements.clarificationAskedAt))
     .limit(input.limit);
 
-  return { status: 'ok' as const, rows };
+  const enriched = [];
+  for (const row of rows) {
+    const messages = await listClarificationMessagesForRequirement(db, {
+      requirementId: row.requirementId,
+      limit: 100
+    });
+    enriched.push({
+      ...row,
+      messages: messages.length > 0
+        ? messages
+        : row.clarificationQuestion
+          ? [{
+              id: `legacy-${row.requirementId}`,
+              authorKind: 'ops' as const,
+              body: row.clarificationQuestion,
+              createdAt: row.clarificationAskedAt ?? new Date(0)
+            }]
+          : []
+    });
+  }
+
+  return { status: 'ok' as const, rows: enriched };
 }
 
 export async function listRecentAnsweredClarificationsForOps<

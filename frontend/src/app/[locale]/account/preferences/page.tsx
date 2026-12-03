@@ -4,6 +4,7 @@ import { getDatabase } from '@blinkera/database';
 import { getNotificationPreferences } from '@blinkera/database/notification-preferences';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { saveNotificationPreferencesAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -49,6 +50,17 @@ export default async function NotificationPreferencesPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
+
+      <section className="dash-panel language-settings-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="m-0 text-[1.05rem] text-ink">{t('languageSectionTitle')}</h2>
+            <p className="muted m-0 mt-1 max-w-[48ch]">{t('languageSectionLede')}</p>
+          </div>
+          <LanguageSwitcher variant="settings" />
+        </div>
+      </section>
+
       <form action={saveNotificationPreferencesAction} className="journey-form dash-panel">
         <label>
           <input

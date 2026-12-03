@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { AccountMenu } from '@/components/AccountMenu';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import {
   marketingSignedInNav,
   workspaceLabels,
@@ -16,12 +16,18 @@ export function WorkspaceNav({
   area,
   signedIn,
   activeOrganizationName,
+  userName,
+  userEmail,
+  userImage,
   unreadNotificationCount = 0,
   labels
 }: {
   area: WorkspaceArea;
   signedIn: boolean;
   activeOrganizationName?: string | null;
+  userName?: string | null;
+  userEmail?: string | null;
+  userImage?: string | null;
   unreadNotificationCount?: number;
   labels: Record<string, string>;
 }) {
@@ -52,7 +58,12 @@ export function WorkspaceNav({
     }));
 
   const authTools = signedIn ? (
-    <AccountMenu organizationName={activeOrganizationName} />
+    <AccountMenu
+      organizationName={activeOrganizationName}
+      userName={userName}
+      userEmail={userEmail}
+      userImage={userImage}
+    />
   ) : area === 'ops' ? (
     <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
       {tCommon('signIn')}
@@ -70,15 +81,6 @@ export function WorkspaceNav({
 
   return (
     <div className="workspace-nav">
-      <div className="workspace-nav-always">
-        <LanguageSwitcher />
-        <div
-          className={`workspace-nav-always-auth${links.length === 0 ? ' is-visible' : ''}`}
-        >
-          {authTools}
-        </div>
-      </div>
-
       {links.length > 0 ? (
         <button
           type="button"
@@ -118,6 +120,16 @@ export function WorkspaceNav({
           </div>
         </nav>
       ) : null}
+
+      {/* Language stays in the header only when signed out; signed-in users switch inside the account menu. */}
+      <div className="workspace-nav-always">
+        {signedIn ? null : <LanguageSwitcher />}
+        <div
+          className={`workspace-nav-always-auth${links.length === 0 ? ' is-visible' : ''}`}
+        >
+          {authTools}
+        </div>
+      </div>
     </div>
   );
 }

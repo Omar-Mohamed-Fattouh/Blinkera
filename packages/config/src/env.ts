@@ -38,7 +38,30 @@ const authEnvironmentSchema = z.object({
     (value) => value.startsWith('http://') || value.startsWith('https://'),
     'BETTER_AUTH_URL must use HTTP or HTTPS.'
   ),
-  EMAIL_DELIVERY: z.enum(['outbox', 'unconfigured'])
+  EMAIL_DELIVERY: z.enum(['outbox', 'resend', 'mailtrap', 'smtp', 'unconfigured']),
+  /** Required when EMAIL_DELIVERY=resend. From https://resend.com/api-keys */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** Optional when EMAIL_DELIVERY=mailtrap uses the HTTP API. From https://mailtrap.io/api-tokens */
+  MAILTRAP_API_KEY: z.string().min(1).optional(),
+  /** Prefer sandbox testing inbox (no custom domain). Default true when unset. */
+  MAILTRAP_USE_SANDBOX: z.enum(['true', 'false']).optional(),
+  /** Numeric Email Testing inbox id (required for API sandbox when SMTP is not set). */
+  MAILTRAP_SANDBOX_INBOX_ID: z.string().regex(/^\d+$/).optional(),
+  /** Mailtrap Email Testing SMTP (preferred for local OTP without a domain). */
+  MAILTRAP_SMTP_HOST: z.string().min(1).optional(),
+  MAILTRAP_SMTP_PORT: z.string().regex(/^\d+$/).optional(),
+  MAILTRAP_SMTP_USER: z.string().min(1).optional(),
+  MAILTRAP_SMTP_PASS: z.string().min(1).optional(),
+  /**
+   * Free real-inbox path (no paid domain): Gmail App Password via nodemailer.
+   * https://myaccount.google.com/apppasswords — requires 2-Step Verification.
+   */
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.string().regex(/^\d+$/).optional(),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  /** Optional From header, e.g. `Blinkera <you@gmail.com>`. */
+  EMAIL_FROM: z.string().min(3).max(254).optional()
 });
 
 export type AuthEnvironment = z.infer<typeof authEnvironmentSchema>;
@@ -56,19 +79,71 @@ export function readAuthEnvironment(
   const parsed = authEnvironmentSchema.safeParse({
     BETTER_AUTH_SECRET: environment.BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: environment.BETTER_AUTH_URL,
-    EMAIL_DELIVERY: environment.EMAIL_DELIVERY
+    EMAIL_DELIVERY: environment.EMAIL_DELIVERY,
+    RESEND_API_KEY: environment.RESEND_API_KEY || undefined,
+    MAILTRAP_API_KEY: environment.MAILTRAP_API_KEY || undefined,
+    MAILTRAP_USE_SANDBOX: environment.MAILTRAP_USE_SANDBOX || undefined,
+    MAILTRAP_SANDBOX_INBOX_ID: environment.MAILTRAP_SANDBOX_INBOX_ID || undefined,
+    MAILTRAP_SMTP_HOST: environment.MAILTRAP_SMTP_HOST || undefined,
+    MAILTRAP_SMTP_PORT: environment.MAILTRAP_SMTP_PORT || undefined,
+    MAILTRAP_SMTP_USER: environment.MAILTRAP_SMTP_USER || undefined,
+    MAILTRAP_SMTP_PASS: environment.MAILTRAP_SMTP_PASS || undefined,
+    SMTP_HOST: environment.SMTP_HOST || undefined,
+    SMTP_PORT: environment.SMTP_PORT || undefined,
+    SMTP_USER: environment.SMTP_USER || undefined,
+    SMTP_PASS: environment.SMTP_PASS || undefined,
+    EMAIL_FROM: environment.EMAIL_FROM || undefined
   });
   if (!parsed.success) {
     return { status: 'invalid' };
   }
-  if (environment.NODE_ENV === 'production' && parsed.data.EMAIL_DELIVERY === 'outbox') {
+  const hasMailtrapSmtp = Boolean(
+    parsed.data.MAILTRAP_SMTP_USER?.trim() && parsed.data.MAILTRAP_SMTP_PASS?.trim()
+  );
+  const hasGenericSmtp = Boolean(
+    parsed.data.SMTP_USER?.trim() && parsed.data.SMTP_PASS?.trim()
+  );
+  // Respect explicit mailtrap/resend/smtp. Only upgrade stale outbox→resend when a Resend
+  // key is present and Mailtrap/SMTP is not the intended delivery mode.
+  const values =
+    parsed.data.EMAIL_DELIVERY === 'outbox'
+    && parsed.data.RESEND_API_KEY
+    && !parsed.data.MAILTRAP_API_KEY
+    && !hasMailtrapSmtp
+    && !hasGenericSmtp
+      ? { ...parsed.data, EMAIL_DELIVERY: 'resend' as const }
+      : parsed.data;
+  if (environment.NODE_ENV === 'production' && values.EMAIL_DELIVERY === 'outbox') {
     return { status: 'invalid' };
   }
-  if (environment.NODE_ENV === 'production' && parsed.data.BETTER_AUTH_SECRET === localAuthSecretExample) {
+  if (environment.NODE_ENV === 'production' && values.BETTER_AUTH_SECRET === localAuthSecretExample) {
+    return { status: 'invalid' };
+  }
+  if (values.EMAIL_DELIVERY === 'resend' && !values.RESEND_API_KEY) {
+    return { status: 'invalid' };
+  }
+  if (values.EMAIL_DELIVERY === 'smtp' && !hasGenericSmtp) {
+    return { status: 'invalid' };
+  }
+  const mailtrapHasApi = Boolean(values.MAILTRAP_API_KEY?.trim());
+  const mailtrapHasSmtp = Boolean(
+    values.MAILTRAP_SMTP_USER?.trim() && values.MAILTRAP_SMTP_PASS?.trim()
+  );
+  if (values.EMAIL_DELIVERY === 'mailtrap' && !mailtrapHasApi && !mailtrapHasSmtp) {
+    return { status: 'invalid' };
+  }
+  const mailtrapSandbox = values.MAILTRAP_USE_SANDBOX !== 'false';
+  // API sandbox needs an inbox id; SMTP credentials already target a specific inbox.
+  if (
+    values.EMAIL_DELIVERY === 'mailtrap'
+    && mailtrapSandbox
+    && !mailtrapHasSmtp
+    && !values.MAILTRAP_SANDBOX_INBOX_ID
+  ) {
     return { status: 'invalid' };
   }
 
-  return { status: 'configured', values: parsed.data };
+  return { status: 'configured', values };
 }
 
 export function parseAuthEnvironment(environment: Readonly<Record<string, string | undefined>>) {

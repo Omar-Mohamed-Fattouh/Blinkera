@@ -15,6 +15,7 @@ import { acceptFeeTermsAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listCustomerAgreementsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
@@ -60,21 +61,52 @@ export default async function AgreementsPage({
     intermediaryDisclosure: string;
     commercialTerms: string;
     scopeSummary: string;
-    recordedAt: Date | null;
+    recordedAt: string | null;
     projectName: string;
   }> = [];
 
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const result = await listCustomerAgreements(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      limit: 50
-    });
-    if (result.status === 'forbidden') {
+    const nest = await listCustomerAgreementsViaMarketplaceApi({ limit: 50 });
+    if (nest.status === 'ok') {
+      rows = nest.rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        versionNumber: row.versionNumber,
+        providerPartyName: row.providerPartyName,
+        customerPartyName: row.customerPartyName,
+        intermediaryDisclosure: row.intermediaryDisclosure,
+        commercialTerms: row.commercialTerms,
+        scopeSummary: row.scopeSummary,
+        recordedAt: row.recordedAt,
+        projectName: row.projectName
+      }));
+    } else if (nest.status === 'forbidden') {
       forbidden = true;
     } else {
-      rows = result.rows;
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const result = await listCustomerAgreements(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else {
+        rows = result.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          status: row.status,
+          versionNumber: row.versionNumber,
+          providerPartyName: row.providerPartyName,
+          customerPartyName: row.customerPartyName,
+          intermediaryDisclosure: row.intermediaryDisclosure,
+          commercialTerms: row.commercialTerms,
+          scopeSummary: row.scopeSummary,
+          recordedAt: row.recordedAt ? row.recordedAt.toISOString() : null,
+          projectName: row.projectName
+        }));
+      }
     }
   } catch (error) {
     logServerError('agreements.list_failed', 'customer', error);

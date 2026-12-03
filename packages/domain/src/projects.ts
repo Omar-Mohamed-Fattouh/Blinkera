@@ -44,6 +44,14 @@ export function canEditProjectBrief(status: ProjectStatus): boolean {
   return status === 'draft' || status === 'awaiting_review' || status === 'needs_clarification';
 }
 
+/**
+ * After opportunities are live (approved/active project), buyers cannot rewrite the brief.
+ * They must work through ops clarifications or support (MDB-013).
+ */
+export function buyerMustUseChangeRequestFlow(status: ProjectStatus): boolean {
+  return status === 'approved' || status === 'active';
+}
+
 export function canReviewProjectAnalysis(status: ProjectStatus): boolean {
   return status === 'awaiting_review' || status === 'needs_clarification';
 }

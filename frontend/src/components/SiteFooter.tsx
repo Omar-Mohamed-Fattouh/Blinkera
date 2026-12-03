@@ -10,102 +10,115 @@ export async function SiteFooter({
 }) {
   const t = await getTranslations('Footer');
   const tCommon = await getTranslations('Common');
+  const year = new Date().getFullYear();
+
+  const customerLinks = [
+    { href: '/for-buyers', label: t('forBuyers') },
+    { href: '/join?intent=customer', label: tCommon('createAccount') },
+    { href: '/how-it-works', label: t('howItWorks') }
+  ] as const;
+
+  const providerLinks = [
+    { href: '/for-providers', label: t('forProviders') },
+    { href: '/join?intent=provider', label: t('companyProfile') },
+    { href: '/opportunities', label: t('opportunities') }
+  ] as const;
+
+  const companyLinks = [
+    { href: '/about', label: t('about') },
+    { href: '/contact', label: t('contact') },
+    { href: '/faq', label: t('faq') },
+    { href: '/login', label: tCommon('signIn') },
+    ...(area === 'ops' ? [{ href: '/ops', label: t('operations') }] : [])
+  ] as const;
+
+  const legalLinks = [
+    { href: '/terms', label: t('terms') },
+    { href: '/privacy', label: t('privacy') }
+  ] as const;
 
   return (
-    <footer className="mt-20 border-t border-line bg-[#061510] py-12 text-white/75">
-      <div className="mx-auto grid w-[min(1120px,calc(100%-40px))] gap-8 md:grid-cols-[1.5fr_repeat(3,1fr)]">
-        <div>
-          <p className="mb-2.5">
-            <BrandLogo
-              label={tCommon('brand')}
-              size="lg"
-              tone="on-dark"
-              wordmarkClassName="text-[1.55rem]"
-            />
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div className="site-footer-main">
+          <div className="site-footer-brand">
+            <Link href="/" className="site-footer-brand-link no-underline">
+              <BrandLogo
+                label={tCommon('brand')}
+                size="lg"
+                tone="on-dark"
+                wordmarkClassName="text-[1.45rem]"
+              />
+            </Link>
+            <p className="site-footer-tagline">{t('tagline')}</p>
+          </div>
+
+          <nav className="site-footer-nav" aria-label={tCommon('brand')}>
+            <div className="site-footer-col">
+              <h3 className="site-footer-heading">{t('customers')}</h3>
+              <ul className="site-footer-list">
+                {customerLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className="site-footer-link">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="site-footer-col">
+              <h3 className="site-footer-heading">{t('providers')}</h3>
+              <ul className="site-footer-list">
+                {providerLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className="site-footer-link">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="site-footer-col">
+              <h3 className="site-footer-heading">{t('company')}</h3>
+              <ul className="site-footer-list">
+                {companyLinks.map((link) => (
+                  <li key={`${link.href}-${link.label}`}>
+                    <Link href={link.href} className="site-footer-link">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="site-footer-col">
+              <h3 className="site-footer-heading">{t('legal')}</h3>
+              <ul className="site-footer-list">
+                {legalLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className="site-footer-link">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <div className="site-footer-bottom">
+          <p className="site-footer-copy">
+            © {year} {tCommon('brand')}. {t('rights')}
           </p>
-          <p className="m-0 max-w-sm text-white/65">{t('tagline')}</p>
-        </div>
-        <div>
-          <h3 className="mb-3 text-[0.95rem] text-white">{t('customers')}</h3>
-          <ul className="m-0 grid list-none gap-2 p-0">
-            <li>
-              <Link href="/for-buyers" className="text-white/80 no-underline hover:text-white">
-                {t('forBuyers')}
+          <div className="site-footer-bottom-links">
+            {legalLinks.map((link) => (
+              <Link key={`bottom-${link.href}`} href={link.href} className="site-footer-link is-quiet">
+                {link.label}
               </Link>
-            </li>
-            <li>
-              <Link href="/join?intent=customer" className="text-white/80 no-underline hover:text-white">
-                {tCommon('createAccount')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/how-it-works" className="text-white/80 no-underline hover:text-white">
-                {t('howItWorks')}
-              </Link>
-            </li>
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-3 text-[0.95rem] text-white">{t('providers')}</h3>
-          <ul className="m-0 grid list-none gap-2 p-0">
-            <li>
-              <Link href="/for-providers" className="text-white/80 no-underline hover:text-white">
-                {t('forProviders')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/join?intent=provider" className="text-white/80 no-underline hover:text-white">
-                {t('companyProfile')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/opportunities" className="text-white/80 no-underline hover:text-white">
-                {t('opportunities')}
-              </Link>
-            </li>
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-3 text-[0.95rem] text-white">{t('company')}</h3>
-          <ul className="m-0 grid list-none gap-2 p-0">
-            <li>
-              <Link href="/about" className="text-white/80 no-underline hover:text-white">
-                {t('about')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/contact" className="text-white/80 no-underline hover:text-white">
-                {t('contact')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/faq" className="text-white/80 no-underline hover:text-white">
-                {t('faq')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/terms" className="text-white/80 no-underline hover:text-white">
-                {t('terms')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/privacy" className="text-white/80 no-underline hover:text-white">
-                {t('privacy')}
-              </Link>
-            </li>
-            <li>
-              <Link href="/login" className="text-white/80 no-underline hover:text-white">
-                {tCommon('signIn')}
-              </Link>
-            </li>
-            {area === 'ops' ? (
-              <li>
-                <Link href="/ops" className="text-white/80 no-underline hover:text-white">
-                  {t('operations')}
-                </Link>
-              </li>
-            ) : null}
-          </ul>
+            ))}
+          </div>
         </div>
       </div>
     </footer>

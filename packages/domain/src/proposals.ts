@@ -5,19 +5,25 @@ export const proposalStatuses = [
   'shortlisted',
   'rejected',
   'withdrawn',
-  'accepted'
+  'accepted',
+  'expired'
 ] as const;
 
 export type ProposalStatus = (typeof proposalStatuses)[number];
 
+/** Default open window after submit before a proposal auto-expires (MDB-012). */
+export const DEFAULT_PROPOSAL_EXPIRY_DAYS = 30;
+
 const proposalTransitions: Record<ProposalStatus, readonly ProposalStatus[]> = {
   draft: ['submitted', 'withdrawn'],
-  submitted: ['under_review', 'withdrawn', 'rejected'],
-  under_review: ['shortlisted', 'rejected', 'withdrawn'],
-  shortlisted: ['accepted', 'rejected'],
+  submitted: ['under_review', 'withdrawn', 'rejected', 'expired'],
+  under_review: ['shortlisted', 'rejected', 'withdrawn', 'expired'],
+  // Shortlisted offers may still be withdrawn by the provider before acceptance.
+  shortlisted: ['accepted', 'rejected', 'withdrawn'],
   rejected: [],
   withdrawn: [],
-  accepted: []
+  accepted: [],
+  expired: []
 };
 
 export function isProposalStatus(value: string): value is ProposalStatus {
@@ -33,7 +39,57 @@ export function canSubmitProposal(status: ProposalStatus): boolean {
 }
 
 export function canWithdrawProposal(status: ProposalStatus): boolean {
-  return status === 'draft' || status === 'submitted' || status === 'under_review';
+  return (
+    status === 'draft'
+    || status === 'submitted'
+    || status === 'under_review'
+    || status === 'shortlisted'
+  );
+}
+
+export function canExpireProposal(status: ProposalStatus): boolean {
+  return status === 'submitted' || status === 'under_review';
+}
+
+const terminalProposalStatusesWithoutWin: ReadonlySet<ProposalStatus> = new Set([
+  'rejected',
+  'withdrawn',
+  'expired'
+]);
+
+/**
+ * True when an opportunity has proposals but none remain viable for shortlist/accept (MDB-014).
+ */
+export function needsProposalRecovery(statuses: readonly string[]): boolean {
+  if (statuses.length === 0) {
+    return false;
+  }
+  const typed = statuses.filter((status): status is ProposalStatus => isProposalStatus(status));
+  if (typed.length === 0) {
+    return false;
+  }
+  const hasWinPath = typed.some((status) => status === 'shortlisted' || status === 'accepted');
+  if (hasWinPath) {
+    return false;
+  }
+  const hasOpen = typed.some((status) => (
+    status === 'draft'
+    || status === 'submitted'
+    || status === 'under_review'
+  ));
+  if (hasOpen) {
+    return false;
+  }
+  return typed.every((status) => terminalProposalStatusesWithoutWin.has(status));
+}
+
+export function computeProposalExpiresAt(
+  from: Date,
+  days: number = DEFAULT_PROPOSAL_EXPIRY_DAYS
+): Date {
+  const expires = new Date(from.getTime());
+  expires.setUTCDate(expires.getUTCDate() + Math.max(1, Math.floor(days)));
+  return expires;
 }
 
 export function canReviseProposal(status: ProposalStatus): boolean {

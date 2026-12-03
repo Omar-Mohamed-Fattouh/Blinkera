@@ -29,8 +29,18 @@ describe('HealthController', () => {
             status: 'partial',
             migrated: [
               'projects',
+              'project-detail',
               'opportunities',
+              'opportunity-detail',
               'proposals',
+              'recommendations',
+              'ops-overview',
+              'ops-requirements',
+              'negotiations',
+              'negotiation-detail',
+              'agreements',
+              'provider-negotiation-post',
+              'customer-negotiation-post',
               'ops-opportunities',
               'ops-proposals',
               'ops-proposal-evaluate',
@@ -39,9 +49,14 @@ describe('HealthController', () => {
               'ops-opportunity-detail',
               'ops-proposal-negotiation',
               'ops-negotiation-open',
+              'ops-negotiation-post',
+              'ops-negotiation-close',
               'ops-agreement-draft',
               'ops-agreement-record',
-              'proposal-withdraw'
+              'proposal-withdraw',
+              'provider-profile',
+              'provider-profile-save',
+              'provider-profile-transition'
             ],
             remaining: 'next_bff'
           }
@@ -79,8 +94,18 @@ describe('HealthController', () => {
         status: 'partial',
         migrated: [
           'projects',
+          'project-detail',
           'opportunities',
+          'opportunity-detail',
           'proposals',
+          'recommendations',
+          'ops-overview',
+          'ops-requirements',
+          'negotiations',
+          'negotiation-detail',
+          'agreements',
+          'provider-negotiation-post',
+          'customer-negotiation-post',
           'ops-opportunities',
           'ops-proposals',
           'ops-proposal-evaluate',
@@ -89,9 +114,14 @@ describe('HealthController', () => {
           'ops-opportunity-detail',
           'ops-proposal-negotiation',
           'ops-negotiation-open',
+          'ops-negotiation-post',
+          'ops-negotiation-close',
           'ops-agreement-draft',
           'ops-agreement-record',
-          'proposal-withdraw'
+          'proposal-withdraw',
+          'provider-profile',
+          'provider-profile-save',
+          'provider-profile-transition'
         ],
         remaining: 'next_bff'
       });

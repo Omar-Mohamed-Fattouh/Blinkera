@@ -163,6 +163,8 @@ export default async function TransactionDetailPage({
               <option value="COMPLETED">{t('txCompleted')}</option>
               <option value="ON_HOLD">{t('txOnHold')}</option>
               <option value="DISPUTED">{t('txDisputed')}</option>
+              <option value="CANCEL_REQUESTED">{t('txCancelRequested')}</option>
+              <option value="CANCELLED">{t('txCancelled')}</option>
             </select>
             <button type="submit" className="button ghost">{t('updateStatus')}</button>
           </form>
@@ -175,7 +177,8 @@ export default async function TransactionDetailPage({
           <button type="submit" className="primary">{t('createSandboxPayment')}</button>
         </form>
       </div>
-      <p className="muted mt-4">{t('honestyPayments')}</p>
+      <p className="muted mt-4">{t('cancelMidFlightHint')}</p>
+      <p className="muted mt-2">{t('honestyPayments')}</p>
     </DashboardShell>
   );
 }

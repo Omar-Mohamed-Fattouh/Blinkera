@@ -12,10 +12,18 @@ import { postCustomerNegotiationAction } from '@/lib/server/negotiation-actions'
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { getCustomerNegotiationViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+type NegotiationView = {
+  projectName: string;
+  providerName: string;
+  thread: { id: string; status: string };
+  messages: Array<{ id: string; authorKind: string; body: string; createdAt: string }>;
+};
 
 export default async function NegotiationThreadPage({
   params,
@@ -47,20 +55,55 @@ export default async function NegotiationThreadPage({
     throw new Error('Unauthenticated.');
   }
 
-  let result: Awaited<ReturnType<typeof getCustomerNegotiationThread>> | { status: 'unavailable' };
+  let view: NegotiationView | null = null;
+  let forbidden = false;
+  let unavailable = false;
+  let missing = false;
+
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    result = await getCustomerNegotiationThread(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      threadId
-    });
+    const nest = await getCustomerNegotiationViaMarketplaceApi(threadId);
+    if (nest.status === 'ok') {
+      view = {
+        projectName: nest.thread.projectName,
+        providerName: nest.thread.providerName,
+        thread: { id: nest.thread.id, status: nest.thread.status },
+        messages: nest.messages
+      };
+    } else if (nest.status === 'forbidden') {
+      forbidden = true;
+    } else if (nest.status === 'not_found') {
+      missing = true;
+    } else {
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const result = await getCustomerNegotiationThread(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        threadId
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else if (result.status === 'not_found') {
+        missing = true;
+      } else if (result.status === 'ok') {
+        view = {
+          projectName: result.projectName,
+          providerName: result.providerName,
+          thread: { id: result.thread.id, status: result.thread.status },
+          messages: result.messages.map((message) => ({
+            id: message.id,
+            authorKind: message.authorKind,
+            body: message.body,
+            createdAt: message.createdAt.toISOString()
+          }))
+        };
+      }
+    }
   } catch (error) {
     logServerError('negotiations.read_failed', 'customer', error);
-    result = { status: 'unavailable' };
+    unavailable = true;
   }
 
-  if (result.status === 'unavailable') {
+  if (unavailable) {
     return (
       <DashboardShell
         area="customer"
@@ -75,7 +118,7 @@ export default async function NegotiationThreadPage({
       </DashboardShell>
     );
   }
-  if (result.status === 'forbidden') {
+  if (forbidden) {
     return (
       <DashboardShell
         area="customer"
@@ -90,14 +133,14 @@ export default async function NegotiationThreadPage({
       </DashboardShell>
     );
   }
-  if (result.status !== 'ok') {
+  if (missing || !view) {
     notFound();
   }
 
   return (
     <DashboardShell
       area="customer"
-      title={result.projectName}
+      title={view.projectName}
       lede={t('detailLede')}
       userName={identity.userName}
       userEmail={identity.userEmail}
@@ -106,21 +149,21 @@ export default async function NegotiationThreadPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       <ul className="summary-list">
-        <li><strong>{t('provider')}:</strong> {result.providerName}</li>
-        <li><strong>{t('status')}:</strong> {result.thread.status}</li>
+        <li><strong>{t('provider')}:</strong> {view.providerName}</li>
+        <li><strong>{t('status')}:</strong> {view.thread.status}</li>
       </ul>
       <ul className="summary-list">
-        {result.messages.map((message) => (
+        {view.messages.map((message) => (
           <li key={message.id}>
             <strong>{message.authorKind}</strong>
-            <span className="muted"> · {message.createdAt.toISOString()}</span>
+            <span className="muted"> · {message.createdAt}</span>
             <div>{message.body}</div>
           </li>
         ))}
       </ul>
-      {result.thread.status === 'open' ? (
+      {view.thread.status === 'open' ? (
         <form action={postCustomerNegotiationAction} className="stack-form">
-          <input type="hidden" name="threadId" value={result.thread.id} />
+          <input type="hidden" name="threadId" value={view.thread.id} />
           <label>
             {t('messageLabel')}
             <textarea name="body" rows={3} required minLength={1} maxLength={2000} />

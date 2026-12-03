@@ -6,6 +6,7 @@ import { getPlatformAdminDirectory } from '@blinkera/database/platform-admin';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
+import { updatePlatformMemberRoleAction } from '@/lib/server/admin-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -87,7 +88,7 @@ export default async function PlatformAdminConsolePage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       <p className="notice">{directory.honesty}</p>
-      <p className="muted">{t('readOnlyHint')}</p>
+      <p className="muted">{t(directory.canManagePlatformRoles ? 'roleWriteHint' : 'readOnlyHint')}</p>
 
       <section className="dash-metrics" aria-label={t('totalsLabel')}>
         <article className="dash-metric-card">
@@ -115,9 +116,22 @@ export default async function PlatformAdminConsolePage({
         ) : (
           <ul className="summary-list">
             {directory.platformMembers.map((row) => (
-              <li key={`${row.userId}-${row.role}`}>
+              <li key={row.memberId}>
                 <strong>{row.name || row.email}</strong>
                 <span className="muted"> · {row.email} · {row.role}</span>
+                {directory.canManagePlatformRoles ? (
+                  <form action={updatePlatformMemberRoleAction} className="inline-form mt-2">
+                    <input type="hidden" name="memberId" value={row.memberId} />
+                    <select name="nextRole" defaultValue={row.role}>
+                      <option value="owner">{t('roleOwner')}</option>
+                      <option value="admin">{t('roleAdmin')}</option>
+                      <option value="member">{t('roleMember')}</option>
+                      <option value="finance">{t('roleFinance')}</option>
+                      <option value="support">{t('roleSupport')}</option>
+                    </select>
+                    <button type="submit" className="button ghost">{t('updateRole')}</button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>

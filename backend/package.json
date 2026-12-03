@@ -15,6 +15,7 @@
   "dependencies": {
     "@blinkera/auth": "workspace:*",
     "@blinkera/config": "workspace:*",
+    "@blinkera/contracts": "workspace:*",
     "@blinkera/database": "workspace:*",
     "@blinkera/domain": "workspace:*",
     "@nestjs/common": "^11.1.9",

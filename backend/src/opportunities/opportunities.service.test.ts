@@ -1,19 +1,28 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OpportunitiesService } from './opportunities.service.js';
 
 const listMatchedOpportunitiesForProvider = vi.hoisted(() => vi.fn());
+const getMatchedOpportunityForProvider = vi.hoisted(() => vi.fn());
 const listOpportunitiesForOps = vi.hoisted(() => vi.fn());
+const listProjectsWithoutOpportunity = vi.hoisted(() => vi.fn());
 const getOpportunityForOps = vi.hoisted(() => vi.fn());
 const prepareOpportunityFromProject = vi.hoisted(() => vi.fn());
 const publishOpportunity = vi.hoisted(() => vi.fn());
+const listProposalsForOps = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/opportunities', () => ({
   listMatchedOpportunitiesForProvider,
+  getMatchedOpportunityForProvider,
   listOpportunitiesForOps,
+  listProjectsWithoutOpportunity,
   getOpportunityForOps,
   prepareOpportunityFromProject,
   publishOpportunity
+}));
+
+vi.mock('@blinkera/database/proposals', () => ({
+  listProposalsForOps
 }));
 
 vi.mock('@blinkera/domain/opportunities', async () => {
@@ -31,10 +40,13 @@ describe('OpportunitiesService', () => {
 
   beforeEach(() => {
     listMatchedOpportunitiesForProvider.mockReset();
+    getMatchedOpportunityForProvider.mockReset();
     listOpportunitiesForOps.mockReset();
+    listProjectsWithoutOpportunity.mockReset();
     getOpportunityForOps.mockReset();
     prepareOpportunityFromProject.mockReset();
     publishOpportunity.mockReset();
+    listProposalsForOps.mockReset();
     service = new OpportunitiesService(database as never);
   });
 
@@ -44,6 +56,54 @@ describe('OpportunitiesService', () => {
       organizationId: null
     })).rejects.toBeInstanceOf(ForbiddenException);
     expect(listMatchedOpportunitiesForProvider).not.toHaveBeenCalled();
+  });
+
+  it('gets one matched opportunity for the active provider', async () => {
+    const publishedAt = new Date('2026-02-01T00:00:00.000Z');
+    getMatchedOpportunityForProvider.mockResolvedValue({
+      status: 'ok',
+      opportunity: {
+        id: 'opp-1',
+        title: 'Software build',
+        publicBrief: 'Need a marketplace MVP',
+        categorySlug: 'software-development',
+        status: 'published',
+        publishedAt,
+        matchStatus: 'eligible',
+        eligibilityReason: 'category match',
+        customerOrganizationId: 'org-customer'
+      }
+    });
+
+    await expect(service.getMatchedForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      opportunityId: 'opp-1'
+    })).resolves.toEqual({
+      status: 'ok',
+      source: 'nest',
+      organizationId: 'org-provider',
+      opportunity: {
+        id: 'opp-1',
+        title: 'Software build',
+        publicBrief: 'Need a marketplace MVP',
+        categorySlug: 'software-development',
+        status: 'published',
+        publishedAt: publishedAt.toISOString(),
+        matchStatus: 'eligible',
+        eligibilityReason: 'category match',
+        customerOrganizationId: 'org-customer'
+      }
+    });
+  });
+
+  it('maps missing matched opportunity to NotFoundException', async () => {
+    getMatchedOpportunityForProvider.mockResolvedValue({ status: 'not_found' });
+    await expect(service.getMatchedForActiveProvider({
+      userId: 'user-1',
+      organizationId: 'org-provider',
+      opportunityId: 'missing'
+    })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('maps matched opportunity rows for the active provider organization', async () => {
@@ -94,6 +154,122 @@ describe('OpportunitiesService', () => {
       userId: 'user-1',
       organizationId: 'org-provider'
     })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('aggregates ops overview queues', async () => {
+    const askedAt = new Date('2026-03-01T12:00:00.000Z');
+    listProjectsWithoutOpportunity.mockResolvedValue({
+      status: 'ok',
+      rows: [{
+        id: 'proj-1',
+        name: 'Line upgrade',
+        organizationName: 'Buyer Co',
+        objective: 'Automate packing',
+        budget: '100000 EGP',
+        deadline: '2026-06-01',
+        analysisSummary: 'Ready',
+        completenessScore: 80,
+        suggestedCategorySlug: 'manufacturing',
+        analysisAdapter: 'deterministic_dev',
+        requirements: [{
+          id: 'req-1',
+          title: 'CNC cells',
+          description: 'Need two cells',
+          categorySlug: 'manufacturing',
+          priority: 'high',
+          origin: 'ai',
+          confidence: 90,
+          reason: 'Core need',
+          status: 'approved',
+          clarificationQuestion: null,
+          clarificationAnswer: null,
+          clarificationAskedAt: askedAt,
+          clarificationAnsweredAt: null,
+          opportunityId: null,
+          clarificationMessages: []
+        }]
+      }]
+    });
+    listOpportunitiesForOps.mockResolvedValue({
+      status: 'ok',
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [{
+        id: 'opp-1',
+        title: 'Draft opp',
+        status: 'draft',
+        categorySlug: 'manufacturing',
+        projectId: 'proj-2',
+        projectName: 'Other project',
+        customerOrganizationName: 'Buyer Co',
+        publishedAt: null,
+        createdAt: askedAt
+      }]
+    });
+    listProposalsForOps.mockResolvedValue({
+      status: 'ok',
+      total: 7,
+      limit: 1,
+      offset: 0,
+      rows: []
+    });
+
+    await expect(service.getOverviewForOps({
+      userId: 'ops-1',
+      readyLimit: 50,
+      opportunityLimit: 20
+    })).resolves.toEqual({
+      status: 'ok',
+      source: 'nest',
+      proposalInboxCount: 7,
+      readyProjects: [{
+        id: 'proj-1',
+        name: 'Line upgrade',
+        organizationName: 'Buyer Co',
+        objective: 'Automate packing',
+        budget: '100000 EGP',
+        deadline: '2026-06-01',
+        analysisSummary: 'Ready',
+        completenessScore: 80,
+        suggestedCategorySlug: 'manufacturing',
+        analysisAdapter: 'deterministic_dev',
+        requirements: [{
+          id: 'req-1',
+          title: 'CNC cells',
+          description: 'Need two cells',
+          categorySlug: 'manufacturing',
+          priority: 'high',
+          origin: 'ai',
+          confidence: 90,
+          reason: 'Core need',
+          status: 'approved',
+          clarificationQuestion: null,
+          clarificationAnswer: null,
+          clarificationAskedAt: askedAt.toISOString(),
+          clarificationAnsweredAt: null,
+          opportunityId: null,
+          clarificationMessages: []
+        }]
+      }],
+      recentOpportunities: [{
+        id: 'opp-1',
+        title: 'Draft opp',
+        status: 'draft',
+        categorySlug: 'manufacturing',
+        customerOrganizationName: 'Buyer Co',
+        projectName: 'Other project'
+      }]
+    });
+  });
+
+  it('rejects ops overview when any queue is forbidden', async () => {
+    listProjectsWithoutOpportunity.mockResolvedValue({ status: 'forbidden' });
+    listOpportunitiesForOps.mockResolvedValue({ status: 'ok', total: 0, limit: 20, offset: 0, rows: [] });
+    listProposalsForOps.mockResolvedValue({ status: 'ok', total: 0, limit: 1, offset: 0, rows: [] });
+
+    await expect(service.getOverviewForOps({ userId: 'ops-1' }))
+      .rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('lists ops opportunities with pagination metadata', async () => {

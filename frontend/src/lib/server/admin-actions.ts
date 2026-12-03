@@ -33,15 +33,23 @@ import {
   postPlatformNegotiationMessage,
   recordAgreementForOps
 } from '@blinkera/database/negotiations';
+import { updatePlatformMemberRole } from '@blinkera/database/platform-admin';
 import { reviewProviderVerificationDocument } from '@blinkera/database/provider-documents';
 import {
+  cancelRequirementViaMarketplaceApi,
+  clarifyRequirementViaMarketplaceApi,
+  closeOpsNegotiationViaMarketplaceApi,
   createOpsAgreementDraftViaMarketplaceApi,
+  createRequirementViaMarketplaceApi,
   evaluateOpsProposalViaMarketplaceApi,
   openOpsNegotiationViaMarketplaceApi,
+  postOpsNegotiationMessageViaMarketplaceApi,
   prepareOpportunityViaMarketplaceApi,
   publishOpportunityViaMarketplaceApi,
   recordOpsAgreementViaMarketplaceApi,
-  shortlistOpsProposalViaMarketplaceApi
+  rejectRequirementViaMarketplaceApi,
+  shortlistOpsProposalViaMarketplaceApi,
+  updateRequirementViaMarketplaceApi
 } from './marketplace-api';
 import { readVerifiedAccount } from './organization-session';
 import { logServerError } from './logger';
@@ -370,12 +378,32 @@ export async function postNegotiationMessageAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const threadId = formString(formData, 'threadId');
+  const body = formString(formData, 'body');
 
   try {
+    const nest = await postOpsNegotiationMessageViaMarketplaceApi({
+      proposalId,
+      threadId,
+      body
+    });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.negotiationPosted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationInvalid');
+    }
+
     const result = await postPlatformNegotiationMessage(database(), {
       userId: access.userId,
-      threadId: formString(formData, 'threadId'),
-      body: formString(formData, 'body')
+      threadId,
+      body
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
@@ -400,12 +428,30 @@ export async function closeNegotiationAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/admin/proposals/${proposalId}`;
   const access = await requirePlatformUser(path);
+  const threadId = formString(formData, 'threadId');
 
   try {
+    const nest = await closeOpsNegotiationViaMarketplaceApi({
+      proposalId,
+      threadId
+    });
+    if (nest.status === 'ok') {
+      await redirectWithMessage(path, 'notice', 'flash.negotiationClosed');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationInvalid');
+    }
+
     const result = await closeNegotiationThreadForOps(database(), {
       userId: access.userId,
       proposalId,
-      threadId: formString(formData, 'threadId')
+      threadId
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
@@ -601,16 +647,39 @@ export async function createRequirementAction(formData: FormData) {
   const projectId = formString(formData, 'projectId');
   const path = '/admin';
   const access = await requirePlatformUser(path);
+  const title = formString(formData, 'title');
+  const description = formString(formData, 'description');
+  const categorySlug = formString(formData, 'categorySlug') || null;
+  const priority = formString(formData, 'priority') || 'medium';
+  const reason = formString(formData, 'reason');
 
   try {
+    const nest = await createRequirementViaMarketplaceApi({
+      projectId,
+      title,
+      description,
+      categorySlug,
+      priority,
+      reason
+    });
+    if (nest.status === 'created') {
+      await redirectWithMessage(path, 'notice', 'flash.requirementCreated');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.requirementInvalid');
+    }
+
     const result = await createRequirementForOps(database(), {
       userId: access.userId,
       projectId,
-      title: formString(formData, 'title'),
-      description: formString(formData, 'description'),
-      categorySlug: formString(formData, 'categorySlug') || null,
-      priority: formString(formData, 'priority') || 'medium',
-      reason: formString(formData, 'reason')
+      title,
+      description,
+      categorySlug,
+      priority,
+      reason
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
@@ -631,16 +700,43 @@ export async function createRequirementAction(formData: FormData) {
 export async function updateRequirementAction(formData: FormData) {
   const path = '/admin';
   const access = await requirePlatformUser(path);
+  const requirementId = formString(formData, 'requirementId');
+  const title = formString(formData, 'title');
+  const description = formString(formData, 'description');
+  const categorySlug = formString(formData, 'categorySlug') || null;
+  const priority = formString(formData, 'priority') || 'medium';
+  const reason = formString(formData, 'reason');
 
   try {
+    const nest = await updateRequirementViaMarketplaceApi({
+      requirementId,
+      title,
+      description,
+      categorySlug,
+      priority,
+      reason
+    });
+    if (nest.status === 'updated') {
+      await redirectWithMessage(path, 'notice', 'flash.requirementUpdated');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.requirementNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.requirementInvalid');
+    }
+
     const result = await updateRequirementForOps(database(), {
       userId: access.userId,
-      requirementId: formString(formData, 'requirementId'),
-      title: formString(formData, 'title'),
-      description: formString(formData, 'description'),
-      categorySlug: formString(formData, 'categorySlug') || null,
-      priority: formString(formData, 'priority') || 'medium',
-      reason: formString(formData, 'reason')
+      requirementId,
+      title,
+      description,
+      categorySlug,
+      priority,
+      reason
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
@@ -664,11 +760,26 @@ export async function updateRequirementAction(formData: FormData) {
 export async function rejectRequirementAction(formData: FormData) {
   const path = '/admin';
   const access = await requirePlatformUser(path);
+  const requirementId = formString(formData, 'requirementId');
 
   try {
+    const nest = await rejectRequirementViaMarketplaceApi({ requirementId });
+    if (nest.status === 'rejected') {
+      await redirectWithMessage(path, 'notice', 'flash.requirementRejected');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.requirementNotFound');
+    }
+    if (nest.status === 'conflict' || nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.requirementInvalid');
+    }
+
     const result = await rejectRequirementForOps(database(), {
       userId: access.userId,
-      requirementId: formString(formData, 'requirementId')
+      requirementId
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
@@ -692,11 +803,26 @@ export async function rejectRequirementAction(formData: FormData) {
 export async function cancelRequirementAction(formData: FormData) {
   const path = '/admin';
   const access = await requirePlatformUser(path);
+  const requirementId = formString(formData, 'requirementId');
 
   try {
+    const nest = await cancelRequirementViaMarketplaceApi({ requirementId });
+    if (nest.status === 'cancelled') {
+      await redirectWithMessage(path, 'notice', 'flash.requirementCancelled');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.requirementNotFound');
+    }
+    if (nest.status === 'conflict' || nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.requirementInvalid');
+    }
+
     const result = await cancelRequirementForOps(database(), {
       userId: access.userId,
-      requirementId: formString(formData, 'requirementId')
+      requirementId
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
@@ -720,12 +846,28 @@ export async function cancelRequirementAction(formData: FormData) {
 export async function requestRequirementClarificationAction(formData: FormData) {
   const path = '/admin';
   const access = await requirePlatformUser(path);
+  const requirementId = formString(formData, 'requirementId');
+  const question = formString(formData, 'question');
 
   try {
+    const nest = await clarifyRequirementViaMarketplaceApi({ requirementId, question });
+    if (nest.status === 'requested') {
+      await redirectWithMessage(path, 'notice', 'flash.clarificationRequested');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.requirementNotFound');
+    }
+    if (nest.status === 'invalid' || nest.status === 'conflict') {
+      await redirectWithMessage(path, 'error', 'flash.clarificationInvalid');
+    }
+
     const result = await requestRequirementClarificationForOps(database(), {
       userId: access.userId,
-      requirementId: formString(formData, 'requirementId'),
-      question: formString(formData, 'question')
+      requirementId,
+      question
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.requirementForbidden');
@@ -786,5 +928,48 @@ export async function reviewProviderDocumentAction(formData: FormData) {
     unstable_rethrow(error);
     logServerError('admin.provider_verify_failed', 'admin', error);
     await redirectWithMessage(path, 'error', 'Verification review failed.');
+  }
+}
+
+export async function updatePlatformMemberRoleAction(formData: FormData) {
+  const path = '/admin/platform';
+  const access = await requirePlatformUser(path);
+  const memberId = formString(formData, 'memberId');
+  const nextRole = formString(formData, 'nextRole');
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(memberId) || !nextRole) {
+    await redirectWithMessage(path, 'error', 'flash.platformRoleInvalid');
+    return;
+  }
+
+  try {
+    const result = await updatePlatformMemberRole(
+      getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
+      {
+        userId: access.userId,
+        memberId,
+        nextRole
+      }
+    );
+    if (result.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.platformRoleForbidden');
+      return;
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.platformRoleMissing');
+      return;
+    }
+    if (result.status === 'last_owner') {
+      await redirectWithMessage(path, 'error', 'flash.memberRemoveLastOwner');
+      return;
+    }
+    if (result.status === 'invalid_role') {
+      await redirectWithMessage(path, 'error', 'flash.platformRoleInvalid');
+      return;
+    }
+    await redirectWithMessage(path, 'notice', 'flash.platformRoleUpdated');
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('admin.platform_role_failed', 'admin', error);
+    await redirectWithMessage(path, 'error', 'flash.platformRoleFailed');
   }
 }

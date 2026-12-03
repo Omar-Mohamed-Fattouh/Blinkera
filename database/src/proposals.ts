@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
@@ -8,9 +8,11 @@ import {
 } from '@blinkera/domain/proposal-scoring';
 import {
   canEvaluateProposal,
+  canExpireProposal,
   canShortlistProposal,
   canSubmitProposal,
   canWithdrawProposal,
+  computeProposalExpiresAt,
   isProposalStatus,
   normalizeMoneyAmount,
   type ProposalStatus
@@ -38,6 +40,59 @@ type Database<
   TFullSchema extends Record<string, unknown>,
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
+
+/**
+ * Marks due submitted/under_review proposals as expired (MDB-012).
+ * Called from list paths so expiry advances without a background worker.
+ */
+export async function expireDueProposals<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input?: { now?: Date; limit?: number }
+) {
+  const now = input?.now ?? new Date();
+  const limit = Math.min(Math.max(input?.limit ?? 200, 1), 500);
+  const due = await db
+    .select({
+      id: proposals.id,
+      status: proposals.status
+    })
+    .from(proposals)
+    .where(and(
+      inArray(proposals.status, ['submitted', 'under_review']),
+      isNotNull(proposals.expiresAt),
+      lt(proposals.expiresAt, now)
+    ))
+    .limit(limit);
+
+  let expiredCount = 0;
+  for (const row of due) {
+    if (!isProposalStatus(row.status) || !canExpireProposal(row.status)) {
+      continue;
+    }
+    const [updated] = await db
+      .update(proposals)
+      .set({ status: 'expired', updatedAt: now })
+      .where(and(
+        eq(proposals.id, row.id),
+        inArray(proposals.status, ['submitted', 'under_review'])
+      ))
+      .returning({ id: proposals.id });
+    if (updated) {
+      expiredCount += 1;
+      await db.insert(proposalEvents).values({
+        proposalId: updated.id,
+        actorUserId: null,
+        eventType: 'expired'
+      });
+    }
+  }
+
+  return { expiredCount };
+}
 
 /** Score payload produced by @blinkera/ai (or domain deterministic fallback) before persistence. */
 export type ProposalEvaluationDraft = DeterministicProposalScore & {
@@ -239,9 +294,14 @@ export async function submitProposal<
       return { status: 'not_authorized' as const };
     }
 
+    const now = new Date();
     const [updated] = await transaction
       .update(proposals)
-      .set({ status: 'submitted', updatedAt: new Date() })
+      .set({
+        status: 'submitted',
+        expiresAt: computeProposalExpiresAt(now),
+        updatedAt: now
+      })
       .where(and(eq(proposals.id, proposal.id), eq(proposals.status, 'draft')))
       .returning();
     if (!updated) {
@@ -345,6 +405,8 @@ export async function listProviderProposals<
   if (!membership) {
     return { status: 'forbidden' as const };
   }
+
+  await expireDueProposals(db);
 
   const rows = await db
     .select({
@@ -454,6 +516,8 @@ export async function listProposalsForOps<
   if (!staff) {
     return { status: 'forbidden' as const };
   }
+
+  await expireDueProposals(db);
 
   const limit = Math.min(Math.max(input.limit, 1), 200);
   const offset = Math.max(input.offset ?? 0, 0);

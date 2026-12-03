@@ -62,19 +62,6 @@ export default async function NewOrganizationPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} />
-
-      <section className="dash-action-banner">
-        <div>
-          <p className="dash-action-kicker">{t('journeyKicker')}</p>
-          <h2 className="dash-action-title">
-            {preferredKind === 'customer' ? t('buyerJourneyTitle') : t('providerJourneyTitle')}
-          </h2>
-          <p className="dash-action-copy">
-            {preferredKind === 'customer' ? t('buyerJourneyCopy') : t('providerJourneyCopy')}
-          </p>
-        </div>
-      </section>
-
       <OrganizationCreateForm preferredKind={preferredKind} lockedKind nextPath={nextPath} />
     </DashboardShell>
   );

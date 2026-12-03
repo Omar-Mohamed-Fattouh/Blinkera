@@ -6,6 +6,7 @@ import { readAuthEnvironment } from '@blinkera/config/env';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Link } from '@/i18n/navigation';
+import { categoryLabel } from '@/lib/i18n/marketplace-labels';
 import { getAuth } from '@/lib/server/auth';
 
 export default async function HomePage({
@@ -17,6 +18,7 @@ export default async function HomePage({
   setRequestLocale(locale);
   const t = await getTranslations('Home');
   const tCommon = await getTranslations('Common');
+  const tLabels = await getTranslations('MarketplaceLabels');
   const ai = readAiEnvironment(process.env);
   const analysisActive =
     ai.provider === 'python_nlp'
@@ -138,7 +140,9 @@ export default async function HomePage({
             <p className="kicker text-accent-bright">{t('staffTitle')}</p>
             <h3>{t('staffHeading')}</h3>
             <p className="muted">{t('staffBody')}</p>
-            <Link href="/ops" className="button ghost">{t('staffCta')}</Link>
+            <Link href="/ops" className="button primary">
+              {t('staffCta')}
+            </Link>
           </div>
         </div>
       </section>
@@ -190,7 +194,7 @@ export default async function HomePage({
               key={category.slug}
               className="rounded-[var(--radius-sm)] border border-line-strong bg-white px-3.5 py-2 text-[0.88rem] text-charcoal"
             >
-              {category.label}
+              {categoryLabel(tLabels, category.slug, category.label)}
             </span>
           ))}
         </div>

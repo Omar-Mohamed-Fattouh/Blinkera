@@ -9,6 +9,7 @@ import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { listCustomerNegotiationsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
 export const dynamic = 'force-dynamic';
@@ -48,20 +49,39 @@ export default async function NegotiationsPage({
     status: string;
     projectName: string;
     providerName: string;
-    updatedAt: Date;
+    updatedAt: string;
   }> = [];
 
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const result = await listCustomerNegotiations(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      limit: 50
-    });
-    if (result.status === 'forbidden') {
+    const nest = await listCustomerNegotiationsViaMarketplaceApi({ limit: 50 });
+    if (nest.status === 'ok') {
+      rows = nest.rows.map((row) => ({
+        threadId: row.threadId,
+        status: row.status,
+        projectName: row.projectName,
+        providerName: row.providerName,
+        updatedAt: row.updatedAt
+      }));
+    } else if (nest.status === 'forbidden') {
       forbidden = true;
     } else {
-      rows = result.rows;
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const result = await listCustomerNegotiations(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (result.status === 'forbidden') {
+        forbidden = true;
+      } else {
+        rows = result.rows.map((row) => ({
+          threadId: row.threadId,
+          status: row.status,
+          projectName: row.projectName,
+          providerName: row.providerName,
+          updatedAt: row.updatedAt.toISOString()
+        }));
+      }
     }
   } catch (error) {
     logServerError('negotiations.list_failed', 'customer', error);

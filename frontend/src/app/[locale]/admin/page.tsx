@@ -19,6 +19,7 @@ import { prepareOpportunityAction } from '@/lib/server/admin-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { getOpsOverviewViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
 
 export const dynamic = 'force-dynamic';
@@ -74,9 +75,15 @@ export default async function AdminPage({
       status: string;
       clarificationQuestion: string | null;
       clarificationAnswer: string | null;
-      clarificationAskedAt: Date | null;
-      clarificationAnsweredAt: Date | null;
+      clarificationAskedAt: string | null;
+      clarificationAnsweredAt: string | null;
       opportunityId: string | null;
+      clarificationMessages?: Array<{
+        id: string;
+        authorKind: string;
+        body: string;
+        createdAt: string;
+      }>;
     }>;
   }> = [];
   let recentOpportunities: Array<{
@@ -89,20 +96,49 @@ export default async function AdminPage({
   }> = [];
 
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [projectsResult, opportunitiesResult, proposalsResult] = await Promise.all([
-      listProjectsWithoutOpportunity(database, { userId: access.userId, limit: 50 }),
-      listOpportunitiesForOps(database, { userId: access.userId, limit: 20 }),
-      listProposalsForOps(database, { userId: access.userId, limit: 1 })
-    ]);
-    if (projectsResult.status === 'ok') {
-      readyProjects = projectsResult.rows;
-    }
-    if (opportunitiesResult.status === 'ok') {
-      recentOpportunities = opportunitiesResult.rows;
-    }
-    if (proposalsResult.status === 'ok') {
-      proposalInboxCount = proposalsResult.total;
+    const nest = await getOpsOverviewViaMarketplaceApi({
+      readyLimit: 50,
+      opportunityLimit: 20
+    });
+    if (nest.status === 'ok') {
+      readyProjects = nest.readyProjects;
+      recentOpportunities = nest.recentOpportunities;
+      proposalInboxCount = nest.proposalInboxCount;
+    } else if (nest.status === 'forbidden') {
+      unavailable = true;
+    } else {
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      const [projectsResult, opportunitiesResult, proposalsResult] = await Promise.all([
+        listProjectsWithoutOpportunity(database, { userId: access.userId, limit: 50 }),
+        listOpportunitiesForOps(database, { userId: access.userId, limit: 20 }),
+        listProposalsForOps(database, { userId: access.userId, limit: 1 })
+      ]);
+      if (projectsResult.status === 'ok') {
+        readyProjects = projectsResult.rows.map((project) => ({
+          ...project,
+          requirements: project.requirements.map((requirement) => ({
+            ...requirement,
+            clarificationAskedAt: requirement.clarificationAskedAt
+              ? requirement.clarificationAskedAt.toISOString()
+              : null,
+            clarificationAnsweredAt: requirement.clarificationAnsweredAt
+              ? requirement.clarificationAnsweredAt.toISOString()
+              : null,
+            clarificationMessages: (requirement.clarificationMessages ?? []).map((message) => ({
+              id: message.id,
+              authorKind: message.authorKind,
+              body: message.body,
+              createdAt: message.createdAt.toISOString()
+            }))
+          }))
+        }));
+      }
+      if (opportunitiesResult.status === 'ok') {
+        recentOpportunities = opportunitiesResult.rows;
+      }
+      if (proposalsResult.status === 'ok') {
+        proposalInboxCount = proposalsResult.total;
+      }
     }
   } catch (error) {
     logServerError('admin.overview_failed', 'admin', error);
@@ -187,260 +223,226 @@ export default async function AdminPage({
       <FormMessage error={query.error} notice={query.notice} />
       {unavailable ? <p className="error" role="alert">{t('dataFailed')}</p> : null}
 
-      <ol className="ops-flow" aria-label={t('flowLabel')}>
-        <li className={readyProjects.length > 0 ? 'is-active' : undefined}>
-          <span className="ops-flow-step">1</span>
-          <div>
-            <strong>{t('flowStep1Title')}</strong>
-            <p>{t('flowStep1Copy')}</p>
-          </div>
-        </li>
-        <li className={draftOpportunities.length > 0 ? 'is-active' : undefined}>
-          <span className="ops-flow-step">2</span>
-          <div>
-            <strong>{t('flowStep2Title')}</strong>
-            <p>{t('flowStep2Copy')}</p>
-          </div>
-        </li>
-        <li className={publishedOpportunities.length > 0 ? 'is-active' : undefined}>
-          <span className="ops-flow-step">3</span>
-          <div>
-            <strong>{t('flowStep3Title')}</strong>
-            <p>{t('flowStep3Copy')}</p>
-          </div>
-        </li>
-        <li>
-          <span className="ops-flow-step">4</span>
-          <div>
-            <strong>{t('flowStep4Title')}</strong>
-            <p>{t('flowStep4Copy')}</p>
-          </div>
-        </li>
-      </ol>
-
-      <section className="dash-metrics" aria-label={t('queueLabel')}>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricReady')}</p>
-          <p className="dash-metric-value">{readyProjects.length}</p>
-          <p className="dash-metric-hint">{t('metricReadyHint')}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricDraft')}</p>
-          <p className="dash-metric-value">{draftOpportunities.length}</p>
-          <p className="dash-metric-hint">{t('metricDraftHint')}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricPublished')}</p>
-          <p className="dash-metric-value">{publishedOpportunities.length}</p>
-          <p className="dash-metric-hint">{t('metricPublishedHint')}</p>
-        </article>
-      </section>
-
-      <section className="dash-action-banner ops-next-banner">
-        <div>
-          <p className="dash-action-kicker">{nextAction.kicker}</p>
-          <h2 className="dash-action-title">{nextAction.title}</h2>
-          <p className="dash-action-copy">{nextAction.copy}</p>
-        </div>
-        <div className="dash-action-buttons">
-          {nextAction.projectId ? (
-            <form action={prepareOpportunityAction}>
-              <input type="hidden" name="projectId" value={nextAction.projectId} />
-              {nextAction.requirementId ? (
-                <input type="hidden" name="requirementId" value={nextAction.requirementId} />
+      <div className="dash-layout-split">
+        <div className="dash-layout-main">
+          <section className="dash-next-strip">
+            <div>
+              <p className="dash-next-strip-kicker">{nextAction.kicker}</p>
+              <h2 className="dash-next-strip-title">{nextAction.title}</h2>
+              <p className="dash-next-strip-copy">{nextAction.copy}</p>
+            </div>
+            <div className="dash-feed-actions">
+              {nextAction.projectId ? (
+                <form action={prepareOpportunityAction}>
+                  <input type="hidden" name="projectId" value={nextAction.projectId} />
+                  {nextAction.requirementId ? (
+                    <input type="hidden" name="requirementId" value={nextAction.requirementId} />
+                  ) : null}
+                  <button className="primary" type="submit">{nextAction.cta}</button>
+                </form>
               ) : null}
-              <button className="primary" type="submit">{nextAction.cta}</button>
-            </form>
-          ) : null}
-          {nextAction.href && nextAction.cta ? (
-            <Link className="button primary" href={nextAction.href}>{nextAction.cta}</Link>
-          ) : null}
-        </div>
-      </section>
+              {nextAction.href && nextAction.cta ? (
+                <Link className="button primary" href={nextAction.href}>{nextAction.cta}</Link>
+              ) : null}
+            </div>
+          </section>
 
-      <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('approvedHeading')}</h2>
-          <p>{t('approvedCopy')}</p>
-        </div>
-        {readyProjects.length === 0 ? (
-          <p className="notice">{draftOpportunities.length > 0 ? t('noneWaitingContinue') : t('noneWaiting')}</p>
-        ) : (
-          <ul className="ops-card-list">
-            {readyProjects.map((project) => (
-              <li key={project.id} className="ops-work-card">
-                <div className="ops-work-card-head">
-                  <div>
-                    <p className="ops-work-kicker">{t('readyBadge')}</p>
-                    <h3>{project.name}</h3>
-                    <p className="ops-work-meta">{t('customer')}: {project.organizationName}</p>
-                  </div>
-                </div>
-                <p className="project-objective ops-work-brief">{project.objective}</p>
-                {(project.budget.trim() || project.deadline.trim()) ? (
-                  <div className="ops-project-meta">
-                    {project.budget.trim() ? <span><strong>{t('budget')}</strong> {project.budget}</span> : null}
-                    {project.deadline.trim() ? <span><strong>{t('timeline')}</strong> {project.deadline}</span> : null}
-                  </div>
-                ) : null}
-                {project.analysisSummary ? (
-                  <div className="ops-analysis-panel">
-                    <p className="ops-analysis-kicker">{t('buyerAnalysis')}</p>
-                    <p>{project.analysisSummary}</p>
-                    <div className="analysis-meta">
-                      {project.analysisAdapter ? <span>{t('adapter')}: {project.analysisAdapter}</span> : null}
-                      {typeof project.completenessScore === 'number' ? (
-                        <span>{t('completeness')}: {project.completenessScore}%</span>
-                      ) : null}
-                      {project.suggestedCategorySlug ? (
-                        <span>{t('category')}: {categoryLabel(tLabels, project.suggestedCategorySlug)}</span>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="notice">{t('noBuyerAnalysis')}</p>
-                )}
-                <OpsAiReviewInline
-                  name={project.name}
-                  objective={project.objective}
-                  budget={project.budget}
-                  deadline={project.deadline}
-                  analysisSummary={project.analysisSummary}
-                  requirementTitles={project.requirements.map((row) => row.title)}
-                  labels={{
-                    heading: t('opsAiHeading'),
-                    missing: t('opsAiMissing'),
-                    risks: t('opsAiRisks'),
-                    questions: t('opsAiQuestions'),
-                    strategy: t('opsAiStrategy'),
-                    categories: t('opsAiCategories')
-                  }}
-                />
-                {project.requirements.length > 0 ? (
-                  <OpsRequirementPanel
-                    projectId={project.id}
-                    requirements={project.requirements}
-                    labels={{
-                      requirementsHeading: t('requirementsHeading'),
-                      prepareRequirement: t('prepareRequirement'),
-                      openOpportunity: t('openOpportunity'),
-                      addRequirement: t('addRequirement'),
-                      editRequirement: t('editRequirement'),
-                      saveRequirement: t('saveRequirement'),
-                      rejectRequirement: t('rejectRequirement'),
-                      cancelRequirement: t('cancelRequirement'),
-                      askClarification: t('askClarification'),
-                      sendClarification: t('sendClarification'),
-                      title: t('requirementTitle'),
-                      description: t('requirementDescription'),
-                      category: t('category'),
-                      priority: t('requirementPriority'),
-                      reason: t('requirementReason'),
-                      clarificationQuestion: t('clarificationQuestion'),
-                      clarificationAnswer: t('clarificationAnswer'),
-                      sourcingRole: t('sourcingRole'),
-                      waitingClarification: t('waitingClarification'),
-                      answeredClarification: t('answeredClarification')
-                    }}
-                  />
-                ) : (
-                  <>
-                    <form action={prepareOpportunityAction}>
-                      <input type="hidden" name="projectId" value={project.id} />
-                      <button className="primary" type="submit">{t('prepare')}</button>
-                    </form>
-                    <OpsRequirementPanel
-                      projectId={project.id}
-                      requirements={[]}
-                      labels={{
-                        requirementsHeading: t('requirementsHeading'),
-                        prepareRequirement: t('prepareRequirement'),
-                        openOpportunity: t('openOpportunity'),
-                        addRequirement: t('addRequirement'),
-                        editRequirement: t('editRequirement'),
-                        saveRequirement: t('saveRequirement'),
-                        rejectRequirement: t('rejectRequirement'),
-                        cancelRequirement: t('cancelRequirement'),
-                        askClarification: t('askClarification'),
-                        sendClarification: t('sendClarification'),
-                        title: t('requirementTitle'),
-                        description: t('requirementDescription'),
-                        category: t('category'),
-                        priority: t('requirementPriority'),
-                        reason: t('requirementReason'),
-                        clarificationQuestion: t('clarificationQuestion'),
-                        clarificationAnswer: t('clarificationAnswer'),
-                        sourcingRole: t('sourcingRole'),
-                        waitingClarification: t('waitingClarification'),
-                        answeredClarification: t('answeredClarification')
-                      }}
-                    />
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <section className="dash-metrics" aria-label={t('queueLabel')}>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricReady')}</p>
+              <p className="dash-metric-value">{readyProjects.length}</p>
+              <p className="dash-metric-hint">{t('metricReadyHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricDraft')}</p>
+              <p className="dash-metric-value">{draftOpportunities.length}</p>
+              <p className="dash-metric-hint">{t('metricDraftHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricPublished')}</p>
+              <p className="dash-metric-value">{publishedOpportunities.length}</p>
+              <p className="dash-metric-hint">{t('metricPublishedHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('allProposals')}</p>
+              <p className="dash-metric-value">{proposalInboxCount}</p>
+              <p className="dash-metric-hint">{t('nextReviewCopy')}</p>
+            </article>
+          </section>
 
-      <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('recentHeading')}</h2>
-          <p>{t('recentCopy')}</p>
-        </div>
-        {recentOpportunities.length === 0 ? (
-          <p className="notice">{t('noneYet')}</p>
-        ) : (
-          <ul className="ops-card-list">
-            {recentOpportunities.map((opportunity) => {
-              const tone = statusTone(opportunity.status);
-              const cta = opportunity.status === 'draft' ? t('openAndPublish') : t('openOpportunity');
-              return (
-                <li key={opportunity.id} className="ops-work-card">
-                  <div className="ops-work-card-head">
+          <section className="dash-section">
+            <div className="dash-section-head">
+              <h2>{t('recentHeading')}</h2>
+              <p>{t('recentCopy')}</p>
+            </div>
+            {recentOpportunities.length === 0 ? (
+              <p className="notice">{t('noneYet')}</p>
+            ) : (
+              <ul className="dash-feed">
+                {recentOpportunities.map((opportunity) => {
+                  const tone = statusTone(opportunity.status);
+                  const cta = opportunity.status === 'draft' ? t('openAndPublish') : t('openOpportunity');
+                  return (
+                    <li key={opportunity.id} className="dash-feed-item">
+                      <div>
+                        <span className={`dash-status is-${tone}`}>
+                          {opportunityStatusLabel(tLabels, opportunity.status)}
+                        </span>
+                        <h3 className="dash-feed-title">
+                          {opportunity.categorySlug
+                            ? `${categoryLabel(tLabels, opportunity.categorySlug)} — ${opportunity.projectName}`
+                            : opportunity.title}
+                        </h3>
+                        <p className="dash-feed-meta">
+                          <span>{t('customer')}: {opportunity.customerOrganizationName}</span>
+                          <span>{t('project')}: {opportunity.projectName}</span>
+                        </p>
+                      </div>
+                      <div className="dash-feed-actions">
+                        <Link className="button primary" href={`/admin/opportunities/${opportunity.id}`}>
+                          {cta}
+                        </Link>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="dash-section">
+            <div className="dash-section-head">
+              <h2>{t('approvedHeading')}</h2>
+              <p>{t('approvedCopy')}</p>
+            </div>
+            {readyProjects.length === 0 ? (
+              <p className="notice">{draftOpportunities.length > 0 ? t('noneWaitingContinue') : t('noneWaiting')}</p>
+            ) : (
+              <ul className="dash-feed">
+                {readyProjects.map((project) => (
+                  <li key={project.id} className="dash-feed-item">
                     <div>
-                      <p className={`ops-status-pill is-${tone}`}>
-                        {opportunityStatusLabel(tLabels, opportunity.status)}
+                      <span className="dash-status is-warn">{t('readyBadge')}</span>
+                      <h3 className="dash-feed-title">{project.name}</h3>
+                      <p className="dash-feed-meta">
+                        <span>{t('customer')}: {project.organizationName}</span>
+                        {project.budget.trim() ? <span>{t('budget')}: {project.budget}</span> : null}
+                        {project.suggestedCategorySlug ? (
+                          <span>{t('category')}: {categoryLabel(tLabels, project.suggestedCategorySlug)}</span>
+                        ) : null}
                       </p>
-                      <h3>
-                        {opportunity.categorySlug
-                          ? `${categoryLabel(tLabels, opportunity.categorySlug)} — ${opportunity.projectName}`
-                          : opportunity.title}
-                      </h3>
-                      <p className="ops-work-meta">
-                        {t('customer')}: {opportunity.customerOrganizationName}
-                        {opportunity.categorySlug
-                          ? ` · ${t('category')}: ${categoryLabel(tLabels, opportunity.categorySlug)}`
-                          : ''}
-                      </p>
+                      <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
                     </div>
-                    <Link className="button primary" href={`/admin/opportunities/${opportunity.id}`}>
-                      {cta}
-                    </Link>
-                  </div>
-                  <p className="ops-work-meta">{t('project')}: {opportunity.projectName}</p>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                    <div className="dash-feed-actions">
+                      <form action={prepareOpportunityAction}>
+                        <input type="hidden" name="projectId" value={project.id} />
+                        <button className="primary" type="submit">{t('prepare')}</button>
+                      </form>
+                    </div>
+                    <details className="dash-advanced col-span-full mt-1">
+                      <summary>{t('requirementsHeading')}</summary>
+                      <div className="dash-advanced-body">
+                        {project.analysisSummary ? (
+                          <p>{project.analysisSummary}</p>
+                        ) : (
+                          <p className="notice">{t('noBuyerAnalysis')}</p>
+                        )}
+                        <OpsAiReviewInline
+                          name={project.name}
+                          objective={project.objective}
+                          budget={project.budget}
+                          deadline={project.deadline}
+                          analysisSummary={project.analysisSummary}
+                          requirementTitles={project.requirements.map((row) => row.title)}
+                          labels={{
+                            heading: t('opsAiHeading'),
+                            missing: t('opsAiMissing'),
+                            risks: t('opsAiRisks'),
+                            questions: t('opsAiQuestions'),
+                            strategy: t('opsAiStrategy'),
+                            categories: t('opsAiCategories')
+                          }}
+                        />
+                        <OpsRequirementPanel
+                          projectId={project.id}
+                          requirements={project.requirements}
+                          labels={{
+                            requirementsHeading: t('requirementsHeading'),
+                            prepareRequirement: t('prepareRequirement'),
+                            openOpportunity: t('openOpportunity'),
+                            addRequirement: t('addRequirement'),
+                            editRequirement: t('editRequirement'),
+                            saveRequirement: t('saveRequirement'),
+                            rejectRequirement: t('rejectRequirement'),
+                            cancelRequirement: t('cancelRequirement'),
+                            askClarification: t('askClarification'),
+                            sendClarification: t('sendClarification'),
+                            title: t('requirementTitle'),
+                            description: t('requirementDescription'),
+                            category: t('category'),
+                            priority: t('requirementPriority'),
+                            reason: t('requirementReason'),
+                            clarificationQuestion: t('clarificationQuestion'),
+                            clarificationAnswer: t('clarificationAnswer'),
+                            sourcingRole: t('sourcingRole'),
+                            waitingClarification: t('waitingClarification'),
+                            answeredClarification: t('answeredClarification')
+                          }}
+                        />
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
-      <section className="dash-section" aria-label={t('deskLinksLabel')}>
-        <div className="dash-section-head">
-          <h2>{t('deskLinksTitle')}</h2>
-          <p>{t('deskLinksCopy')}</p>
-        </div>
-        <div className="dash-action-buttons">
-          <Link className="button ghost" href="/admin/opportunities">{t('allOpportunities')}</Link>
-          <Link className="button ghost" href="/admin/opportunities?status=draft">{t('quickFilterDraft')}</Link>
-          <Link className="button ghost" href="/admin/proposals">{t('allProposals')}</Link>
-          <Link className="button ghost" href="/admin/proposals?status=submitted">{t('quickFilterSubmitted')}</Link>
-          <Link className="button ghost" href="/admin/verification">{t('openVerification')}</Link>
-          <Link className="button ghost" href="/admin/commerce">{t('openCommerce')}</Link>
-          <Link className="button ghost" href="/admin/platform">{t('openPlatformAdmin')}</Link>
-        </div>
-      </section>
+        <aside className="dash-layout-aside" aria-label={t('deskLinksLabel')}>
+          <div className="dash-aside-card">
+            <h2>{t('flowLabel')}</h2>
+            <ol className="ops-flow ops-flow-compact" aria-label={t('flowLabel')}>
+              <li className={readyProjects.length > 0 ? 'is-active' : undefined}>
+                <span className="ops-flow-step">1</span>
+                <div>
+                  <strong>{t('flowStep1Title')}</strong>
+                </div>
+              </li>
+              <li className={draftOpportunities.length > 0 ? 'is-active' : undefined}>
+                <span className="ops-flow-step">2</span>
+                <div>
+                  <strong>{t('flowStep2Title')}</strong>
+                </div>
+              </li>
+              <li className={publishedOpportunities.length > 0 ? 'is-active' : undefined}>
+                <span className="ops-flow-step">3</span>
+                <div>
+                  <strong>{t('flowStep3Title')}</strong>
+                </div>
+              </li>
+              <li>
+                <span className="ops-flow-step">4</span>
+                <div>
+                  <strong>{t('flowStep4Title')}</strong>
+                </div>
+              </li>
+            </ol>
+          </div>
+          <div className="dash-aside-card">
+            <h2>{t('deskLinksTitle')}</h2>
+            <p>{t('deskLinksCopy')}</p>
+            <ul className="dash-aside-links">
+              <li><Link href="/admin/opportunities">{t('allOpportunities')}</Link></li>
+              <li><Link href="/admin/opportunities?status=draft">{t('quickFilterDraft')}</Link></li>
+              <li><Link href="/admin/proposals">{t('allProposals')}</Link></li>
+              <li><Link href="/admin/proposals?status=submitted">{t('quickFilterSubmitted')}</Link></li>
+              <li><Link href="/admin/verification">{t('openVerification')}</Link></li>
+              <li><Link href="/admin/commerce">{t('openCommerce')}</Link></li>
+              <li><Link href="/admin/platform">{t('openPlatformAdmin')}</Link></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
     </DashboardShell>
   );
 }

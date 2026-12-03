@@ -149,6 +149,53 @@ export class OpsProposalsController {
     });
   }
 
+  @Post(':proposalId/negotiation/messages')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Post a platform-moderated message on an open negotiation thread.'
+  })
+  @ApiCreatedResponse({ description: 'Message posted.' })
+  @ApiBadRequestResponse({ description: 'Invalid body or thread status.' })
+  @ApiNotFoundResponse({ description: 'Thread not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Platform negotiation:moderate denied.' })
+  postNegotiationMessage(
+    @Req() request: AuthenticatedRequest,
+    @Param('proposalId') proposalId: string,
+    @Body() body: { threadId?: string; body?: string }
+  ) {
+    return this.proposals.postNegotiationMessageForOps({
+      userId: request.blinkeraUser!.id,
+      proposalId,
+      threadId: body?.threadId ?? '',
+      body: body?.body ?? ''
+    });
+  }
+
+  @Post(':proposalId/negotiation/close')
+  @UseGuards(SessionAuthGuard)
+  @ApiCookieAuth()
+  @ApiOperation({
+    summary: 'Close a platform-moderated negotiation thread for a proposal.'
+  })
+  @ApiCreatedResponse({ description: 'Negotiation closed.' })
+  @ApiBadRequestResponse({ description: 'Invalid thread status transition.' })
+  @ApiNotFoundResponse({ description: 'Thread not found.' })
+  @ApiUnauthorizedResponse({ description: 'No valid session cookie was presented.' })
+  @ApiForbiddenResponse({ description: 'Platform negotiation:moderate denied.' })
+  closeNegotiation(
+    @Req() request: AuthenticatedRequest,
+    @Param('proposalId') proposalId: string,
+    @Body() body: { threadId?: string }
+  ) {
+    return this.proposals.closeNegotiationForOps({
+      userId: request.blinkeraUser!.id,
+      proposalId,
+      threadId: body?.threadId ?? ''
+    });
+  }
+
   @Post(':proposalId/agreements')
   @UseGuards(SessionAuthGuard)
   @ApiCookieAuth()

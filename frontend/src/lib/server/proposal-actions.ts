@@ -12,6 +12,7 @@ import {
 } from '@blinkera/database/proposals';
 import { postProviderNegotiationMessage } from '@blinkera/database/negotiations';
 import {
+  postProviderNegotiationViaMarketplaceApi,
   submitProposalViaMarketplaceApi,
   upsertProposalDraftViaMarketplaceApi,
   withdrawProposalViaMarketplaceApi
@@ -190,13 +191,33 @@ export async function postProviderNegotiationAction(formData: FormData) {
   const proposalId = formString(formData, 'proposalId');
   const path = `/proposals/${proposalId}`;
   const access = await requireOrganization(path);
+  const threadId = formString(formData, 'threadId');
+  const body = formString(formData, 'body');
 
   try {
+    const nest = await postProviderNegotiationViaMarketplaceApi({
+      proposalId,
+      threadId,
+      body
+    });
+    if (nest.status === 'posted') {
+      await redirectWithMessage(path, 'notice', 'flash.negotiationPosted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationInvalid');
+    }
+
     const result = await postProviderNegotiationMessage(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
-      threadId: formString(formData, 'threadId'),
-      body: formString(formData, 'body')
+      threadId,
+      body
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.negotiationForbidden');

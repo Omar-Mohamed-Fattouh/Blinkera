@@ -10,6 +10,10 @@ export type RankableProposal = {
   summary: string;
   score: Pick<DeterministicProposalScore, 'totalScore' | 'criteria' | 'risks'>;
   categorySlug?: string | null;
+  providerVerificationStatus?: string | null;
+  providerReviewAverage?: number | null;
+  providerReviewCount?: number | null;
+  providerCompletedAgreementCount?: number | null;
 };
 
 export type ProposalRankingDimension =
@@ -17,6 +21,7 @@ export type ProposalRankingDimension =
   | 'best_price'
   | 'best_technical'
   | 'fastest_delivery'
+  | 'most_trusted'
   | 'needs_review';
 
 export type ProposalRankingPick = {
@@ -137,6 +142,31 @@ export function rankProposalsForOpportunity(proposals: RankableProposal[]): {
     });
   }
 
+  const trustScore = (entry: RankableProposal) => {
+    const verified = entry.providerVerificationStatus === 'verified' ? 40 : 0;
+    const reviews = Math.max(0, entry.providerReviewCount ?? 0);
+    const avg = entry.providerReviewAverage;
+    const reviewPts =
+      reviews > 0 && typeof avg === 'number' && Number.isFinite(avg)
+        ? (avg / 5) * 35
+        : 0;
+    const history = Math.min(25, Math.max(0, entry.providerCompletedAgreementCount ?? 0) * 8);
+    const reliability = criterionScore(entry, 'providerReliability') * 0.25;
+    return verified + reviewPts + history + reliability;
+  };
+  const byTrust = [...proposals].sort((left, right) => trustScore(right) - trustScore(left));
+  if (byTrust[0] && trustScore(byTrust[0]) > 0) {
+    const top = byTrust[0];
+    picks.push({
+      dimension: 'most_trusted',
+      proposalId: top.proposalId,
+      providerName: top.providerName,
+      totalScore: top.score.totalScore,
+      reason:
+        'Highest platform trust signals among peers (verification, reviews, recorded agreements) — not a guarantee.'
+    });
+  }
+
   const risky = proposals
     .filter((entry) => entry.score.risks.length >= 2 || entry.score.totalScore < 55)
     .sort((left, right) => left.score.totalScore - right.score.totalScore);
@@ -159,6 +189,6 @@ export function rankProposalsForOpportunity(proposals: RankableProposal[]): {
     orderedByOverall,
     summary:
       `Ranked ${proposals.length} proposal(s) for this need (${role}). ` +
-      'Deterministic_dev ranking only — not a live AI award, and categories are never mixed.'
+      'Deterministic_dev ranking uses score + price + delivery + trust history — not a live AI award, and categories are never mixed.'
   };
 }

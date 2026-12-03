@@ -22,6 +22,7 @@ import {
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
+import { dashboardAreaForOrganizationKind } from '@/lib/server/workspace-area';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,12 @@ export default async function ConversationPage({
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
   const memberships = await listUserOrganizations(db, { userId: access.userId });
   const platform = memberships.find((org) => org.kind === 'platform');
+  const activeMembership = orgId
+    ? memberships.find((org) => org.id === orgId)
+    : undefined;
+  const area = dashboardAreaForOrganizationKind(
+    activeMembership?.kind ?? platform?.kind
+  );
   const canUnlockChat = Boolean(platform && isPlatformOpsRole(platform.role));
   const canModerateConversation = Boolean(
     platform && (isPlatformOpsRole(platform.role) || isPlatformSupportRole(platform.role))
@@ -74,7 +81,7 @@ export default async function ConversationPage({
   if (detail.status === 'locked') {
     return (
       <DashboardShell
-        area="hub"
+        area={area}
         title={t('messagesTitle')}
         lede={t('messagesLede')}
         userName={identity.userName}
@@ -107,7 +114,7 @@ export default async function ConversationPage({
 
   return (
     <DashboardShell
-      area="hub"
+      area={area}
       title={`${t('messagesTitle')} · ${detail.conversation.type}`}
       lede={t('messagesLede')}
       userName={identity.userName}

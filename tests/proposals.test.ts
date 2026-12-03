@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { platformRoleAllows } from '../packages/domain/src/authorization';
 import {
   canEvaluateProposal,
+  canExpireProposal,
   canShortlistProposal,
   canTransitionProposal,
-  canWithdrawProposal
+  canWithdrawProposal,
+  computeProposalExpiresAt,
+  needsProposalRecovery
 } from '../packages/domain/src/proposals';
 
 describe('proposal lifecycle rules', () => {
@@ -20,9 +23,27 @@ describe('proposal lifecycle rules', () => {
     expect(canTransitionProposal('shortlisted', 'accepted')).toBe(true);
   });
 
-  it('keeps withdrawal available until shortlist and grants shortlist only to platform owners/admins', () => {
+  it('flags recovery when every proposal is terminal without a shortlist win (MDB-014)', () => {
+    expect(needsProposalRecovery([])).toBe(false);
+    expect(needsProposalRecovery(['submitted', 'rejected'])).toBe(false);
+    expect(needsProposalRecovery(['rejected', 'withdrawn', 'expired'])).toBe(true);
+    expect(needsProposalRecovery(['rejected', 'shortlisted'])).toBe(false);
+    expect(needsProposalRecovery(['accepted'])).toBe(false);
+  });
+
+  it('allows withdrawal through shortlist and expiry for open submitted states', () => {
     expect(canWithdrawProposal('under_review')).toBe(true);
-    expect(canWithdrawProposal('shortlisted')).toBe(false);
+    expect(canWithdrawProposal('shortlisted')).toBe(true);
+    expect(canWithdrawProposal('accepted')).toBe(false);
+    expect(canTransitionProposal('shortlisted', 'withdrawn')).toBe(true);
+    expect(canExpireProposal('submitted')).toBe(true);
+    expect(canExpireProposal('under_review')).toBe(true);
+    expect(canExpireProposal('shortlisted')).toBe(false);
+    expect(canTransitionProposal('submitted', 'expired')).toBe(true);
+
+    const expires = computeProposalExpiresAt(new Date('2026-01-01T00:00:00.000Z'), 30);
+    expect(expires.toISOString()).toBe('2026-01-31T00:00:00.000Z');
+
     expect(platformRoleAllows('member', 'proposal:evaluate')).toBe(false);
     expect(platformRoleAllows('member', 'proposal:shortlist')).toBe(false);
     expect(platformRoleAllows('member', 'commerce:read')).toBe(true);

@@ -88,8 +88,28 @@ export function canAnswerRequirementClarification(status: ProjectRequirementStat
   return status === 'needs_clarification';
 }
 
+/** Authors on multi-message requirement clarification threads (MDB-010). */
+export const requirementClarificationAuthorKinds = ['ops', 'customer'] as const;
+
+export type RequirementClarificationAuthorKind =
+  (typeof requirementClarificationAuthorKinds)[number];
+
+export function isRequirementClarificationAuthorKind(
+  value: string
+): value is RequirementClarificationAuthorKind {
+  return requirementClarificationAuthorKinds.some((kind) => kind === value);
+}
+
 export function canPrepareFromRequirement(status: ProjectRequirementStatus): boolean {
   return status === 'suggested' || status === 'approved';
+}
+
+/**
+ * Once an opportunity exists for a requirement, field edits are frozen.
+ * Ops must clarify, cancel, or open a new requirement instead (MDB-013).
+ */
+export function canMutateRequirementWithOpportunity(opportunityId: string | null | undefined): boolean {
+  return !opportunityId;
 }
 
 export const projectRequirementDraftSchema = z.object({

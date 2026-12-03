@@ -6,6 +6,7 @@ import { getDatabase } from '@blinkera/database';
 import { postCustomerNegotiationMessage } from '@blinkera/database/negotiations';
 import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { logServerError } from './logger';
+import { postCustomerNegotiationViaMarketplaceApi } from './marketplace-api';
 import { readActiveOrganization } from './organization-session';
 
 function formString(formData: FormData, key: string): string {
@@ -19,6 +20,7 @@ function database() {
 
 export async function postCustomerNegotiationAction(formData: FormData) {
   const threadId = formString(formData, 'threadId');
+  const body = formString(formData, 'body');
   const path = `/negotiations/${threadId}`;
   const access = await readActiveOrganization();
   if (access.status === 'anonymous') {
@@ -32,11 +34,25 @@ export async function postCustomerNegotiationAction(formData: FormData) {
   }
 
   try {
+    const nest = await postCustomerNegotiationViaMarketplaceApi({ threadId, body });
+    if (nest.status === 'posted') {
+      await redirectWithMessage(path, 'notice', 'flash.negotiationPosted');
+    }
+    if (nest.status === 'forbidden') {
+      await redirectWithMessage('/negotiations', 'error', 'flash.negotiationForbidden');
+    }
+    if (nest.status === 'not_found') {
+      await redirectWithMessage('/negotiations', 'error', 'flash.negotiationNotFound');
+    }
+    if (nest.status === 'invalid') {
+      await redirectWithMessage(path, 'error', 'flash.negotiationInvalid');
+    }
+
     const result = await postCustomerNegotiationMessage(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
       threadId,
-      body: formString(formData, 'body')
+      body
     });
     if (result.status === 'forbidden') {
       await redirectWithMessage('/negotiations', 'error', 'flash.negotiationForbidden');

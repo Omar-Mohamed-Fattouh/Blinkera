@@ -299,12 +299,12 @@ async function main() {
       const userId = await ensureUser(db, {
         key,
         email: `buyer${i + 1}@demo.blinkera.local`,
-        name: `Demo Buyer ${i + 1}`,
+        name: `Demo Buyer ${i + 1} / مشتري تجريبي ${i + 1}`,
         passwordHash: buyerHash
       });
       await ensureOrg(db, {
         key: `demo-buyer-org-${i + 1}`,
-        name: `Demo Buyer Co ${i + 1}`,
+        name: `Demo Buyer Co ${i + 1} / شركة مشترٍ تجريبية ${i + 1}`,
         kind: 'customer',
         userId
       });
@@ -330,13 +330,13 @@ async function main() {
       const userId = await ensureUser(db, {
         key,
         email: `provider${i + 1}@demo.blinkera.local`,
-        name: `Demo Provider Contact ${i + 1}`,
+        name: `Demo Provider Contact ${i + 1} / جهة مزوّد تجريبية ${i + 1}`,
         passwordHash: providerHash
       });
       const categories = pick(providerCategoryPools, i).filter((slug) => validSlugs.has(slug));
       const orgId = await ensureOrg(db, {
         key: `demo-provider-org-${i + 1}`,
-        name: `Demo ${categories[0] ?? 'general'} Provider ${i + 1}`,
+        name: `Demo ${categories[0] ?? 'general'} Provider ${i + 1} / مزوّد تجريبي ${i + 1}`,
         kind: 'provider',
         userId
       });

@@ -22,11 +22,28 @@ export class AuthService {
       if (!authValues || !databaseUrl) {
         throw new ServiceUnavailableException('Account access is not configured in this environment.');
       }
+      const mailtrapSandbox = authValues.MAILTRAP_USE_SANDBOX !== 'false';
+      const sandboxInboxRaw = authValues.MAILTRAP_SANDBOX_INBOX_ID?.trim();
+      const mailtrapSmtpPortRaw = authValues.MAILTRAP_SMTP_PORT?.trim();
+      const smtpPortRaw = authValues.SMTP_PORT?.trim();
       this.auth = createBlinkeraAuth({
         db: getDatabase(databaseUrl),
         baseURL: authValues.BETTER_AUTH_URL,
         secret: authValues.BETTER_AUTH_SECRET,
-        emailDelivery: authValues.EMAIL_DELIVERY
+        emailDelivery: authValues.EMAIL_DELIVERY,
+        resendApiKey: authValues.RESEND_API_KEY,
+        mailtrapApiKey: authValues.MAILTRAP_API_KEY,
+        mailtrapSandbox,
+        mailtrapSandboxInboxId: sandboxInboxRaw ? Number(sandboxInboxRaw) : null,
+        mailtrapSmtpHost: authValues.MAILTRAP_SMTP_HOST,
+        mailtrapSmtpPort: mailtrapSmtpPortRaw ? Number(mailtrapSmtpPortRaw) : null,
+        mailtrapSmtpUser: authValues.MAILTRAP_SMTP_USER,
+        mailtrapSmtpPass: authValues.MAILTRAP_SMTP_PASS,
+        smtpHost: authValues.SMTP_HOST,
+        smtpPort: smtpPortRaw ? Number(smtpPortRaw) : null,
+        smtpUser: authValues.SMTP_USER,
+        smtpPass: authValues.SMTP_PASS,
+        emailFrom: authValues.EMAIL_FROM
       });
     }
     return this.auth;

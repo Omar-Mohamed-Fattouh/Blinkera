@@ -14,6 +14,7 @@ import {
 } from '@blinkera/domain/requirements';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { readLatestProjectAnalysis } from './analysis';
+import { listClarificationMessagesForRequirement } from './requirements';
 import {
   member,
   notifications,
@@ -93,13 +94,26 @@ export async function listApprovedProjectsForOps<
       .leftJoin(opportunities, eq(opportunities.requirementId, projectRequirements.id))
       .where(eq(projectRequirements.projectId, row.id))
       .orderBy(asc(projectRequirements.sortOrder));
+
+    const requirementsWithMessages = [];
+    for (const requirement of requirements) {
+      const messages = await listClarificationMessagesForRequirement(db, {
+        requirementId: requirement.id,
+        limit: 100
+      });
+      requirementsWithMessages.push({
+        ...requirement,
+        clarificationMessages: messages
+      });
+    }
+
     enriched.push({
       ...row,
       analysisSummary: analysis?.analysis.summary ?? null,
       completenessScore: analysis?.analysis.completenessScore ?? null,
       suggestedCategorySlug: analysis?.analysis.suggestedCategorySlug ?? null,
       analysisAdapter: analysis?.analysis.adapter ?? null,
-      requirements
+      requirements: requirementsWithMessages
     });
   }
 

@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { countUnreadNotifications } from '@blinkera/database/notifications';
+import { getUserAvatarStorageKey } from '@blinkera/database/user-profiles';
 import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
 
@@ -9,9 +10,31 @@ export type DashboardIdentity = {
   userId: string;
   userName: string;
   userEmail: string;
+  userImage: string | null;
   organizationName: string | null;
   unreadNotificationCount: number;
 };
+
+async function resolveUserImage(userId: string, sessionImage: unknown): Promise<string | null> {
+  try {
+    const avatar = await getUserAvatarStorageKey(
+      getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
+      { userId }
+    );
+    if (avatar.status === 'ok' && avatar.avatarStorageKey) {
+      // Bust caches when the stored object changes.
+      const stamp = encodeURIComponent(avatar.avatarStorageKey.slice(-24));
+      return `/api/account/avatar?v=${stamp}`;
+    }
+    if (avatar.status === 'ok' && avatar.image) {
+      return avatar.image;
+    }
+  } catch (error) {
+    logServerError('dashboard.avatar_resolve_failed', 'dashboard', error);
+  }
+
+  return typeof sessionImage === 'string' && sessionImage.trim() ? sessionImage : null;
+}
 
 export async function readDashboardIdentity(): Promise<DashboardIdentity | null> {
   if (readAuthEnvironment(process.env).status !== 'configured') {
@@ -40,10 +63,13 @@ export async function readDashboardIdentity(): Promise<DashboardIdentity | null>
       logServerError('dashboard.unread_count_failed', 'dashboard', error);
     }
 
+    const userImage = await resolveUserImage(session.user.id, session.user.image);
+
     return {
       userId: session.user.id,
       userName: session.user.name,
       userEmail: session.user.email,
+      userImage,
       organizationName,
       unreadNotificationCount
     };

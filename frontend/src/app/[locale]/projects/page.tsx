@@ -4,6 +4,8 @@ import { getDatabase } from '@blinkera/database';
 import { listProjects } from '@blinkera/database/projects';
 import { listCustomerRecommendations } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
+import { DashJourneyRail, type DashJourneyStep } from '@/components/DashJourneyRail';
+import { DashStatCard } from '@/components/DashStatCard';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
@@ -11,7 +13,10 @@ import { projectStatusLabel } from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
-import { listProjectsViaMarketplaceApi } from '@/lib/server/marketplace-api';
+import {
+  listProjectsViaMarketplaceApi,
+  listRecommendationsViaMarketplaceApi
+} from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { submitProjectAnalysisAction } from '@/lib/server/workspace-actions';
 
@@ -41,6 +46,46 @@ function nextActionMessage(
   }
 }
 
+function journeyStepsForProjects(
+  projects: Array<{ status: string }>,
+  t: Awaited<ReturnType<typeof getTranslations<'Projects'>>>
+): DashJourneyStep[] {
+  const statuses = new Set(projects.map((project) => project.status));
+  const hasDraft = statuses.has('draft');
+  const hasAnalysis =
+    statuses.has('submitted') || statuses.has('under_analysis');
+  const hasReview = statuses.has('awaiting_review');
+  const hasOpportunity = statuses.has('approved') || statuses.has('active');
+  const furthest = hasOpportunity
+    ? 'opportunity'
+    : hasReview
+      ? 'review'
+      : hasAnalysis
+        ? 'analysis'
+        : hasDraft || projects.length === 0
+          ? 'draft'
+          : 'draft';
+
+  const order = ['draft', 'analysis', 'review', 'opportunity', 'offers', 'agreement'] as const;
+  const currentIndex = order.indexOf(furthest);
+
+  const labels = {
+    draft: t('railDraft'),
+    analysis: t('railAnalysis'),
+    review: t('railReview'),
+    opportunity: t('railOpportunity'),
+    offers: t('railOffers'),
+    agreement: t('railAgreement')
+  };
+
+  return order.map((id, index) => ({
+    id,
+    label: labels[id],
+    state:
+      index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'upcoming'
+  }));
+}
+
 export default async function ProjectsPage({
   params,
   searchParams
@@ -68,13 +113,9 @@ export default async function ProjectsPage({
   let projectsSource: 'nest' | 'bff' | null = null;
   try {
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    const [apiProjects, recommendations] = await Promise.all([
+    const [apiProjects, nestRecommendations] = await Promise.all([
       listProjectsViaMarketplaceApi({ limit: 50 }),
-      listCustomerRecommendations(database, {
-        userId: access.userId,
-        organizationId: access.organizationId,
-        limit: 50
-      })
+      listRecommendationsViaMarketplaceApi({ limit: 50 })
     ]);
 
     if (apiProjects.status === 'ok') {
@@ -97,8 +138,17 @@ export default async function ProjectsPage({
       }
     }
 
-    if (recommendations.status === 'ok') {
-      recommendationCount = recommendations.rows.length;
+    if (nestRecommendations.status === 'ok') {
+      recommendationCount = nestRecommendations.rows.length;
+    } else if (nestRecommendations.status !== 'forbidden') {
+      const recommendations = await listCustomerRecommendations(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        limit: 50
+      });
+      if (recommendations.status === 'ok') {
+        recommendationCount = recommendations.rows.length;
+      }
     }
   } catch (error) {
     logServerError('project.list_failed', 'projects', error);
@@ -108,13 +158,22 @@ export default async function ProjectsPage({
   const attention = projects.filter((project) =>
     project.status === 'draft' || project.status === 'awaiting_review'
   );
+  const activeCount = projects.filter((project) =>
+    project.status === 'approved' || project.status === 'active'
+  ).length;
   const draftNeedingSubmit = projects.find((project) => project.status === 'draft') ?? null;
+  const focusProject = draftNeedingSubmit
+    ?? projects.find((project) => project.status === 'awaiting_review')
+    ?? projects[0]
+    ?? null;
 
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
+
+  const journeySteps = journeyStepsForProjects(projects, t);
 
   return (
     <DashboardShell
@@ -141,84 +200,129 @@ export default async function ProjectsPage({
       ) : null}
 
       <section className="dash-metrics">
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricTotal')}</p>
-          <p className="dash-metric-value">{projects.length}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricAttention')}</p>
-          <p className="dash-metric-value">{attention.length}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('metricRecs')}</p>
-          <p className="dash-metric-value">{recommendationCount}</p>
-        </article>
+        <DashStatCard label={t('metricActive')} value={activeCount} />
+        <DashStatCard label={t('metricAttention')} value={attention.length} />
+        <DashStatCard label={t('metricRecs')} value={recommendationCount} />
+        <div className="dash-metric-card flex items-center justify-center">
+          <Link href="/projects/new" className="button primary w-full justify-center">
+            {t('createLink')}
+          </Link>
+        </div>
       </section>
 
-      {draftNeedingSubmit ? (
-        <section className="dash-action-banner">
-          <div>
-            <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-            <h2 className="dash-action-title">{t('submitTitle')}</h2>
-            <p className="dash-action-copy">
-              {draftNeedingSubmit.name} — {t('submitHintSimple')}
-            </p>
-          </div>
-          <form action={submitProjectAnalysisAction}>
-            <input type="hidden" name="projectId" value={draftNeedingSubmit.id} />
-            <button className="primary" type="submit">{t('submitAnalysis')}</button>
-          </form>
-        </section>
-      ) : null}
+      <div className="dash-layout-split">
+        <div className="dash-layout-main">
+          {draftNeedingSubmit ? (
+            <section className="dash-next-strip">
+              <div>
+                <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
+                <h2 className="dash-next-strip-title">{t('submitTitle')}</h2>
+                <p className="dash-next-strip-copy">
+                  {draftNeedingSubmit.name} — {t('submitHintSimple')}
+                </p>
+              </div>
+              <div className="dash-feed-actions">
+                <form action={submitProjectAnalysisAction}>
+                  <input type="hidden" name="projectId" value={draftNeedingSubmit.id} />
+                  <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                </form>
+              </div>
+            </section>
+          ) : null}
 
-      {projects.length === 0 ? (
-        <section className="dash-action-banner">
-          <div>
-            <p className="dash-action-kicker">{t('journeyKicker')}</p>
-            <h2 className="dash-action-title">{t('empty')}</h2>
-            <p className="dash-action-copy">{t('emptyNext')}</p>
-          </div>
-          <Link href="/projects/new" className="button primary">{t('createLink')}</Link>
-        </section>
-      ) : (
-        <section className="dash-panel">
-          <div className="dash-section-head" style={{ marginBottom: '0.75rem' }}>
-            <h2>{t('title')}</h2>
-            <p>{t('listHint')}</p>
-          </div>
-          <ul className="dash-member-list">
-            {projects.map((project) => (
-              <li key={project.id}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/projects/${project.id}`} className="font-semibold no-underline hover:underline">
-                      {project.name}
-                    </Link>
-                    <div className="mt-1 text-[0.9rem] text-muted line-clamp-3 whitespace-pre-wrap">{project.objective}</div>
-                    <div className="mt-1 text-[0.84rem] text-muted">{nextActionMessage(project.status, t)}</div>
-                    {project.status === 'draft' ? (
-                      <form action={submitProjectAnalysisAction} className="mt-3">
-                        <input type="hidden" name="projectId" value={project.id} />
-                        <button className="primary" type="submit">{t('submitAnalysis')}</button>
-                      </form>
-                    ) : (
-                      <p className="mt-3 mb-0">
-                        <Link href={`/projects/${project.id}`} className="button ghost">{t('openProject')}</Link>
-                      </p>
-                    )}
-                  </div>
-                  <span className="badge shrink-0">
-                    {projectStatusLabel(tLabels, project.status)}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="actions mt-4">
-            <Link href="/projects/new" className="button ghost">{t('createLink')}</Link>
-          </div>
-        </section>
-      )}
+          {projects.length === 0 ? (
+            <section className="dash-next-strip">
+              <div>
+                <p className="dash-next-strip-kicker">{t('journeyKicker')}</p>
+                <h2 className="dash-next-strip-title">{t('empty')}</h2>
+                <p className="dash-next-strip-copy">{t('emptyNext')}</p>
+              </div>
+              <div className="dash-feed-actions">
+                <Link href="/projects/new" className="button primary">{t('createLink')}</Link>
+              </div>
+            </section>
+          ) : (
+            <section className="dash-section">
+              <div className="dash-section-head">
+                <h2>{t('title')}</h2>
+                <p>{t('listHint')}</p>
+              </div>
+              <ul className="dash-feed">
+                {projects.map((project) => {
+                  const tone =
+                    project.status === 'draft' || project.status === 'awaiting_review'
+                      ? 'warn'
+                      : project.status === 'approved' || project.status === 'active'
+                        ? 'ok'
+                        : 'neutral';
+                  return (
+                    <li key={project.id} className="dash-feed-item">
+                      <div>
+                        <span className={`dash-status is-${tone}`}>
+                          {projectStatusLabel(tLabels, project.status)}
+                        </span>
+                        <h3 className="dash-feed-title">{project.name}</h3>
+                        <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
+                        <p className="dash-feed-meta">{nextActionMessage(project.status, t)}</p>
+                      </div>
+                      <div className="dash-feed-actions">
+                        {project.status === 'draft' ? (
+                          <form action={submitProjectAnalysisAction}>
+                            <input type="hidden" name="projectId" value={project.id} />
+                            <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                          </form>
+                        ) : (
+                          <Link href={`/projects/${project.id}`} className="button primary">
+                            {t('openProject')}
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <DashJourneyRail title={t('railTitle')} steps={journeySteps} />
+        </div>
+
+        <aside className="dash-layout-aside">
+          {focusProject ? (
+            <section className="dash-side-card">
+              <p className="dash-side-card-kicker">{t('nextStepLabel')}</p>
+              <h2 className="dash-side-card-title">{focusProject.name}</h2>
+              <p className="dash-side-card-copy">{nextActionMessage(focusProject.status, t)}</p>
+              <div className="dash-feed-actions mt-2">
+                {focusProject.status === 'draft' ? (
+                  <form action={submitProjectAnalysisAction}>
+                    <input type="hidden" name="projectId" value={focusProject.id} />
+                    <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                  </form>
+                ) : (
+                  <Link href={`/projects/${focusProject.id}`} className="button primary">
+                    {t('openProject')}
+                  </Link>
+                )}
+                {focusProject.status === 'draft' ? (
+                  <Link href={`/projects/${focusProject.id}/edit`} className="button ghost">
+                    {t('editBrief')}
+                  </Link>
+                ) : null}
+              </div>
+            </section>
+          ) : (
+            <section className="dash-side-card">
+              <p className="dash-side-card-kicker">{t('journeyKicker')}</p>
+              <h2 className="dash-side-card-title">{t('empty')}</h2>
+              <p className="dash-side-card-copy">{t('emptyNext')}</p>
+              <div className="dash-feed-actions mt-2">
+                <Link href="/projects/new" className="button primary">{t('createLink')}</Link>
+              </div>
+            </section>
+          )}
+        </aside>
+      </div>
     </DashboardShell>
   );
 }

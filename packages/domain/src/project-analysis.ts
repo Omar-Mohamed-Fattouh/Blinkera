@@ -15,6 +15,8 @@ export type ProjectAnalysisInput = {
   budget: string;
   deadline: string;
   attachedDraftObjectives?: string[];
+  /** When `ar`, deterministic templates emit Arabic copy (MDB-011). */
+  locale?: 'en' | 'ar';
 };
 
 export type ProjectAnalysisItemDraft = {
@@ -50,6 +52,197 @@ function clip(value: string, max = 2000): string {
     return trimmed;
   }
   return `${trimmed.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}
+
+/** Keep intentional line breaks (ops guidance lists) while still fitting varchar(2000). */
+function clipMultiline(value: string, max = 2000): string {
+  const trimmed = value
+    .trim()
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n');
+  if (trimmed.length <= max) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}
+
+type BriefContextLine = { label: string; value: string };
+
+function buildOpsPublicBriefGuidance(input: {
+  product?: string | null;
+  quantity?: string | null;
+  location?: string | null;
+  materials?: string | null;
+  quality?: string | null;
+  budget?: string | null;
+  deadline?: string | null;
+}): string {
+  const askFor = [
+    'Company profile',
+    'Service area or facility location',
+    'Capacity / MOQ',
+    'Pricing',
+    'Lead time',
+    'Evidence they can fulfill this brief'
+  ];
+
+  const context: BriefContextLine[] = [];
+  if (input.product?.trim()) {
+    context.push({ label: 'Product', value: input.product.trim() });
+  }
+  if (input.quantity?.trim()) {
+    context.push({ label: 'Volume / scope', value: input.quantity.trim() });
+  }
+  if (input.location?.trim()) {
+    context.push({ label: 'Location', value: input.location.trim() });
+  }
+  if (input.materials?.trim()) {
+    context.push({ label: 'Technical specs', value: input.materials.trim() });
+  }
+  if (input.quality?.trim()) {
+    context.push({ label: 'Quality / samples', value: input.quality.trim() });
+  }
+  if (input.budget?.trim()) {
+    context.push({ label: 'Budget', value: input.budget.trim() });
+  }
+  if (input.deadline?.trim()) {
+    context.push({ label: 'Timeline', value: input.deadline.trim() });
+  }
+
+  const lines = [
+    'Ops public brief — ask matched providers for:',
+    ...askFor.map((item) => `• ${item}`)
+  ];
+  if (context.length > 0) {
+    lines.push('', 'Project context to include in the brief:');
+    for (const row of context) {
+      lines.push(`• ${row.label}: ${row.value}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Reformat packed legacy ops-brief strings (product=…; volume=…) into readable lines.
+ * Returns null when the content is not that legacy shape.
+ */
+export function presentAnalysisItemContent(content: string): string {
+  const trimmed = content.trim();
+  if (/Ops public brief — ask matched providers for:/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const legacyPrefix = /^Ops public brief should ask matched providers for:\s*/i;
+  if (!legacyPrefix.test(trimmed)) {
+    return trimmed;
+  }
+
+  const withoutPrefix = trimmed.replace(legacyPrefix, '');
+  const fulfillMatch = withoutPrefix.match(
+    /^(.*?),?\s*and evidence they can fulfill\s*\(([\s\S]*)\)\.?\s*$/i
+  );
+
+  const askLead = (fulfillMatch?.[1] ?? withoutPrefix)
+    .replace(/,\s*and\s*$/i, '')
+    .trim();
+  const contextBlob = (fulfillMatch?.[2] ?? '').trim().replace(/\.\s*$/, '');
+
+  const askItems = askLead
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => part.replace(/^and\s+/i, '').trim())
+    .filter(Boolean);
+  if (fulfillMatch && !askItems.some((item) => /evidence/i.test(item))) {
+    askItems.push('evidence they can fulfill this brief');
+  }
+
+  const contextLines: BriefContextLine[] = [];
+  if (contextBlob) {
+    const keyDefs = [
+      { key: 'product', label: 'Product' },
+      { key: 'volume', label: 'Volume / scope' },
+      { key: 'location', label: 'Location' },
+      { key: 'budget', label: 'Budget' },
+      { key: 'timeline', label: 'Timeline' }
+    ] as const;
+
+    const hits: Array<{ label: string; valueStart: number; start: number }> = [];
+    for (const def of keyDefs) {
+      const re = new RegExp(`(?:^|;\\s*)${def.key}=`, 'ig');
+      const match = re.exec(contextBlob);
+      if (match) {
+        hits.push({
+          label: def.label,
+          start: match.index,
+          valueStart: match.index + match[0].length
+        });
+      }
+    }
+    hits.sort((a, b) => a.start - b.start);
+
+    const flagParts: string[] = [];
+    for (let index = 0; index < hits.length; index += 1) {
+      const hit = hits[index]!;
+      const end = index + 1 < hits.length ? hits[index + 1]!.start : contextBlob.length;
+      const rawValue = contextBlob.slice(hit.valueStart, end).replace(/^;\s*/, '').replace(/;\s*$/, '').trim();
+      const segments = rawValue.split(';').map((part) => part.trim()).filter(Boolean);
+      const primary = segments[0] ?? '';
+      flagParts.push(...segments.slice(1));
+      if (primary) {
+        contextLines.push({ label: hit.label, value: primary });
+      }
+    }
+
+    // Any leading unkeyed text before the first key.
+    if (hits.length > 0 && hits[0]!.start > 0) {
+      flagParts.unshift(
+        ...contextBlob
+          .slice(0, hits[0]!.start)
+          .split(';')
+          .map((part) => part.trim())
+          .filter(Boolean)
+      );
+    } else if (hits.length === 0) {
+      flagParts.push(
+        ...contextBlob
+          .split(';')
+          .map((part) => part.trim())
+          .filter(Boolean)
+      );
+    }
+
+    for (const flag of flagParts) {
+      if (/technical specs/i.test(flag)) {
+        contextLines.push({ label: 'Technical specs', value: 'Requested in the buyer brief' });
+      } else if (/quality|sample/i.test(flag)) {
+        contextLines.push({ label: 'Quality / samples', value: 'Stated in the buyer brief' });
+      } else if (flag) {
+        contextLines.push({ label: 'Note', value: flag });
+      }
+    }
+  }
+
+  const lines = [
+    'Ops public brief — ask matched providers for:',
+    ...(askItems.length > 0
+      ? askItems.map((item) => `• ${item.charAt(0).toUpperCase()}${item.slice(1)}`)
+      : [
+          '• Company profile',
+          '• Service area or facility location',
+          '• Capacity / MOQ',
+          '• Pricing',
+          '• Lead time',
+          '• Evidence they can fulfill this brief'
+        ]),
+  ];
+  if (contextLines.length > 0) {
+    lines.push('', 'Project context to include in the brief:');
+    for (const row of contextLines) {
+      lines.push(`• ${row.label}: ${row.value}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 const sectionPatterns: Array<{ key: keyof ParsedBrief; pattern: RegExp }> = [
@@ -247,6 +440,7 @@ function hasSignal(text: string, patterns: RegExp[]): boolean {
 }
 
 export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): DeterministicProjectAnalysis {
+  const locale = input.locale === 'ar' ? 'ar' : 'en';
   const items: ProjectAnalysisItemDraft[] = [];
   const brief = parseBrief(input.objective);
   const corpus = [
@@ -259,7 +453,11 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
 
   items.push({
     kind: 'confirmed',
-    content: clip(`Project title confirmed: ${input.name.trim()}`),
+    content: clip(
+      locale === 'ar'
+        ? `تم تأكيد عنوان المشروع: ${input.name.trim()}`
+        : `Project title confirmed: ${input.name.trim()}`
+    ),
     decision: 'accepted'
   });
 
@@ -408,14 +606,18 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
       // without embedding English role prose into marketplace listings.
       title: clip(entry.label, 160),
       description: clip(
-        `For “${focus}”, Blinkera suggests a separate opportunity so providers who ${role.toLowerCase()} can compete without mixing other categories.`
+        locale === 'ar'
+          ? `لمشروع «${focus}»، بلينكيرا تقترح فرصة منفصلة حتى يتنافس المزوّدون في دور «${role}» دون خلط فئات أخرى.`
+          : `For “${focus}”, Blinkera suggests a separate opportunity so providers who ${role.toLowerCase()} can compete without mixing other categories.`
       ),
       categorySlug: entry.slug,
       priority,
       origin: 'ai_inferred' as const,
       confidence: Math.max(35, 95 - index * 12),
       reason: clip(
-        `Brief signals matched ${entry.label} (${role}). Ops should review, clarify if needed, then publish this need alone — never mix it with other categories.`
+        locale === 'ar'
+          ? `إشارات الموجز طابقت ${entry.label} (${role}). على العمليات المراجعة والتوضيح إن لزم ثم نشر هذا الاحتياج وحده — دون خلط فئات.`
+          : `Brief signals matched ${entry.label} (${role}). Ops should review, clarify if needed, then publish this need alone — never mix it with other categories.`
       )
     };
   });
@@ -445,22 +647,18 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
     });
   }
 
-  const providerAsk = [
-    brief.product ? `product=${brief.product}` : null,
-    brief.quantity ? `volume=${brief.quantity}` : null,
-    brief.location ? `location=${brief.location}` : null,
-    brief.materials ? 'technical specs requested' : null,
-    brief.quality ? 'quality/sample expectations stated' : null,
-    input.budget.trim() ? `budget=${input.budget.trim()}` : null,
-    input.deadline.trim() ? `timeline=${input.deadline.trim()}` : null
-  ].filter(Boolean);
-
   items.push({
     kind: 'suggested',
-    content: clip(
-      providerAsk.length > 0
-        ? `Ops public brief should ask matched providers for: company profile, service area or facility location, capacity/MOQ, pricing, lead time, and evidence they can fulfill (${providerAsk.join('; ')}).`
-        : 'Ops public brief should ask matched providers for: company profile, service area or facility location, capacity/MOQ, pricing, lead time, and relevant capability evidence.'
+    content: clipMultiline(
+      buildOpsPublicBriefGuidance({
+        product: brief.product,
+        quantity: brief.quantity,
+        location: brief.location,
+        materials: brief.materials,
+        quality: brief.quality,
+        budget: input.budget,
+        deadline: input.deadline
+      })
     ),
     decision: 'pending'
   });
@@ -495,7 +693,9 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
   return {
     adapter: 'deterministic_dev',
     summary: clip(
-      `Structured business-project analysis (labeled deterministic_dev — not a live AI model). Extracted buyer needs, proposed multi-category requirements for ops review, and flagged gaps before publishing separate opportunities.`
+      locale === 'ar'
+        ? `تحليل منظم لمشروع الأعمال (مُعلَّم deterministic_dev — وليس نموذج ذكاء اصطناعي حي). استخرج احتياجات المشتري، واقترح متطلبات متعددة الفئات لمراجعة العمليات، ووضع فجوات قبل نشر فرص منفصلة.`
+        : `Structured business-project analysis (labeled deterministic_dev — not a live AI model). Extracted buyer needs, proposed multi-category requirements for ops review, and flagged gaps before publishing separate opportunities.`
     ),
     suggestedCategorySlug,
     completenessScore,

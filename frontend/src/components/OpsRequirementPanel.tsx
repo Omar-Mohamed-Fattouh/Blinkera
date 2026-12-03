@@ -22,6 +22,12 @@ type RequirementRow = {
   clarificationQuestion: string | null;
   clarificationAnswer: string | null;
   opportunityId: string | null;
+  clarificationMessages?: Array<{
+    id: string;
+    authorKind: string;
+    body: string;
+    createdAt: string;
+  }>;
 };
 
 type Labels = {
@@ -96,17 +102,33 @@ export function OpsRequirementPanel({
               <p>{requirement.reason}</p>
               {requirement.description ? <p className="ops-work-meta">{requirement.description}</p> : null}
 
-              {requirement.clarificationQuestion ? (
+              {(requirement.clarificationMessages && requirement.clarificationMessages.length > 0)
+                || requirement.clarificationQuestion ? (
                 <div className="ops-analysis-panel">
                   <p className="ops-analysis-kicker">
                     {requirement.clarificationAnswer
+                      || requirement.status === 'suggested'
                       ? labels.answeredClarification
                       : labels.waitingClarification}
                   </p>
-                  <p><strong>{labels.clarificationQuestion}:</strong> {requirement.clarificationQuestion}</p>
-                  {requirement.clarificationAnswer ? (
-                    <p><strong>{labels.clarificationAnswer}:</strong> {requirement.clarificationAnswer}</p>
-                  ) : null}
+                  {requirement.clarificationMessages && requirement.clarificationMessages.length > 0 ? (
+                    <ul className="summary-list">
+                      {requirement.clarificationMessages.map((message) => (
+                        <li key={message.id}>
+                          <strong>{message.authorKind === 'ops' ? 'Ops' : 'Buyer'}</strong>
+                          <span className="muted"> · {message.createdAt}</span>
+                          <div>{message.body}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <>
+                      <p><strong>{labels.clarificationQuestion}:</strong> {requirement.clarificationQuestion}</p>
+                      {requirement.clarificationAnswer ? (
+                        <p><strong>{labels.clarificationAnswer}:</strong> {requirement.clarificationAnswer}</p>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               ) : null}
 

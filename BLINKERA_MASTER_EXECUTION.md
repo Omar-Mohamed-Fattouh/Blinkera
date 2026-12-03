@@ -415,17 +415,17 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 3. Optional unblocked: Nest write-domain migration; deeper detail GETs.  
 4. Keep honesty labels; never fake payments or invent taxonomy/ratings.
 
-## Session handoff (2026-12-02 continuous)
+## Session handoff (2026-12-03 continuous)
 
 | Field | Value |
 |---|---|
 | Branch | `exec/master-product-ai-discovery` |
-| Just finished | Nest negotiation GET/open + agreement draft/record Nest-first (API **36/36**); notification AR scrub |
-| Current task | Restart verify agreement Nest writes; residual seed EN org names; analysis EN templates |
-| Remaining unblocked | Residual analysis EN templates; taxonomy optional; Nest post/close negotiation writes |
-| Last verified state | 2026-12-02: API **36/36**; AR notifications/proposal/commerce/finance browser-checked |
-| Failures | Seed org display names still EN (`Blinkera Platform`); Paymob/email BLOCKED |
-| Blockers | Paymob credentials; production email; S3 optional; synthetic prod wipe forbidden |
+| Just finished | **Gmail SMTP fixed** — root `.env` was still `resend` and overrode frontend; forced `smtp`, OTP to `84@` tagged `[smtp:…]`. Register now resends OTP if account already exists. |
+| Current task | Continue UX redesign: Proposals detail → Admin opportunity detail → Agreements |
+| Remaining unblocked | UX: proposals / admin opportunity / agreements; CFM Nest residual; MDB-020 |
+| Last verified state | 2026-12-03: Resent OTP via Gmail SMTP to omarmfattouh84@gmail.com. |
+| Failures | Earlier “no email” was Resend 403 fallback (silent). Rotate App Password (pasted in chat). |
+| Blockers | Paymob credentials; production domain email for scale; S3 optional |
 
 ## Acceptance criteria for “done” work
 

@@ -102,6 +102,82 @@ describe('server environment validation', () => {
       BETTER_AUTH_URL: 'https://blinkera.example',
       EMAIL_DELIVERY: 'outbox'
     })).toEqual({ status: 'invalid' });
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'resend'
+    })).toEqual({ status: 'invalid' });
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'resend',
+      RESEND_API_KEY: 're_test_key'
+    }).status).toBe('configured');
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'outbox',
+      RESEND_API_KEY: 're_test_key'
+    })).toMatchObject({
+      status: 'configured',
+      values: { EMAIL_DELIVERY: 'resend' }
+    });
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'mailtrap'
+    })).toEqual({ status: 'invalid' });
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'mailtrap',
+      MAILTRAP_API_KEY: 'mt_test_key',
+      MAILTRAP_USE_SANDBOX: 'true',
+      MAILTRAP_SANDBOX_INBOX_ID: '123456'
+    }).status).toBe('configured');
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'mailtrap',
+      MAILTRAP_SMTP_HOST: 'sandbox.smtp.mailtrap.io',
+      MAILTRAP_SMTP_PORT: '2525',
+      MAILTRAP_SMTP_USER: 'smtp_user',
+      MAILTRAP_SMTP_PASS: 'smtp_pass'
+    }).status).toBe('configured');
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'smtp'
+    })).toEqual({ status: 'invalid' });
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'smtp',
+      SMTP_HOST: 'smtp.gmail.com',
+      SMTP_PORT: '587',
+      SMTP_USER: 'you@gmail.com',
+      SMTP_PASS: 'app-password-here'
+    }).status).toBe('configured');
+    expect(readAuthEnvironment({
+      NODE_ENV: 'development',
+      BETTER_AUTH_SECRET: 'local-development-auth-secret-value',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_DELIVERY: 'mailtrap',
+      MAILTRAP_API_KEY: 'mt_test_key',
+      RESEND_API_KEY: 're_test_key',
+      MAILTRAP_SANDBOX_INBOX_ID: '123456'
+    })).toMatchObject({
+      status: 'configured',
+      values: { EMAIL_DELIVERY: 'mailtrap' }
+    });
     expect(() => parseAuthEnvironment({})).toThrow('Authentication environment variables are missing or invalid.');
   });
 

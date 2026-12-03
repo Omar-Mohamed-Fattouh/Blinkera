@@ -149,11 +149,11 @@ export default async function AdminProposalsPage({
         <Link className="button ghost" href="/admin">{t('backOps')}</Link>
       </div>
 
-      <section className="dash-action-banner">
+      <section className="dash-next-strip">
         <div>
-          <p className="dash-action-kicker">{t('nextReviewKicker')}</p>
-          <h2 className="dash-action-title">{t('proposalsInboxTitle')}</h2>
-          <p className="dash-action-copy">{t('proposalsInboxCopy', { count: total })}</p>
+          <p className="dash-next-strip-kicker">{t('nextReviewKicker')}</p>
+          <h2 className="dash-next-strip-title">{t('proposalsInboxTitle')}</h2>
+          <p className="dash-next-strip-copy">{t('proposalsInboxCopy', { count: total })}</p>
         </div>
       </section>
 
@@ -186,46 +186,42 @@ export default async function AdminProposalsPage({
               byCategory.set(key, list);
             }
             return (
-              <section key={projectId} className="ops-work-card project-pack">
-                <div className="ops-work-card-head">
-                  <div>
-                    <p className="ops-work-kicker">{t('projectPackBadge')}</p>
-                    <h2>{pack.projectName}</h2>
-                    <p className="ops-work-meta">
-                      {t('packOffersCount', { count: pack.proposals.length })}
-                      {' · '}
-                      {t('packNeedsCount', { count: byCategory.size })}
-                    </p>
-                  </div>
+              <section key={projectId} className="dash-section">
+                <div className="dash-section-head">
+                  <h2>{pack.projectName}</h2>
+                  <p>
+                    {t('packOffersCount', { count: pack.proposals.length })}
+                    {' · '}
+                    {t('packNeedsCount', { count: byCategory.size })}
+                  </p>
                 </div>
                 {[...byCategory.entries()].map(([categoryKey, offers]) => (
-                  <div key={categoryKey} className="pack-category-block">
-                    <p className="ops-analysis-kicker">
+                  <div key={categoryKey} className="grid gap-2">
+                    <p className="dash-metric-label">
                       {categoryKey === 'uncategorized'
                         ? t('notSet')
                         : categoryLabel(tLabels, categoryKey, t('notSet'))}
                       {' · '}
                       {categoryRoleLabel(tLabels, categoryKey === 'uncategorized' ? null : categoryKey)}
                     </p>
-                    <ul className="ops-card-list">
+                    <ul className="dash-feed">
                       {offers.map((row) => (
-                        <li key={row.id} className="ops-mini-card">
-                          <div className="ops-work-card-head">
-                            <div>
-                              <p className="ops-status-pill is-warn">{proposalStatusLabel(tLabels, row.status)}</p>
-                              <strong>{row.providerName}</strong>
-                              <p className="ops-work-meta">
-                                {row.opportunityTitle} · v{row.currentVersion}
-                              </p>
-                            </div>
-                            <div className="dash-action-buttons">
-                              <Link className="button ghost" href={`/admin/opportunities/${row.opportunityId}`}>
-                                {t('openOpportunity')}
-                              </Link>
-                              <Link className="button primary" href={`/admin/proposals/${row.id}`}>
-                                {t('reviewOneProposal')}
-                              </Link>
-                            </div>
+                        <li key={row.id} className="dash-feed-item">
+                          <div>
+                            <span className="dash-status is-warn">{proposalStatusLabel(tLabels, row.status)}</span>
+                            <h3 className="dash-feed-title">{row.providerName}</h3>
+                            <p className="dash-feed-meta">
+                              <span>{row.opportunityTitle}</span>
+                              <span>v{row.currentVersion}</span>
+                            </p>
+                          </div>
+                          <div className="dash-feed-actions">
+                            <Link className="button ghost" href={`/admin/opportunities/${row.opportunityId}`}>
+                              {t('openOpportunity')}
+                            </Link>
+                            <Link className="button primary" href={`/admin/proposals/${row.id}`}>
+                              {t('reviewOneProposal')}
+                            </Link>
                           </div>
                         </li>
                       ))}

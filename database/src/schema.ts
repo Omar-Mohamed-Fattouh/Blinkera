@@ -59,13 +59,17 @@ import {
   projectRequirementOrigins,
   projectRequirementPriorities,
   projectRequirementStatuses,
-  requestStatuses
+  requestStatuses,
+  requirementClarificationAuthorKinds
 } from '@blinkera/domain/requirements';
 
 const requestStatusSql = sql.raw(requestStatuses.map((status) => `'${status}'`).join(', '));
 const projectRequirementStatusSql = sql.raw(projectRequirementStatuses.map((status) => `'${status}'`).join(', '));
 const projectRequirementPrioritySql = sql.raw(projectRequirementPriorities.map((priority) => `'${priority}'`).join(', '));
 const projectRequirementOriginSql = sql.raw(projectRequirementOrigins.map((origin) => `'${origin}'`).join(', '));
+const requirementClarificationAuthorKindSql = sql.raw(
+  requirementClarificationAuthorKinds.map((kind) => `'${kind}'`).join(', ')
+);
 const projectStatusSql = sql.raw(projectStatuses.map((status) => `'${status}'`).join(', '));
 const providerProfileStatusSql = sql.raw(providerProfileStatuses.map((status) => `'${status}'`).join(', '));
 const providerVerificationStatusSql = sql.raw(providerVerificationStatuses.map((status) => `'${status}'`).join(', '));
@@ -109,6 +113,23 @@ export const user = pgTable('user', {
 }, (table) => [
   index('user_email_idx').on(table.email)
 ]);
+
+/** Personal identity for any signed-in user (1:1 with auth user). */
+export const userProfiles = pgTable('user_profiles', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  phone: varchar('phone', { length: 40 }).notNull().default(''),
+  phoneSecondary: varchar('phone_secondary', { length: 40 }).notNull().default(''),
+  addressLine1: varchar('address_line1', { length: 200 }).notNull().default(''),
+  addressLine2: varchar('address_line2', { length: 200 }).notNull().default(''),
+  city: varchar('city', { length: 120 }).notNull().default(''),
+  region: varchar('region', { length: 120 }).notNull().default(''),
+  postalCode: varchar('postal_code', { length: 32 }).notNull().default(''),
+  country: varchar('country', { length: 120 }).notNull().default(''),
+  jobTitle: varchar('job_title', { length: 160 }).notNull().default(''),
+  bio: varchar('bio', { length: 2000 }).notNull().default(''),
+  avatarStorageKey: varchar('avatar_storage_key', { length: 260 }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),
@@ -202,6 +223,8 @@ export const emailMessages = pgTable('email_messages', {
   recipient: varchar('recipient', { length: 254 }).notNull(),
   purpose: varchar('purpose', { length: 40 }).notNull(),
   link: text('link').notNull(),
+  /** Plaintext OTP / message body for outbox copy-paste and audit. */
+  body: text('body'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('email_messages_created_at_idx').on(table.createdAt),
@@ -377,11 +400,15 @@ export const aiRuns = pgTable('ai_runs', {
   index('ai_runs_workflow_created_idx').on(table.workflow, table.createdAt)
 ]);
 
-export const userRelations = relations(user, ({ many }) => ({
+export const userRelations = relations(user, ({ many, one }) => ({
   sessions: many(session),
   accounts: many(account),
   members: many(member),
-  invitations: many(invitation)
+  invitations: many(invitation),
+  profile: one(userProfiles, {
+    fields: [user.id],
+    references: [userProfiles.userId]
+  })
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -526,6 +553,23 @@ export const projectRequirements = pgTable('project_requirements', {
   check('project_requirements_confidence_check', sql`${table.confidence} >= 0 and ${table.confidence} <= 100`)
 ]);
 
+/** Multi-message clarification thread per requirement (keeps denormalized latest Q/A on project_requirements). */
+export const requirementClarificationMessages = pgTable('requirement_clarification_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  requirementId: uuid('requirement_id').notNull().references(() => projectRequirements.id, { onDelete: 'cascade' }),
+  authorUserId: text('author_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  authorKind: varchar('author_kind', { length: 32 }).notNull(),
+  body: varchar('body', { length: 2000 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('requirement_clarification_messages_requirement_created_idx').on(table.requirementId, table.createdAt),
+  check(
+    'requirement_clarification_messages_author_kind_check',
+    sql`${table.authorKind} in (${requirementClarificationAuthorKindSql})`
+  ),
+  check('requirement_clarification_messages_body_check', sql`char_length(trim(${table.body})) >= 1`)
+]);
+
 export const opportunities = pgTable('opportunities', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'restrict' }),
@@ -578,12 +622,14 @@ export const proposals = pgTable('proposals', {
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
   status: varchar('status', { length: 32 }).notNull().default('draft'),
   currentVersion: integer('current_version').notNull().default(1),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   unique('proposals_opportunity_provider_unique').on(table.opportunityId, table.providerOrganizationId),
   index('proposals_provider_created_idx').on(table.providerOrganizationId, table.createdAt),
   index('proposals_opportunity_status_idx').on(table.opportunityId, table.status),
+  index('proposals_expires_at_idx').on(table.expiresAt),
   check('proposals_status_check', sql`${table.status} in (${proposalStatusSql})`),
   check('proposals_version_check', sql`${table.currentVersion} >= 1`)
 ]);
@@ -611,12 +657,12 @@ export const proposalVersions = pgTable('proposal_versions', {
 export const proposalEvents = pgTable('proposal_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   proposalId: uuid('proposal_id').notNull().references(() => proposals.id, { onDelete: 'cascade' }),
-  actorUserId: text('actor_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'restrict' }),
   eventType: varchar('event_type', { length: 40 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('proposal_events_proposal_created_idx').on(table.proposalId, table.createdAt),
-  check('proposal_events_type_check', sql`${table.eventType} in ('created', 'revised', 'submitted', 'withdrawn', 'status_changed', 'evaluated', 'shortlisted')`)
+  check('proposal_events_type_check', sql`${table.eventType} in ('created', 'revised', 'submitted', 'withdrawn', 'status_changed', 'evaluated', 'shortlisted', 'expired')`)
 ]);
 
 export const proposalEvaluations = pgTable('proposal_evaluations', {

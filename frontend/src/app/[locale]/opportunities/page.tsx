@@ -153,13 +153,13 @@ export default async function ProviderOpportunitiesPage({
       </section>
 
       {needsListing && !forbidden ? (
-        <section className="dash-action-banner">
+        <section className="dash-next-strip is-warn">
           <div>
-            <p className="dash-action-kicker">{t('listNeededKicker')}</p>
-            <h2 className="dash-action-title">{t('listNeededTitle')}</h2>
-            <p className="dash-action-copy">{t('listNeededCopy')}</p>
+            <p className="dash-next-strip-kicker">{t('listNeededKicker')}</p>
+            <h2 className="dash-next-strip-title">{t('listNeededTitle')}</h2>
+            <p className="dash-next-strip-copy">{t('listNeededCopy')}</p>
           </div>
-          <div className="dash-action-buttons">
+          <div className="dash-feed-actions">
             <Link className="button primary" href="/provider">{t('openProfile')}</Link>
           </div>
         </section>
@@ -172,43 +172,45 @@ export default async function ProviderOpportunitiesPage({
       ) : null}
 
       {rows.length > 0 ? (
-        <ul className="ops-card-list">
+        <ul className="dash-feed">
           {rows.map((row) => (
-            <li key={row.id} className="ops-work-card">
-              <div className="ops-work-card-head">
-                <div>
-                  <p className="ops-status-pill is-ok">
-                    {t.has(`match.${row.matchStatus}`)
-                      ? t(`match.${row.matchStatus}`)
-                      : row.matchStatus.replaceAll('_', ' ')}
-                  </p>
-                  <h3>
-                    {row.categorySlug
-                      ? categoryLabel(tLabels, row.categorySlug)
-                      : row.title}
-                  </h3>
-                  <p className="ops-work-meta">
-                    {categoryRoleLabel(tLabels, row.categorySlug)}
-                    {row.publishedAt
-                      ? ` · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
-                          row.publishedAt instanceof Date
-                            ? row.publishedAt
-                            : new Date(row.publishedAt)
-                        )}`
-                      : ''}
-                  </p>
-                </div>
+            <li key={row.id} className="dash-feed-item">
+              <div>
+                <span className="dash-status is-ok">
+                  {t.has(`match.${row.matchStatus}`)
+                    ? t(`match.${row.matchStatus}`)
+                    : row.matchStatus.replaceAll('_', ' ')}
+                </span>
+                <h3 className="dash-feed-title">
+                  {row.categorySlug
+                    ? categoryLabel(tLabels, row.categorySlug)
+                    : row.title}
+                </h3>
+                <p className="dash-feed-meta">
+                  <span>{categoryRoleLabel(tLabels, row.categorySlug)}</span>
+                  {row.publishedAt ? (
+                    <span>
+                      {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
+                        row.publishedAt instanceof Date
+                          ? row.publishedAt
+                          : new Date(row.publishedAt)
+                      )}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="dash-feed-meta line-clamp-2">{row.publicBrief}</p>
+              </div>
+              <div className="dash-feed-actions">
                 <Link className="button primary" href={`/opportunities/${row.id}`}>
                   {t('openOpportunity')}
                 </Link>
               </div>
-              <p className="ops-work-brief">{row.publicBrief}</p>
             </li>
           ))}
         </ul>
       ) : null}
 
-      <div className="dash-action-buttons">
+      <div className="dash-feed-actions">
         <Link className="button ghost" href="/provider">{t('openProfile')}</Link>
         <Link className="button ghost" href="/proposals">{t('viewProposals')}</Link>
       </div>

@@ -1,13 +1,15 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsService } from './projects.service.js';
 
 const listProjects = vi.hoisted(() => vi.fn());
 const createProject = vi.hoisted(() => vi.fn());
+const getProject = vi.hoisted(() => vi.fn());
 
 vi.mock('@blinkera/database/projects', () => ({
   listProjects,
-  createProject
+  createProject,
+  getProject
 }));
 
 describe('ProjectsService', () => {
@@ -19,6 +21,7 @@ describe('ProjectsService', () => {
   beforeEach(() => {
     listProjects.mockReset();
     createProject.mockReset();
+    getProject.mockReset();
     service = new ProjectsService(database as never);
   });
 
@@ -79,6 +82,65 @@ describe('ProjectsService', () => {
       userId: 'user-1',
       organizationId: 'org-1'
     })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('gets a project detail for the active organization', async () => {
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const updatedAt = new Date('2026-01-02T00:00:00.000Z');
+    getProject.mockResolvedValue({
+      status: 'ok',
+      project: {
+        id: 'proj-1',
+        organizationId: 'org-1',
+        createdByUserId: 'user-1',
+        name: 'Packaging line',
+        objective: 'Need machines for Q2.',
+        budget: 'EGP 100000',
+        deadline: 'Q2',
+        status: 'draft',
+        createdAt,
+        updatedAt
+      },
+      drafts: [],
+      unassignedDrafts: [{ id: 'draft-1', customerObjective: 'Unassigned brief' }],
+      latestAnalysis: null,
+      requirements: []
+    });
+
+    await expect(service.getForActiveOrganization({
+      userId: 'user-1',
+      organizationId: 'org-1',
+      projectId: 'proj-1'
+    })).resolves.toEqual({
+      status: 'ok',
+      source: 'nest',
+      organizationId: 'org-1',
+      project: {
+        id: 'proj-1',
+        organizationId: 'org-1',
+        createdByUserId: 'user-1',
+        name: 'Packaging line',
+        objective: 'Need machines for Q2.',
+        budget: 'EGP 100000',
+        deadline: 'Q2',
+        status: 'draft',
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString()
+      },
+      drafts: [],
+      unassignedDrafts: [{ id: 'draft-1', customerObjective: 'Unassigned brief' }],
+      latestAnalysis: null,
+      requirements: []
+    });
+  });
+
+  it('maps missing project detail to NotFoundException', async () => {
+    getProject.mockResolvedValue({ status: 'not_found' });
+    await expect(service.getForActiveOrganization({
+      userId: 'user-1',
+      organizationId: 'org-1',
+      projectId: 'missing'
+    })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects create when objective is too short', async () => {

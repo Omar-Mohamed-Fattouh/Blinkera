@@ -6,15 +6,28 @@ import { getDatabase } from '@blinkera/database';
 import { listAiMemoryItems } from '@blinkera/database/ai-platform';
 import { getProject } from '@blinkera/database/projects';
 import {
+  buyerMustUseChangeRequestFlow,
   canEditProjectBrief,
   canSubmitProject,
   isProjectStatus,
   nextProjectStatuses,
   type ProjectStatus
 } from '@blinkera/domain/projects';
-import type { AnalysisItemKind } from '@blinkera/domain/project-analysis';
+import { presentAnalysisItemContent, type AnalysisItemKind } from '@blinkera/domain/project-analysis';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { ExpandableText } from '@/components/project-workspace/ExpandableText';
+import {
+  previewLine,
+  shortProjectId,
+  splitLabeledContent
+} from '@/components/project-workspace/analysis-display';
+import {
+  ProjectWorkspaceTabs,
+  type ProjectWorkspaceTabId
+} from '@/components/project-workspace/ProjectWorkspaceTabs';
+import { RequirementRow } from '@/components/project-workspace/RequirementRow';
+import { ReviewItem } from '@/components/project-workspace/ReviewItem';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import {
@@ -26,6 +39,7 @@ import {
 import { generateBuyerAssistAction } from '@/lib/server/ai-platform-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { getProjectViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { logServerError } from '@/lib/server/logger';
 import {
@@ -39,18 +53,11 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-type ProjectView = Extract<Awaited<ReturnType<typeof getProject>>, { status: 'ok' }> & {
+type ProjectOk = Extract<Awaited<ReturnType<typeof getProject>>, { status: 'ok' }>;
+type ProjectView = ProjectOk & {
   statusLabel: ProjectStatus;
+  source?: 'nest' | 'bff';
 };
-
-function previewText(value: string, emptyLabel: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return emptyLabel;
-  }
-  const firstLine = trimmed.split(/\n/)[0]?.trim() ?? trimmed;
-  return firstLine.length > 120 ? `${firstLine.slice(0, 119).trimEnd()}…` : firstLine;
-}
 
 function kindLabelKey(kind: string):
   | 'kindConfirmed'
@@ -73,12 +80,25 @@ function isAnalysisItemKind(value: string): value is AnalysisItemKind {
     || value === 'risk';
 }
 
+function decisionLabelKey(decision: string): 'decisionPending' | 'decisionAccepted' | 'decisionRejected' {
+  if (decision === 'accepted') return 'decisionAccepted';
+  if (decision === 'rejected') return 'decisionRejected';
+  return 'decisionPending';
+}
+
+function formatCreatedAt(value: Date | string | null | undefined, locale: string): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
+}
+
 export default async function ProjectPage({
   params,
   searchParams
 }: {
   params: Promise<{ locale: string; projectId: string }>;
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; tab?: string }>;
 }) {
   const { locale, projectId } = await params;
   setRequestLocale(locale);
@@ -104,14 +124,30 @@ export default async function ProjectPage({
     throw new Error('Unauthenticated.');
   }
 
-  let result: Awaited<ReturnType<typeof getProject>> | { status: 'unavailable' };
+  let result: ProjectOk | { status: 'unavailable' | 'forbidden' | 'not_found' };
+  let resultSource: 'nest' | 'bff' = 'bff';
   try {
-    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-    result = await getProject(database, {
-      userId: access.userId,
-      organizationId: access.organizationId,
-      projectId
-    });
+    const nest = await getProjectViaMarketplaceApi({ projectId });
+    if (nest.status === 'ok') {
+      result = {
+        status: 'ok',
+        project: nest.project,
+        drafts: nest.drafts,
+        unassignedDrafts: nest.unassignedDrafts,
+        latestAnalysis: nest.latestAnalysis as ProjectOk['latestAnalysis'],
+        requirements: nest.requirements as ProjectOk['requirements']
+      };
+      resultSource = 'nest';
+    } else if (nest.status === 'forbidden' || nest.status === 'not_found') {
+      result = { status: nest.status };
+    } else {
+      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+      result = await getProject(database, {
+        userId: access.userId,
+        organizationId: access.organizationId,
+        projectId
+      });
+    }
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.read_failed', 'projects', error);
@@ -128,6 +164,7 @@ export default async function ProjectPage({
         userEmail={identity.userEmail}
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
+        hero={false}
       >
         <p className="error auth-alert" role="alert">{t('connectionHint')}</p>
       </DashboardShell>
@@ -143,6 +180,7 @@ export default async function ProjectPage({
         userEmail={identity.userEmail}
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
+        hero={false}
       >
         <Link className="button primary" href="/account">{t('openAccount')}</Link>
       </DashboardShell>
@@ -156,7 +194,7 @@ export default async function ProjectPage({
     notFound();
   }
 
-  const view: ProjectView = { ...result, statusLabel };
+  const view: ProjectView = { ...result, statusLabel, source: resultSource };
   const transitions = nextProjectStatuses(view.statusLabel).filter(
     (status) => status !== 'submitted' && status !== 'active' && status !== 'draft'
   );
@@ -166,10 +204,16 @@ export default async function ProjectPage({
   const pendingCount = reviewItems.filter((item) => item.decision === 'pending').length;
   const canSubmit = canSubmitProject(view.statusLabel);
   const canEdit = canEditProjectBrief(view.statusLabel);
+  const changeRequestOnly = buyerMustUseChangeRequestFlow(view.statusLabel);
   const suggestedCategory = analysis?.analysis.suggestedCategorySlug
     ? localizeCategory(tLabels, analysis.analysis.suggestedCategorySlug)
     : null;
   const requirements = view.requirements ?? [];
+  const createdLabel = formatCreatedAt(
+    'createdAt' in view.project ? (view.project.createdAt as Date | string | null) : null,
+    locale
+  );
+  const projectRef = shortProjectId(view.project.id);
 
   type BuyerAssistSnapshot = {
     headline?: string;
@@ -192,76 +236,273 @@ export default async function ProjectPage({
     buyerAssist = null;
   }
 
-  return (
-    <DashboardShell
-      area="customer"
-      title={view.project.name}
-      lede={t('detailLedeSimple')}
-      userName={identity.userName}
-      userEmail={identity.userEmail}
-      organizationName={identity.organizationName}
-      unreadNotificationCount={identity.unreadNotificationCount}
-    >
-      <FormMessage error={query.error} notice={query.notice} />
+  const requestedTab = query.tab;
+  const initialTab: ProjectWorkspaceTabId =
+    requestedTab === 'overview'
+    || requestedTab === 'requirements'
+    || requestedTab === 'analysis'
+    || requestedTab === 'review'
+    || requestedTab === 'documents'
+      ? requestedTab
+      : view.statusLabel === 'awaiting_review' && pendingCount > 0
+        ? 'review'
+        : requirements.length > 0
+          ? 'requirements'
+          : 'overview';
 
-      <section className="dash-panel">
-        <h2>{t('buyerAssistTitle')}</h2>
-        <p className="notice">{t('buyerAssistNotice')}</p>
-        <form action={generateBuyerAssistAction}>
-          <input type="hidden" name="projectId" value={view.project.id} />
-          <button className="ghost" type="submit">{t('buyerAssistRefresh')}</button>
-        </form>
+  const overviewPanel = (
+    <div className="pw-stack">
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('objective')}</h2>
+        </div>
+        <ExpandableText
+          text={view.project.objective}
+          limit={320}
+          expandLabel={t('showMore')}
+          collapseLabel={t('showLess')}
+          className="pw-body"
+        />
+      </section>
+
+      {(view.project.budget.trim() || view.project.deadline.trim()) ? (
+        <section className="pw-facts" aria-label={t('briefOverview')}>
+          {view.project.budget.trim() ? (
+            <div className="pw-fact">
+              <span className="pw-fact-label">{t('budgetFull')}</span>
+              <ExpandableText
+                text={view.project.budget}
+                limit={160}
+                expandLabel={t('showMore')}
+                collapseLabel={t('showLess')}
+                className="pw-fact-value"
+              />
+            </div>
+          ) : null}
+          {view.project.deadline.trim() ? (
+            <div className="pw-fact">
+              <span className="pw-fact-label">{t('deadlineFull')}</span>
+              <ExpandableText
+                text={view.project.deadline}
+                limit={160}
+                expandLabel={t('showMore')}
+                collapseLabel={t('showLess')}
+                className="pw-fact-value"
+              />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section className="pw-block is-soft">
+        <div className="pw-block-head">
+          <h2>{t('buyerAssistTitle')}</h2>
+          <form action={generateBuyerAssistAction}>
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <button className="ghost" type="submit">{t('buyerAssistRefresh')}</button>
+          </form>
+        </div>
+        <p className="pw-muted">{t('buyerAssistNotice')}</p>
         {buyerAssist ? (
-          <>
-            <p className="muted">{t('buyerAssistAdapter', { adapter: buyerAssist.adapter ?? 'deterministic_dev' })}</p>
-            <h3>{buyerAssist.headline}</h3>
-            <p className="notice">{buyerAssist.honesty}</p>
-            <ul className="summary-list">
-              {(buyerAssist.nextSteps ?? []).map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ul>
+          <div className="pw-assist">
+            <p className="pw-muted">
+              {t('buyerAssistAdapter', { adapter: buyerAssist.adapter ?? 'deterministic_dev' })}
+            </p>
+            {buyerAssist.headline ? <h3 className="pw-assist-title">{buyerAssist.headline}</h3> : null}
+            {buyerAssist.honesty ? <p className="pw-muted">{buyerAssist.honesty}</p> : null}
+            {(buyerAssist.nextSteps ?? []).length > 0 ? (
+              <ul className="pw-bullet-list">
+                {(buyerAssist.nextSteps ?? []).map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ul>
+            ) : null}
             {(buyerAssist.risksToWatch ?? []).length > 0 ? (
-              <ul className="summary-list">
+              <ul className="pw-bullet-list is-warn">
                 {(buyerAssist.risksToWatch ?? []).map((risk) => (
                   <li key={risk}>{risk}</li>
                 ))}
               </ul>
             ) : null}
-          </>
+          </div>
         ) : null}
       </section>
+    </div>
+  );
 
-      <section className="dash-metrics" aria-label={t('status')}>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('status')}</p>
-          <p className={`dash-metric-pill ${view.statusLabel === 'draft' ? 'is-warn' : 'is-ok'}`}>
-            {projectStatusLabel(tLabels, view.statusLabel)}
-          </p>
-          <p className="dash-metric-hint">{t(nextHintKey(view.statusLabel))}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('budget')}</p>
-          <p className="dash-metric-preview">{previewText(view.project.budget, t('notSet'))}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('deadline')}</p>
-          <p className="dash-metric-preview">{previewText(view.project.deadline, t('notSet'))}</p>
-        </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('completeness')}</p>
-          <p className="dash-metric-value">
-            {analysis ? `${analysis.analysis.completenessScore}%` : '—'}
-          </p>
-        </article>
+  const requirementsPanel = (
+    <div className="pw-stack">
+      <div className="pw-block-head">
+        <div>
+          <h2>{t('projectPackHeading')}</h2>
+          <p className="pw-muted">{t('projectPackCopy')}</p>
+        </div>
+        <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
+          {t('openRecommendations')}
+        </Link>
+      </div>
+      {requirements.length === 0 ? (
+        <p className="notice">{t('projectPackEmpty')}</p>
+      ) : (
+        <ul className="pw-req-list">
+          {requirements.map((requirement) => {
+            const category = requirement.categorySlug
+              ? localizeCategory(tLabels, requirement.categorySlug)
+              : requirement.title;
+            const statusText = requirementStatusLabel(tLabels, requirement.status);
+            const reason = requirement.reason?.trim() || requirement.description?.trim() || '';
+            return (
+              <RequirementRow
+                key={requirement.id}
+                title={category}
+                meta={[statusText, requirement.title !== category ? requirement.title : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+                statusPill={requirement.opportunityStatus ? (
+                  <span className={`ops-status-pill is-${requirement.opportunityStatus === 'published' ? 'ok' : 'warn'}`}>
+                    {opportunityStatusLabel(tLabels, requirement.opportunityStatus)}
+                  </span>
+                ) : undefined}
+                preview={previewLine(reason)}
+                expandLabel={t('showMore')}
+                collapseLabel={t('showLess')}
+                details={(
+                  <>
+                    {reason ? <p className="pw-body">{reason}</p> : null}
+                    {requirement.clarificationQuestion && !requirement.clarificationAnswer ? (
+                      <p className="notice">
+                        {t('clarificationPending')}
+                        {' '}
+                        <Link href={`/clarifications?projectId=${view.project.id}`}>{t('answerClarification')}</Link>
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              />
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+
+  const analysisPanel = analysis ? (
+    <div className="pw-stack">
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('analysisHeading')}</h2>
+        </div>
+        <p className="pw-body">{analysis.analysis.summary}</p>
+        <dl className="pw-meta-grid">
+          <div>
+            <dt>{t('adapter')}</dt>
+            <dd>{analysis.analysis.adapter}</dd>
+          </div>
+          <div>
+            <dt>{t('completeness')}</dt>
+            <dd>{analysis.analysis.completenessScore}%</dd>
+          </div>
+          {suggestedCategory ? (
+            <div>
+              <dt>{t('suggestedCategory')}</dt>
+              <dd>{suggestedCategory}</dd>
+            </div>
+          ) : null}
+        </dl>
       </section>
 
-      {canEdit || canSubmit ? (
+      {confirmedItems.length > 0 ? (
+        <section className="pw-block">
+          <div className="pw-block-head">
+            <h2>{t('analysisConfirmedHeading')}</h2>
+            <span className="pw-count">{confirmedItems.length}</span>
+          </div>
+          <dl className="pw-field-list">
+            {confirmedItems.map((item) => {
+              const split = splitLabeledContent(item.content);
+              const value = split?.value ?? presentAnalysisItemContent(item.content);
+              return (
+                <div key={item.id} className="pw-field-row">
+                  <dt>
+                    <span>{split?.label ?? t(kindLabelKey(item.kind))}</span>
+                    <span className={`analysis-decision is-${item.decision}`}>
+                      {t(decisionLabelKey(item.decision))}
+                    </span>
+                  </dt>
+                  <dd>
+                    <ExpandableText
+                      text={value}
+                      limit={160}
+                      expandLabel={t('showMore')}
+                      collapseLabel={t('showLess')}
+                      className="pw-field-value"
+                    />
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ) : null}
+    </div>
+  ) : (
+    <p className="notice">{t('noAnalysis')}</p>
+  );
+
+  const reviewPanel = (
+    <div className="pw-stack">
+      <div className="pw-block-head">
+        <div>
+          <h2>{t('analysisReviewHeading')}</h2>
+          <p className="pw-muted">{t('analysisReviewCopy')}</p>
+        </div>
+        {pendingCount > 0 ? (
+          <span className="pw-count is-warn">{t('pendingCount', { count: pendingCount })}</span>
+        ) : null}
+      </div>
+
+      {reviewItems.length === 0 ? (
+        <p className="notice">{t('reviewEmpty')}</p>
+      ) : (
+        <ul className="pw-review-list">
+          {reviewItems.map((item) => (
+            <ReviewItem
+              key={item.id}
+              kindLabel={t(kindLabelKey(item.kind))}
+              decisionLabel={t(decisionLabelKey(item.decision))}
+              decision={item.decision}
+              content={presentAnalysisItemContent(item.content)}
+              expandLabel={t('showMore')}
+              collapseLabel={t('showLess')}
+              actions={view.statusLabel === 'awaiting_review' && item.decision === 'pending' ? (
+                <>
+                  <form action={decideAnalysisItemAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <input type="hidden" name="itemId" value={item.id} />
+                    <input type="hidden" name="decision" value="accepted" />
+                    <button className="primary" type="submit">{t('accept')}</button>
+                  </form>
+                  <form action={decideAnalysisItemAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <input type="hidden" name="itemId" value={item.id} />
+                    <input type="hidden" name="decision" value="rejected" />
+                    <button className="ghost" type="submit">{t('reject')}</button>
+                  </form>
+                </>
+              ) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+
+      {view.statusLabel === 'awaiting_review' ? (
         <section className="dash-action-banner">
           <div>
             <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-            <h2 className="dash-action-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
-            <p className="dash-action-copy">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
+            <h2 className="dash-action-title">{t('approveAnalysis')}</h2>
+            <p className="dash-action-copy">
+              {t('approveHint')} ({t('pendingCount', { count: pendingCount })})
+            </p>
           </div>
           <div className="dash-action-buttons">
             {canEdit ? (
@@ -269,179 +510,53 @@ export default async function ProjectPage({
                 {t('editBrief')}
               </Link>
             ) : null}
-            {canSubmit ? (
-              <form action={submitProjectAnalysisAction}>
-                <input type="hidden" name="projectId" value={view.project.id} />
-                <button className="primary" type="submit">{t('submitAnalysis')}</button>
-              </form>
-            ) : null}
+            <form action={approveAnalysisAction}>
+              <input type="hidden" name="projectId" value={view.project.id} />
+              <button className="primary" type="submit">{t('approveAnalysis')}</button>
+            </form>
           </div>
         </section>
       ) : null}
+    </div>
+  );
 
-      <section className="dash-panel">
-        <h2 className="dash-panel-title">{t('objective')}</h2>
-        <p className="project-objective">{view.project.objective}</p>
-      </section>
-
-      {(view.project.budget.trim() || view.project.deadline.trim()) ? (
-        <section className="brief-overview" aria-label={t('briefOverview')}>
-          {view.project.budget.trim() ? (
-            <article className="brief-overview-card">
-              <h3>{t('budgetFull')}</h3>
-              <p className="project-objective">{view.project.budget}</p>
-            </article>
-          ) : null}
-          {view.project.deadline.trim() ? (
-            <article className="brief-overview-card">
-              <h3>{t('deadlineFull')}</h3>
-              <p className="project-objective">{view.project.deadline}</p>
-            </article>
-          ) : null}
-        </section>
-      ) : null}
-
-      <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('projectPackHeading')}</h2>
-          <p>{t('projectPackCopy')}</p>
+  const documentsPanel = (
+    <div className="pw-stack">
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('attachedDrafts')}</h2>
         </div>
-        {requirements.length === 0 ? (
-          <p className="notice">{t('projectPackEmpty')}</p>
+        {view.drafts.length === 0 ? (
+          <p className="notice">{t('noDrafts')}</p>
         ) : (
-          <ul className="ops-card-list">
-            {requirements.map((requirement) => (
-              <li key={requirement.id} className="ops-mini-card">
-                <div className="ops-work-card-head">
-                  <div>
-                    <strong>
-                      {requirement.categorySlug
-                        ? localizeCategory(tLabels, requirement.categorySlug)
-                        : requirement.title}
-                    </strong>
-                    <p className="ops-work-meta">
-                      {requirementStatusLabel(tLabels, requirement.status)}
-                      {requirement.categorySlug
-                        ? ` · ${localizeCategory(tLabels, requirement.categorySlug)}`
-                        : ''}
-                    </p>
-                  </div>
-                  {requirement.opportunityStatus ? (
-                    <span className={`ops-status-pill is-${requirement.opportunityStatus === 'published' ? 'ok' : 'warn'}`}>
-                      {opportunityStatusLabel(tLabels, requirement.opportunityStatus)}
-                    </span>
-                  ) : null}
+          <ul className="pw-doc-list">
+            {view.drafts.map((draft) => (
+              <li key={draft.id} className="pw-doc-row">
+                <div>
+                  <strong className="pw-doc-status">{draft.status}</strong>
+                  <p className="pw-muted">{previewLine(draft.customerObjective, 140)}</p>
                 </div>
-                <p>{requirement.reason}</p>
-                {requirement.clarificationQuestion && !requirement.clarificationAnswer ? (
-                  <p className="notice">
-                    {t('clarificationPending')}
-                    {' '}
-                    <Link href={`/clarifications?projectId=${view.project.id}`}>{t('answerClarification')}</Link>
-                  </p>
-                ) : null}
               </li>
             ))}
           </ul>
         )}
-        <div className="dash-action-buttons">
-          <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
-            {t('openRecommendations')}
-          </Link>
-        </div>
+
+        {view.unassignedDrafts.length > 0 && view.statusLabel === 'draft' ? (
+          <form action={attachDraftAction} className="dash-invite-form pw-attach-form">
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <label className="field">
+              <span>{t('attachDraftLabel')}</span>
+              <select name="draftId" required defaultValue="">
+                <option value="" disabled>{t('chooseDraft')}</option>
+                {view.unassignedDrafts.map((draft) => (
+                  <option key={draft.id} value={draft.id}>{draft.customerObjective}</option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" type="submit">{t('attachDraft')}</button>
+          </form>
+        ) : null}
       </section>
-
-      {analysis ? (
-        <section className="dash-section">
-          <div className="dash-section-head">
-            <h2>{t('analysisHeading')}</h2>
-            <p>{analysis.analysis.summary}</p>
-          </div>
-
-          <div className="analysis-meta">
-            <span>{t('adapter')}: {analysis.analysis.adapter}</span>
-            {suggestedCategory ? (
-              <span>{t('suggestedCategory')}: {suggestedCategory}</span>
-            ) : null}
-          </div>
-
-          {confirmedItems.length > 0 ? (
-            <div className="analysis-block">
-              <h3 className="analysis-block-title">{t('analysisConfirmedHeading')}</h3>
-              <div className="analysis-grid">
-                {confirmedItems.map((item) => (
-                  <article key={item.id} className={`analysis-card kind-${item.kind}`}>
-                    <div className="analysis-card-head">
-                      <span className="analysis-kind">{t(kindLabelKey(item.kind))}</span>
-                      <span className={`analysis-decision is-${item.decision}`}>{item.decision}</span>
-                    </div>
-                    <p className="analysis-content">{item.content}</p>
-                  </article>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {reviewItems.length > 0 ? (
-            <div className="analysis-block">
-              <h3 className="analysis-block-title">{t('analysisReviewHeading')}</h3>
-              <p className="analysis-block-copy">{t('analysisReviewCopy')}</p>
-              <div className="analysis-grid">
-                {reviewItems.map((item) => (
-                  <article key={item.id} className={`analysis-card kind-${item.kind}`}>
-                    <div className="analysis-card-head">
-                      <span className="analysis-kind">{t(kindLabelKey(item.kind))}</span>
-                      <span className={`analysis-decision is-${item.decision}`}>{item.decision}</span>
-                    </div>
-                    <p className="analysis-content">{item.content}</p>
-                    {view.statusLabel === 'awaiting_review' && item.decision === 'pending' ? (
-                      <div className="dash-action-buttons">
-                        <form action={decideAnalysisItemAction}>
-                          <input type="hidden" name="projectId" value={view.project.id} />
-                          <input type="hidden" name="itemId" value={item.id} />
-                          <input type="hidden" name="decision" value="accepted" />
-                          <button className="primary" type="submit">{t('accept')}</button>
-                        </form>
-                        <form action={decideAnalysisItemAction}>
-                          <input type="hidden" name="projectId" value={view.project.id} />
-                          <input type="hidden" name="itemId" value={item.id} />
-                          <input type="hidden" name="decision" value="rejected" />
-                          <button className="ghost" type="submit">{t('reject')}</button>
-                        </form>
-                      </div>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {view.statusLabel === 'awaiting_review' ? (
-            <section className="dash-action-banner">
-              <div>
-                <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-                <h2 className="dash-action-title">{t('approveAnalysis')}</h2>
-                <p className="dash-action-copy">
-                  {t('approveHint')} ({t('pendingCount', { count: pendingCount })})
-                </p>
-              </div>
-              <div className="dash-action-buttons">
-                {canEdit ? (
-                  <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
-                    {t('editBrief')}
-                  </Link>
-                ) : null}
-                <form action={approveAnalysisAction}>
-                  <input type="hidden" name="projectId" value={view.project.id} />
-                  <button className="primary" type="submit">{t('approveAnalysis')}</button>
-                </form>
-              </div>
-            </section>
-          ) : null}
-        </section>
-      ) : (
-        <p className="notice">{t('noAnalysis')}</p>
-      )}
 
       {transitions.length > 0 ? (
         <details className="dash-advanced">
@@ -461,47 +576,228 @@ export default async function ProjectPage({
           </div>
         </details>
       ) : null}
+    </div>
+  );
 
-      <section className="dash-panel">
-        <h2 className="dash-panel-title">{t('attachedDrafts')}</h2>
-        {view.drafts.length === 0 ? (
-          <p className="notice">{t('noDrafts')}</p>
-        ) : (
-          <ul className="dash-member-list">
-            {view.drafts.map((draft) => (
-              <li key={draft.id}>
-                <strong>{draft.status}</strong>
-                <span>{draft.customerObjective}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+  return (
+    <DashboardShell
+      area="customer"
+      title={view.project.name}
+      lede={t('detailLedeSimple')}
+      userName={identity.userName}
+      userEmail={identity.userEmail}
+      organizationName={identity.organizationName}
+      unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
+      pageHead={false}
+    >
+      <div className="pw">
+        <FormMessage error={query.error} notice={query.notice} />
 
-        {view.unassignedDrafts.length > 0 && view.statusLabel === 'draft' ? (
-          <form action={attachDraftAction} className="dash-invite-form" style={{ marginTop: '1rem' }}>
-            <input type="hidden" name="projectId" value={view.project.id} />
-            <label className="field">
-              <span>{t('attachDraftLabel')}</span>
-              <select name="draftId" required defaultValue="">
-                <option value="" disabled>{t('chooseDraft')}</option>
-                {view.unassignedDrafts.map((draft) => (
-                  <option key={draft.id} value={draft.id}>{draft.customerObjective}</option>
-                ))}
-              </select>
-            </label>
-            <button className="primary" type="submit">{t('attachDraft')}</button>
-          </form>
+        {changeRequestOnly ? (
+          <p className="notice" role="status">
+            {t('changeRequestPolicy')}{' '}
+            <Link href={`/clarifications?projectId=${view.project.id}`}>{t('openClarifications')}</Link>
+            {' · '}
+            <Link href="/support/new">{t('openSupport')}</Link>
+          </p>
         ) : null}
-      </section>
 
-      <div className="dash-action-buttons">
-        <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
-          {t('viewRecommendations')}
-        </Link>
-        <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
-          {t('supportTicket')}
-        </Link>
-        <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
+        <header className="pw-header">
+          <div className="pw-header-main">
+            <div className="pw-header-kicker">
+              <span className={`pw-status is-${view.statusLabel === 'draft' ? 'warn' : 'ok'}`}>
+                {projectStatusLabel(tLabels, view.statusLabel)}
+              </span>
+              <span className="pw-ref">#{projectRef}</span>
+              {identity.organizationName ? (
+                <span className="pw-org">{identity.organizationName}</span>
+              ) : null}
+              {createdLabel ? <span className="pw-created">{createdLabel}</span> : null}
+              {suggestedCategory ? <span className="pw-category">{suggestedCategory}</span> : null}
+            </div>
+            <h1 className="pw-title">{view.project.name}</h1>
+            <p className="pw-lede">{t('detailLedeSimple')}</p>
+          </div>
+          <div className="pw-header-actions">
+            {canEdit ? (
+              <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
+                {t('editBrief')}
+              </Link>
+            ) : null}
+            {canSubmit ? (
+              <form action={submitProjectAnalysisAction}>
+                <input type="hidden" name="projectId" value={view.project.id} />
+                <button className="primary" type="submit">{t('submitAnalysis')}</button>
+              </form>
+            ) : null}
+            {view.statusLabel === 'awaiting_review' ? (
+              <form action={approveAnalysisAction}>
+                <input type="hidden" name="projectId" value={view.project.id} />
+                <button className="primary" type="submit">{t('approveAnalysis')}</button>
+              </form>
+            ) : null}
+            <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
+              {t('viewRecommendations')}
+            </Link>
+          </div>
+        </header>
+
+        <section className="pw-metrics" aria-label={t('status')}>
+          <article className="pw-metric">
+            <span className="pw-metric-label">{t('status')}</span>
+            <strong>{projectStatusLabel(tLabels, view.statusLabel)}</strong>
+            <span className="pw-metric-hint">{t(nextHintKey(view.statusLabel))}</span>
+          </article>
+          <article className="pw-metric">
+            <span className="pw-metric-label">{t('metricRequirements')}</span>
+            <strong>{requirements.length}</strong>
+            <span className="pw-metric-hint">{t('metricRequirementsHint')}</span>
+          </article>
+          <article className="pw-metric">
+            <span className="pw-metric-label">{t('metricReview')}</span>
+            <strong>{pendingCount}</strong>
+            <span className="pw-metric-hint">{t('metricReviewHint')}</span>
+          </article>
+          <article className="pw-metric">
+            <span className="pw-metric-label">{t('completeness')}</span>
+            <strong>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</strong>
+            <span className="pw-metric-hint">
+              {analysis ? analysis.analysis.adapter : t('noAnalysis')}
+            </span>
+          </article>
+        </section>
+
+        {(canEdit || canSubmit) && view.statusLabel === 'draft' ? (
+          <section className="dash-action-banner">
+            <div>
+              <p className="dash-action-kicker">{t('nextStepLabel')}</p>
+              <h2 className="dash-action-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
+              <p className="dash-action-copy">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
+            </div>
+            <div className="dash-action-buttons">
+              {canEdit ? (
+                <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
+                  {t('editBrief')}
+                </Link>
+              ) : null}
+              {canSubmit ? (
+                <form action={submitProjectAnalysisAction}>
+                  <input type="hidden" name="projectId" value={view.project.id} />
+                  <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                </form>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        <div className="pw-layout">
+          <div className="pw-main">
+            <ProjectWorkspaceTabs
+              ariaLabel={t('workspaceTabs')}
+              initialTab={initialTab}
+              tabs={[
+                { id: 'overview', label: t('tabOverview'), panel: overviewPanel },
+                {
+                  id: 'requirements',
+                  label: t('tabRequirements'),
+                  badge: requirements.length || undefined,
+                  panel: requirementsPanel
+                },
+                {
+                  id: 'analysis',
+                  label: t('tabAnalysis'),
+                  badge: confirmedItems.length || undefined,
+                  panel: analysisPanel
+                },
+                {
+                  id: 'review',
+                  label: t('tabReview'),
+                  badge: pendingCount || undefined,
+                  panel: reviewPanel
+                },
+                {
+                  id: 'documents',
+                  label: t('tabDocuments'),
+                  badge: view.drafts.length || undefined,
+                  panel: documentsPanel
+                }
+              ]}
+            />
+          </div>
+
+          <aside className="pw-aside" aria-label={t('asideTitle')}>
+            <section className="pw-aside-card">
+              <h2>{t('asideStatus')}</h2>
+              <p className={`pw-status is-${view.statusLabel === 'draft' ? 'warn' : 'ok'}`}>
+                {projectStatusLabel(tLabels, view.statusLabel)}
+              </p>
+              <p className="pw-muted">{t(nextHintKey(view.statusLabel))}</p>
+            </section>
+
+            {pendingCount > 0 ? (
+              <section className="pw-aside-card is-warn">
+                <h2>{t('asidePendingReview')}</h2>
+                <p className="pw-aside-stat">{pendingCount}</p>
+                <p className="pw-muted">{t('asidePendingReviewCopy')}</p>
+              </section>
+            ) : null}
+
+            <section className="pw-aside-card">
+              <h2>{t('asideActions')}</h2>
+              <div className="pw-aside-actions">
+                {canSubmit ? (
+                  <form action={submitProjectAnalysisAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                  </form>
+                ) : null}
+                {view.statusLabel === 'awaiting_review' ? (
+                  <form action={approveAnalysisAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <button className="primary" type="submit">{t('approveAnalysis')}</button>
+                  </form>
+                ) : null}
+                {canEdit ? (
+                  <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
+                    {t('editBrief')}
+                  </Link>
+                ) : null}
+                <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
+                  {t('viewRecommendations')}
+                </Link>
+                <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
+                  {t('supportTicket')}
+                </Link>
+                <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
+              </div>
+            </section>
+
+            <section className="pw-aside-card is-soft">
+              <h2>{t('asideSnapshot')}</h2>
+              <dl className="pw-aside-dl">
+                <div>
+                  <dt>{t('metricRequirements')}</dt>
+                  <dd>{requirements.length}</dd>
+                </div>
+                <div>
+                  <dt>{t('completeness')}</dt>
+                  <dd>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</dd>
+                </div>
+                <div>
+                  <dt>{t('attachedDrafts')}</dt>
+                  <dd>{view.drafts.length}</dd>
+                </div>
+                {suggestedCategory ? (
+                  <div>
+                    <dt>{t('suggestedCategory')}</dt>
+                    <dd>{suggestedCategory}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+          </aside>
+        </div>
       </div>
     </DashboardShell>
   );

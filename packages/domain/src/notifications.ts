@@ -3,6 +3,7 @@ export const notificationKinds = [
   'opportunity_published',
   'proposal_submitted',
   'proposal_shortlisted',
+  'proposal_withdrawn',
   'negotiation_message',
   'negotiation_closed',
   'requirement_clarification',

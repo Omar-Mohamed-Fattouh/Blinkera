@@ -152,9 +152,11 @@ export async function runDiscoveryTurn(
               completeness: baseline.completeness,
               deterministicNext: baseline.nextQuestion,
               rules: [
-                'Prefer the deterministic next question id when still missing essentials.',
-                'You may rephrase the prompt for clarity in the user language.',
-                'Do not invent facts.'
+                'Prefer the deterministic next question when present (including clarify_* follow-ups).',
+                'You may rephrase the prompt for clarity in the buyer language (EN or AR).',
+                'Keep asking while completeness.stage is DISCOVERY_IN_PROGRESS or NEEDS_CLARIFICATION.',
+                'Only set nextQuestion null when stage is BLUEPRINT_READY_FOR_REVIEW.',
+                'Do not invent facts, prices, suppliers, or profits.'
               ]
             })
           }
@@ -215,7 +217,10 @@ export async function runDiscoveryTurn(
       fallbackReason: null,
       promptVersion: baseline.promptVersion,
       summary: parsed.data.summary,
-      nextQuestion: baseline.completeness.missingEssentialQuestionIds.length === 0 ? null : (nextQuestion ?? baseline.nextQuestion),
+      // Keep asking past essentials while clarity gaps / vague answers remain.
+      nextQuestion: baseline.completeness.stage === 'BLUEPRINT_READY_FOR_REVIEW'
+        ? null
+        : (nextQuestion ?? baseline.nextQuestion),
       completeness: baseline.completeness,
       answers
     };

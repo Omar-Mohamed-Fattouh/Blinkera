@@ -18,6 +18,7 @@ import {
 } from '@blinkera/database/conversations';
 import { recordCommercialAuditEvent } from '@blinkera/database/commercial-audit';
 import { upsertBuyerProfile } from '@blinkera/database/buyer-profiles';
+import { upsertUserProfile } from '@blinkera/database/user-profiles';
 import {
   createCommerceTransactionFromAgreement,
   transitionCommerceTransaction,
@@ -315,6 +316,99 @@ export async function saveBuyerProfileAction(formData: FormData) {
     location: String(formData.get('location') ?? ''),
     businessDescription: String(formData.get('businessDescription') ?? '')
   });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/account/company-profile', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage('/account/company-profile', 'notice', 'flash.profileSaved');
+}
+
+const AVATAR_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const AVATAR_MAX_BYTES = 2_097_152;
+
+function resolveAvatarMime(file: File): { mime: string; ext: 'jpg' | 'png' | 'webp' } | null {
+  const named = file.name.trim().toLowerCase();
+  const fromName = named.endsWith('.png')
+    ? { mime: 'image/png', ext: 'png' as const }
+    : named.endsWith('.webp')
+      ? { mime: 'image/webp', ext: 'webp' as const }
+      : named.endsWith('.jpg') || named.endsWith('.jpeg')
+        ? { mime: 'image/jpeg', ext: 'jpg' as const }
+        : null;
+  const rawType = file.type.trim().toLowerCase();
+  if (rawType === 'image/jpg' || rawType === 'image/jpeg') {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  if (rawType === 'image/png') {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (rawType === 'image/webp') {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  // Windows / some browsers leave type empty — fall back to extension.
+  if (!rawType && fromName && AVATAR_MIME.has(fromName.mime)) {
+    return fromName;
+  }
+  return null;
+}
+
+export async function saveUserProfileAction(formData: FormData) {
+  const access = await requireUser();
+  const name = String(formData.get('name') ?? '');
+  let image: string | null | undefined;
+  let avatarStorageKey: string | null | undefined;
+
+  const uploaded = formData.get('avatar');
+  const file = uploaded instanceof File && uploaded.size > 0 ? uploaded : null;
+  if (file) {
+    const resolved = resolveAvatarMime(file);
+    if (!resolved) {
+      await redirectWithMessage('/account/profile', 'error', 'flash.avatarInvalidType');
+      return;
+    }
+    if (file.size > AVATAR_MAX_BYTES) {
+      await redirectWithMessage('/account/profile', 'error', 'flash.avatarTooLarge');
+      return;
+    }
+    const storageKey = `profile-avatars/${access.userId}/${crypto.randomUUID()}.${resolved.ext}`;
+    const { createLocalAttachmentStore } = await import('@/lib/server/local-attachment-store');
+    const store = createLocalAttachmentStore();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const put = await store.put({
+      storageKey,
+      bytes,
+      mimeType: resolved.mime,
+      fileName: file.name || `avatar.${resolved.ext}`
+    });
+    if (put.status !== 'ok') {
+      await redirectWithMessage('/account/profile', 'error', 'flash.attachmentStoreUnavailable');
+      return;
+    }
+    avatarStorageKey = storageKey;
+    image = `/api/account/avatar?v=${Date.now()}`;
+  }
+
+  const result = await upsertUserProfile(db(), {
+    userId: access.userId,
+    name,
+    phone: String(formData.get('phone') ?? ''),
+    phoneSecondary: String(formData.get('phoneSecondary') ?? ''),
+    addressLine1: String(formData.get('addressLine1') ?? ''),
+    addressLine2: String(formData.get('addressLine2') ?? ''),
+    city: String(formData.get('city') ?? ''),
+    region: String(formData.get('region') ?? ''),
+    postalCode: String(formData.get('postalCode') ?? ''),
+    country: String(formData.get('country') ?? ''),
+    jobTitle: String(formData.get('jobTitle') ?? ''),
+    bio: String(formData.get('bio') ?? ''),
+    image,
+    avatarStorageKey
+  });
+
+  if (result.status === 'invalid') {
+    await redirectWithMessage('/account/profile', 'error', 'flash.profileNameInvalid');
+    return;
+  }
   if (result.status !== 'ok') {
     await redirectWithMessage('/account/profile', 'error', 'flash.actionFailed');
     return;

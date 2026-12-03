@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessDiscoveryCompleteness,
+  isVagueDiscoveryAnswer,
   selectNextDiscoveryQuestion,
   type DiscoveryAnswer
 } from '../packages/domain/src/business-discovery';
@@ -82,7 +83,23 @@ describe('AI business discovery foundation', () => {
         dimension: 'scope',
         questionId: 'scope_make_or_buy',
         question: 'make',
-        answer: 'Manufacture',
+        answer: 'Hire builders/providers',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'scope',
+        questionId: 'scope_apparel_moq',
+        question: 'moq',
+        answer: 'Need samples first',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'risk',
+        questionId: 'clarity_unknowns_open',
+        question: 'unknowns',
+        answer: 'I need help choosing a reliable local factory and understanding licensing.',
         skipped: false,
         source: 'customer_confirmed'
       }
@@ -120,6 +137,98 @@ describe('AI business discovery foundation', () => {
     expect(approved.status).toBe('ok');
     expect(approved.blueprint.completeness.stage).toBe('APPROVED_BY_BUYER');
     expect(approved.blueprint.operationalNeeds.every((need) => need.decision === 'accepted')).toBe(true);
+  });
+
+  it('keeps asking a confused furniture-factory founder until facility/equipment clarity exists', () => {
+    const idea = 'عايز أفتح مصنع أثاث ومعايا 4 مليون ومحتاج مكن وخشب ومكان';
+    expect(isVagueDiscoveryAnswer('مش عارف')).toBe(true);
+    expect(isVagueDiscoveryAnswer('Need CNC routers and edge banders for cabinets')).toBe(false);
+
+    const first = selectNextDiscoveryQuestion({ idea, answers: [] });
+    expect(first).not.toBeNull();
+
+    const essentials: DiscoveryAnswer[] = [
+      {
+        dimension: 'goal',
+        questionId: 'goal_outcome',
+        question: 'goal',
+        answer: 'Open a furniture factory',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'situation',
+        questionId: 'situation_new_or_existing',
+        question: 'situation',
+        answer: 'Brand new',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'financial',
+        questionId: 'financial_budget',
+        question: 'budget',
+        answer: 'EGP 4000000',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'location',
+        questionId: 'location_ops',
+        question: 'location',
+        answer: 'Cairo',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'scope',
+        questionId: 'scope_offer',
+        question: 'offer',
+        answer: 'Residential furniture',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'scope',
+        questionId: 'scope_make_or_buy',
+        question: 'make',
+        answer: 'Manufacture',
+        skipped: false,
+        source: 'customer_confirmed'
+      }
+    ];
+
+    const mid = assessDiscoveryCompleteness({ idea, answers: essentials });
+    expect(mid.stage).toBe('NEEDS_CLARIFICATION');
+    expect(mid.missingClarityQuestionIds.length).toBeGreaterThan(0);
+
+    const next = selectNextDiscoveryQuestion({ idea, answers: essentials });
+    expect(next?.id).toMatch(/scope_factory_|financial_budget_split|clarity_unknowns/);
+
+    // Short location answers are treated as vague and must be clarified before moving on.
+    const vagueLocation = selectNextDiscoveryQuestion({
+      idea,
+      answers: essentials.map((row) => (
+        row.questionId === 'location_ops'
+          ? { ...row, answer: 'مش عارف' }
+          : row
+      ))
+    });
+    expect(vagueLocation?.id).toBe('clarify_location_ops');
+
+    const vagueFacility = [
+      ...essentials,
+      {
+        dimension: 'constraints' as const,
+        questionId: 'scope_factory_facility',
+        question: 'facility',
+        answer: 'مش عارف',
+        skipped: false,
+        source: 'customer_confirmed' as const
+      }
+    ];
+    const followUp = selectNextDiscoveryQuestion({ idea, answers: vagueFacility });
+    expect(followUp?.id).toBe('clarify_scope_factory_facility');
   });
 
   it('surfaces topic-tagged discovery questions only when relevant', () => {

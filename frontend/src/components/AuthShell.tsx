@@ -1,13 +1,8 @@
-import { headers } from 'next/headers';
 import { getTranslations } from 'next-intl/server';
-import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
-import { getDatabase } from '@blinkera/database';
-import { countUnreadNotifications } from '@blinkera/database/notifications';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { workspaceLabels, type WorkspaceArea } from '@/components/workspace';
-import { getAuth } from '@/lib/server/auth';
-import { logServerError } from '@/lib/server/logger';
+import { readDashboardIdentity } from '@/lib/server/dashboard';
 
 export async function AuthShell({
   title,
@@ -27,34 +22,8 @@ export async function AuthShell({
   panel?: 'login' | 'register' | 'join' | 'none';
 }) {
   const tWorkspace = await getTranslations('Workspace');
-  let signedIn = false;
-  let activeOrganizationName: string | null = null;
-  let unreadNotificationCount = 0;
-
-  if (readAuthEnvironment(process.env).status === 'configured') {
-    try {
-      const requestHeaders = await headers();
-      const session = await getAuth().api.getSession({ headers: requestHeaders });
-      if (session) {
-        signedIn = true;
-        if (session.session.activeOrganizationId) {
-          const organizations = await getAuth().api.listOrganizations({ headers: requestHeaders });
-          activeOrganizationName =
-            organizations.find((org) => org.id === session.session.activeOrganizationId)?.name ?? null;
-        }
-        try {
-          unreadNotificationCount = await countUnreadNotifications(
-            getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-            { userId: session.user.id }
-          );
-        } catch (error) {
-          logServerError('notifications.unread_count_failed', area, error);
-        }
-      }
-    } catch {
-      signedIn = false;
-    }
-  }
+  const identity = await readDashboardIdentity();
+  const signedIn = Boolean(identity);
 
   const isAuthStage = area === 'auth' || area === 'ops';
   const isDashboard = layout === 'dashboard';
@@ -64,8 +33,11 @@ export async function AuthShell({
       <SiteHeader
         area={area}
         signedIn={signedIn}
-        activeOrganizationName={activeOrganizationName}
-        unreadNotificationCount={unreadNotificationCount}
+        activeOrganizationName={identity?.organizationName}
+        userName={identity?.userName}
+        userEmail={identity?.userEmail}
+        userImage={identity?.userImage}
+        unreadNotificationCount={identity?.unreadNotificationCount ?? 0}
       />
       <main className={isAuthStage ? 'auth-stage' : isDashboard ? 'hub-page' : 'page'}>
         <section

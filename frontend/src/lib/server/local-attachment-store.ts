@@ -86,11 +86,11 @@ export function createLocalAttachmentStore(): AttachmentStoragePort {
         return { status: 'unavailable', reason: 'Unsafe storage key.' };
       }
       try {
-        const bytes = await readFile(objectPath);
+        const bytes = await readFile(/* turbopackIgnore: true */ objectPath);
         let mimeType = 'application/octet-stream';
         let fileName = path.basename(storageKey);
         try {
-          const meta = JSON.parse(await readFile(`${objectPath}.meta.json`, 'utf8')) as {
+          const meta = JSON.parse(await readFile(/* turbopackIgnore: true */ `${objectPath}.meta.json`, 'utf8')) as {
             mimeType?: string;
             fileName?: string;
           };

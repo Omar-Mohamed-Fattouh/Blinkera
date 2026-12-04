@@ -118,12 +118,12 @@ export function loadBlinkeraLogoAttachment(): AuthEmailAttachment | null {
     resolve(process.cwd(), '../frontend/public/brand/blinkera-mark.png')
   ];
   for (const path of candidates) {
-    if (!existsSync(path)) {
+    if (!existsSync(/* turbopackIgnore: true */ path)) {
       continue;
     }
     return {
       filename: 'blinkera-mark.png',
-      contentBase64: readFileSync(path).toString('base64'),
+      contentBase64: readFileSync(/* turbopackIgnore: true */ path).toString('base64'),
       contentId: LOGO_CONTENT_ID,
       contentType: 'image/png'
     };

@@ -531,11 +531,11 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 
 | Field | Value |
 |---|---|
-| Status | **COMPLETED** (Postgres `stored_attachments`); email delivery via SMTP/local config |
+| Status | **COMPLETED** (local FS); email delivery remains **BLOCKED** |
 | Intent | Persist real attachment bytes under ACL without inventing downloads |
-| Implementation | `@blinkera/domain/attachment-storage` port; bytes in Postgres table `stored_attachments` via `@blinkera/database/stored-attachments`; multipart upload on messages/avatars; download routes serve bytes when present |
+| Implementation | `@blinkera/domain/attachment-storage` port; local FS store via `BLINKERA_ATTACHMENT_ROOT` or `.local-attachments` in non-prod; multipart upload on messages; download route serves bytes when present, otherwise honest metadata |
 | Tests | `tests/attachment-storage.test.ts`; cfm-idor access; domain/web typecheck |
-| Blocked | Optional S3/GCS upgrade path for very large objects |
+| Blocked | Production email provider; S3/GCS production object store (optional upgrade path) |
 
 ### MPP-12 — Platform admin console (BL-014 slice)
 

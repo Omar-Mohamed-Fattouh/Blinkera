@@ -177,7 +177,7 @@ export default async function ConversationPage({
               <button type="submit" className="button ghost">{t('reportMessage')}</button>
             </form>
             {detail.canPost ? (
-              <form action={addAttachmentAction} className="inline-form mt-2">
+              <form action={addAttachmentAction} className="inline-form mt-2" encType="multipart/form-data">
                 <input type="hidden" name="conversationId" value={conversationId} />
                 <input type="hidden" name="messageId" value={message.id} />
                 <input type="file" name="file" required />

@@ -227,7 +227,7 @@ export async function updateProjectAction(formData: FormData) {
       await redirectWithMessage(path, 'error', 'flash.projectSaveFailed');
       throw new Error('Project update failed.');
     }
-    await redirectWithMessage(`/projects/${projectId}`, 'notice', 'flash.projectBriefUpdated');
+    await redirectLocalized(`/projects/${projectId}?notice=${encodeURIComponent('Project brief updated. Submit again for analysis when ready.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.update_failed', 'projects', error);
@@ -264,7 +264,7 @@ export async function transitionProjectAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.projectStatusUnavailable');
     }
-    await redirectWithMessage(path, 'notice', 'flash.projectStatusUpdated');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Project status updated.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.transition_failed', 'projects', error);
@@ -346,7 +346,7 @@ export async function submitProjectAnalysisAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.projectSubmitInvalid');
     }
-    await redirectWithMessage(path, 'notice', 'flash.projectSubmitted');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Project submitted. Sourcing analysis is ready for review: needs extracted, gaps flagged, and a provider-matching category suggested. Live OpenAI runs only when configured; otherwise a labeled structured analyzer is used.')}`);
   } catch (error) {
     unstable_rethrow(error);
     const detail =
@@ -386,7 +386,7 @@ export async function decideAnalysisItemAction(formData: FormData) {
     if (result.status === 'invalid' || result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.analysisDecisionUnavailable');
     }
-    await redirectWithMessage(path, 'notice', 'flash.analysisDecisionSaved');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Analysis decision saved.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.analysis_decision_failed', 'projects', error);
@@ -414,7 +414,7 @@ export async function approveAnalysisAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.analysisApproveInvalid');
     }
-    await redirectWithMessage(path, 'notice', 'flash.analysisApproved');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Analysis approved. The project is ready for internal opportunity preparation later. It is still unpublished.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.analysis_approve_failed', 'projects', error);
@@ -451,7 +451,7 @@ export async function attachDraftAction(formData: FormData) {
     if (result.status === 'conflict') {
       await redirectWithMessage(path, 'error', 'flash.draftAttachConflict');
     }
-    await redirectWithMessage(path, 'notice', 'flash.draftAttached');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Request draft attached. It is still unpublished.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.attach_failed', 'projects', error);

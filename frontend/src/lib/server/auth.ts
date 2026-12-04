@@ -11,17 +11,11 @@ const globalForAuth = globalThis as typeof globalThis & {
 };
 
 export function getAuth(): BlinkeraAuth {
-  // Recreate if delivery mode or DB URL changed (dev .env flips).
+  // Recreate if delivery mode changed (dev restarts / .env flips). Production
+  // still caches a single instance after first successful configure.
   const configuredMode = process.env.EMAIL_DELIVERY?.trim();
-  const configuredDatabaseUrl = process.env.DATABASE_URL?.trim();
-  const cached = globalForAuth.blinkeraAuth as
-    | { __emailDelivery?: string; __databaseUrl?: string }
-    | undefined;
-  if (
-    globalForAuth.blinkeraAuth &&
-    ((configuredMode && cached?.__emailDelivery && cached.__emailDelivery !== configuredMode) ||
-      (configuredDatabaseUrl && cached?.__databaseUrl && cached.__databaseUrl !== configuredDatabaseUrl))
-  ) {
+  const cachedMode = (globalForAuth.blinkeraAuth as { __emailDelivery?: string } | undefined)?.__emailDelivery;
+  if (globalForAuth.blinkeraAuth && configuredMode && cachedMode && cachedMode !== configuredMode) {
     globalForAuth.blinkeraAuth = undefined;
   }
 
@@ -57,9 +51,7 @@ export function getAuth(): BlinkeraAuth {
       emailFrom: authEnvironment.EMAIL_FROM || process.env.EMAIL_FROM || null,
       plugins: [nextCookies()]
     });
-    (auth as { __emailDelivery?: string; __databaseUrl?: string }).__emailDelivery = emailDelivery;
-    (auth as { __emailDelivery?: string; __databaseUrl?: string }).__databaseUrl =
-      configuredDatabaseUrl ?? parseDatabaseEnvironment(process.env).DATABASE_URL;
+    (auth as { __emailDelivery?: string }).__emailDelivery = emailDelivery;
     globalForAuth.blinkeraAuth = auth;
   }
 

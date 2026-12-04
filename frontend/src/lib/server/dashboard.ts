@@ -1,28 +1,10 @@
 import { headers } from 'next/headers';
-import { APIError } from 'better-auth/api';
 import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { countUnreadNotifications } from '@blinkera/database/notifications';
 import { getUserAvatarStorageKey } from '@blinkera/database/user-profiles';
 import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
-
-function isExpectedSessionMiss(error: unknown): boolean {
-  if (!(error instanceof APIError)) {
-    return false;
-  }
-  const status = String(error.status ?? '');
-  const message = String(error.message ?? '').toLowerCase();
-  return (
-    status === 'UNAUTHORIZED' ||
-    status === 'FORBIDDEN' ||
-    status === 'NOT_FOUND' ||
-    message.includes('failed to get session') ||
-    message.includes('unauthorized') ||
-    message.includes('invalid session') ||
-    message.includes('session not found')
-  );
-}
 
 export type DashboardIdentity = {
   userId: string;
@@ -92,10 +74,7 @@ export async function readDashboardIdentity(): Promise<DashboardIdentity | null>
       unreadNotificationCount
     };
   } catch (error) {
-    // Stale cookies after a local DB reset are normal; treat as signed-out.
-    if (!isExpectedSessionMiss(error)) {
-      logServerError('dashboard.session_unavailable', 'dashboard', error);
-    }
+    logServerError('dashboard.session_unavailable', 'dashboard', error);
     return null;
   }
 }

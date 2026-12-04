@@ -42,8 +42,7 @@
     "./ai-platform": "./src/ai-platform.ts",
     "./blueprint-project": "./src/blueprint-project.ts",
     "./requirements": "./src/requirements.ts",
-    "./schema": "./src/schema.ts",
-    "./stored-attachments": "./src/stored-attachments.ts"
+    "./schema": "./src/schema.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",

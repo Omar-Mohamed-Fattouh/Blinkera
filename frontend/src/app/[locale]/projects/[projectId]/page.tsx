@@ -22,7 +22,6 @@ import {
   shortProjectId,
   splitLabeledContent
 } from '@/components/project-workspace/analysis-display';
-import { ProjectBriefSections } from '@/components/project-workspace/ProjectBriefSections';
 import {
   ProjectWorkspaceTabs,
   type ProjectWorkspaceTabId
@@ -31,23 +30,6 @@ import { RequirementRow } from '@/components/project-workspace/RequirementRow';
 import { ReviewItem } from '@/components/project-workspace/ReviewItem';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
-import {
-  ArrowLeftIcon,
-  ArrowPathIcon,
-  BanknotesIcon,
-  BeakerIcon,
-  CalendarDaysIcon,
-  ChartBarIcon,
-  ClipboardDocumentCheckIcon,
-  ClipboardDocumentListIcon,
-  DocumentTextIcon,
-  ExclamationTriangleIcon,
-  FolderIcon,
-  LifebuoyIcon,
-  QueueListIcon,
-  SparklesIcon,
-  StarIcon
-} from '@heroicons/react/24/outline';
 import {
   categoryLabel as localizeCategory,
   opportunityStatusLabel,
@@ -270,35 +252,27 @@ export default async function ProjectPage({
 
   const overviewPanel = (
     <div className="pw-stack">
-      <ProjectBriefSections
-        objective={view.project.objective}
-        fallbackTitle={t('objective')}
-        expandLabel={t('showMore')}
-        collapseLabel={t('showLess')}
-        titles={{
-          idea: t('briefIdeaTitle'),
-          product: t('briefObjectivesTitle'),
-          quantity: t('briefQuantityTitle'),
-          location: t('briefLocationTitle'),
-          materials: t('briefMaterialsTitle'),
-          quality: t('briefQualityTitle'),
-          extras: t('briefExtrasTitle')
-        }}
-      />
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('objective')}</h2>
+        </div>
+        <ExpandableText
+          text={view.project.objective}
+          limit={320}
+          expandLabel={t('showMore')}
+          collapseLabel={t('showLess')}
+          className="pw-body"
+        />
+      </section>
 
       {(view.project.budget.trim() || view.project.deadline.trim()) ? (
         <section className="pw-facts" aria-label={t('briefOverview')}>
           {view.project.budget.trim() ? (
             <div className="pw-fact">
-              <span className="pw-fact-label">
-                <span className="pw-inline-icon" aria-hidden>
-                  <BanknotesIcon />
-                </span>
-                {t('budgetFull')}
-              </span>
+              <span className="pw-fact-label">{t('budgetFull')}</span>
               <ExpandableText
                 text={view.project.budget}
-                limit={110}
+                limit={160}
                 expandLabel={t('showMore')}
                 collapseLabel={t('showLess')}
                 className="pw-fact-value"
@@ -307,15 +281,10 @@ export default async function ProjectPage({
           ) : null}
           {view.project.deadline.trim() ? (
             <div className="pw-fact">
-              <span className="pw-fact-label">
-                <span className="pw-inline-icon" aria-hidden>
-                  <CalendarDaysIcon />
-                </span>
-                {t('deadlineFull')}
-              </span>
+              <span className="pw-fact-label">{t('deadlineFull')}</span>
               <ExpandableText
                 text={view.project.deadline}
-                limit={110}
+                limit={160}
                 expandLabel={t('showMore')}
                 collapseLabel={t('showLess')}
                 className="pw-fact-value"
@@ -325,37 +294,33 @@ export default async function ProjectPage({
         </section>
       ) : null}
 
-      <section className="pw-hero-card">
+      <section className="pw-block is-soft">
         <div className="pw-block-head">
-          <h2 className="pw-block-title">
-            <span className="pw-inline-icon" aria-hidden>
-              <SparklesIcon />
-            </span>
-            {t('buyerAssistTitle')}
-          </h2>
+          <h2>{t('buyerAssistTitle')}</h2>
           <form action={generateBuyerAssistAction}>
             <input type="hidden" name="projectId" value={view.project.id} />
-            <button className="ghost pw-icon-button" type="submit">
-              <ArrowPathIcon className="pw-button-icon" aria-hidden />
-              {t('buyerAssistRefresh')}
-            </button>
+            <button className="ghost" type="submit">{t('buyerAssistRefresh')}</button>
           </form>
         </div>
         <p className="pw-muted">{t('buyerAssistNotice')}</p>
         {buyerAssist ? (
           <div className="pw-assist">
+            <p className="pw-muted">
+              {t('buyerAssistAdapter', { adapter: buyerAssist.adapter ?? 'deterministic_dev' })}
+            </p>
             {buyerAssist.headline ? <h3 className="pw-assist-title">{buyerAssist.headline}</h3> : null}
+            {buyerAssist.honesty ? <p className="pw-muted">{buyerAssist.honesty}</p> : null}
             {(buyerAssist.nextSteps ?? []).length > 0 ? (
-              <ul className="pw-chip-list">
-                {(buyerAssist.nextSteps ?? []).slice(0, 4).map((step) => (
-                  <li key={step}>{previewLine(step, 72)}</li>
+              <ul className="pw-bullet-list">
+                {(buyerAssist.nextSteps ?? []).map((step) => (
+                  <li key={step}>{step}</li>
                 ))}
               </ul>
             ) : null}
             {(buyerAssist.risksToWatch ?? []).length > 0 ? (
-              <ul className="pw-chip-list is-warn">
-                {(buyerAssist.risksToWatch ?? []).slice(0, 3).map((risk) => (
-                  <li key={risk}>{previewLine(risk, 72)}</li>
+              <ul className="pw-bullet-list is-warn">
+                {(buyerAssist.risksToWatch ?? []).map((risk) => (
+                  <li key={risk}>{risk}</li>
                 ))}
               </ul>
             ) : null}
@@ -367,23 +332,17 @@ export default async function ProjectPage({
 
   const requirementsPanel = (
     <div className="pw-stack">
-      <div className="pw-panel-intro">
-        <div className="pw-panel-intro-copy">
-          <h2 className="pw-block-title">
-            <span className="pw-inline-icon" aria-hidden>
-              <QueueListIcon />
-            </span>
-            {t('projectPackHeading')}
-          </h2>
+      <div className="pw-block-head">
+        <div>
+          <h2>{t('projectPackHeading')}</h2>
           <p className="pw-muted">{t('projectPackCopy')}</p>
         </div>
-        <Link className="button ghost pw-icon-button" href={`/recommendations?projectId=${view.project.id}`}>
-          <StarIcon className="pw-button-icon" aria-hidden />
+        <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
           {t('openRecommendations')}
         </Link>
       </div>
       {requirements.length === 0 ? (
-        <p className="pw-empty">{t('projectPackEmpty')}</p>
+        <p className="notice">{t('projectPackEmpty')}</p>
       ) : (
         <ul className="pw-req-list">
           {requirements.map((requirement) => {
@@ -404,22 +363,14 @@ export default async function ProjectPage({
                     {opportunityStatusLabel(tLabels, requirement.opportunityStatus)}
                   </span>
                 ) : undefined}
-                preview={previewLine(reason, 96)}
+                preview={previewLine(reason)}
                 expandLabel={t('showMore')}
                 collapseLabel={t('showLess')}
                 details={(
                   <>
-                    {reason ? (
-                      <ExpandableText
-                        text={reason}
-                        limit={160}
-                        expandLabel={t('showMore')}
-                        collapseLabel={t('showLess')}
-                        className="pw-body"
-                      />
-                    ) : null}
+                    {reason ? <p className="pw-body">{reason}</p> : null}
                     {requirement.clarificationQuestion && !requirement.clarificationAnswer ? (
-                      <p className="pw-inline-notice">
+                      <p className="notice">
                         {t('clarificationPending')}
                         {' '}
                         <Link href={`/clarifications?projectId=${view.project.id}`}>{t('answerClarification')}</Link>
@@ -437,22 +388,11 @@ export default async function ProjectPage({
 
   const analysisPanel = analysis ? (
     <div className="pw-stack">
-      <section className="pw-hero-card">
-        <div className="pw-panel-intro-copy">
-          <h2 className="pw-block-title">
-            <span className="pw-inline-icon" aria-hidden>
-              <BeakerIcon />
-            </span>
-            {t('analysisHeading')}
-          </h2>
-          <ExpandableText
-            text={analysis.analysis.summary}
-            limit={140}
-            expandLabel={t('showMore')}
-            collapseLabel={t('showLess')}
-            className="pw-body"
-          />
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('analysisHeading')}</h2>
         </div>
+        <p className="pw-body">{analysis.analysis.summary}</p>
         <dl className="pw-meta-grid">
           <div>
             <dt>{t('adapter')}</dt>
@@ -472,51 +412,48 @@ export default async function ProjectPage({
       </section>
 
       {confirmedItems.length > 0 ? (
-        <section className="pw-board">
-          <div className="pw-board-head">
-            <h2 className="pw-block-title">
-              <span className="pw-inline-icon" aria-hidden>
-                <ClipboardDocumentCheckIcon />
-              </span>
-              {t('analysisConfirmedHeading')}
-            </h2>
+        <section className="pw-block">
+          <div className="pw-block-head">
+            <h2>{t('analysisConfirmedHeading')}</h2>
             <span className="pw-count">{confirmedItems.length}</span>
           </div>
-          <div className="pw-board-grid">
+          <dl className="pw-field-list">
             {confirmedItems.map((item) => {
               const split = splitLabeledContent(item.content);
               const value = split?.value ?? presentAnalysisItemContent(item.content);
-              const shortValue = previewLine(value, 88);
               return (
-                <article key={item.id} className="pw-board-cell">
-                  <div className="pw-board-cell-top">
-                    <span className="pw-board-label">{split?.label ?? t(kindLabelKey(item.kind))}</span>
+                <div key={item.id} className="pw-field-row">
+                  <dt>
+                    <span>{split?.label ?? t(kindLabelKey(item.kind))}</span>
                     <span className={`analysis-decision is-${item.decision}`}>
                       {t(decisionLabelKey(item.decision))}
                     </span>
-                  </div>
-                  <p className="pw-board-value" title={value}>{shortValue}</p>
-                </article>
+                  </dt>
+                  <dd>
+                    <ExpandableText
+                      text={value}
+                      limit={160}
+                      expandLabel={t('showMore')}
+                      collapseLabel={t('showLess')}
+                      className="pw-field-value"
+                    />
+                  </dd>
+                </div>
               );
             })}
-          </div>
+          </dl>
         </section>
       ) : null}
     </div>
   ) : (
-    <p className="pw-empty">{t('noAnalysis')}</p>
+    <p className="notice">{t('noAnalysis')}</p>
   );
 
   const reviewPanel = (
     <div className="pw-stack">
-      <div className="pw-panel-intro">
-        <div className="pw-panel-intro-copy">
-          <h2 className="pw-block-title">
-            <span className="pw-inline-icon" aria-hidden>
-              <ExclamationTriangleIcon />
-            </span>
-            {t('analysisReviewHeading')}
-          </h2>
+      <div className="pw-block-head">
+        <div>
+          <h2>{t('analysisReviewHeading')}</h2>
           <p className="pw-muted">{t('analysisReviewCopy')}</p>
         </div>
         {pendingCount > 0 ? (
@@ -531,7 +468,6 @@ export default async function ProjectPage({
           {reviewItems.map((item) => (
             <ReviewItem
               key={item.id}
-              kind={item.kind}
               kindLabel={t(kindLabelKey(item.kind))}
               decisionLabel={t(decisionLabelKey(item.decision))}
               decision={item.decision}
@@ -544,13 +480,13 @@ export default async function ProjectPage({
                     <input type="hidden" name="projectId" value={view.project.id} />
                     <input type="hidden" name="itemId" value={item.id} />
                     <input type="hidden" name="decision" value="accepted" />
-                    <button className="primary pw-icon-button" type="submit">{t('accept')}</button>
+                    <button className="primary" type="submit">{t('accept')}</button>
                   </form>
                   <form action={decideAnalysisItemAction}>
                     <input type="hidden" name="projectId" value={view.project.id} />
                     <input type="hidden" name="itemId" value={item.id} />
                     <input type="hidden" name="decision" value="rejected" />
-                    <button className="ghost pw-icon-button" type="submit">{t('reject')}</button>
+                    <button className="ghost" type="submit">{t('reject')}</button>
                   </form>
                 </>
               ) : undefined}
@@ -586,50 +522,41 @@ export default async function ProjectPage({
 
   const documentsPanel = (
     <div className="pw-stack">
-      <div className="pw-panel-intro">
-        <div className="pw-panel-intro-copy">
-          <h2 className="pw-block-title">
-            <span className="pw-inline-icon" aria-hidden>
-              <FolderIcon />
-            </span>
-            {t('attachedDrafts')}
-          </h2>
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h2>{t('attachedDrafts')}</h2>
         </div>
-        <span className="pw-count">{view.drafts.length}</span>
-      </div>
-      {view.drafts.length === 0 ? (
-        <p className="pw-empty">{t('noDrafts')}</p>
-      ) : (
-        <ul className="pw-doc-list">
-          {view.drafts.map((draft) => (
-            <li key={draft.id} className="pw-doc-row">
-              <span className="pw-doc-icon" aria-hidden>
-                <DocumentTextIcon />
-              </span>
-              <div className="pw-doc-copy">
-                <strong className="pw-doc-status">{draft.status}</strong>
-                <p className="pw-muted">{previewLine(draft.customerObjective, 100)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+        {view.drafts.length === 0 ? (
+          <p className="notice">{t('noDrafts')}</p>
+        ) : (
+          <ul className="pw-doc-list">
+            {view.drafts.map((draft) => (
+              <li key={draft.id} className="pw-doc-row">
+                <div>
+                  <strong className="pw-doc-status">{draft.status}</strong>
+                  <p className="pw-muted">{previewLine(draft.customerObjective, 140)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {view.unassignedDrafts.length > 0 && view.statusLabel === 'draft' ? (
-        <form action={attachDraftAction} className="dash-invite-form pw-attach-form pw-hero-card">
-          <input type="hidden" name="projectId" value={view.project.id} />
-          <label className="field">
-            <span>{t('attachDraftLabel')}</span>
-            <select name="draftId" required defaultValue="">
-              <option value="" disabled>{t('chooseDraft')}</option>
-              {view.unassignedDrafts.map((draft) => (
-                <option key={draft.id} value={draft.id}>{draft.customerObjective}</option>
-              ))}
-            </select>
-          </label>
-          <button className="primary" type="submit">{t('attachDraft')}</button>
-        </form>
-      ) : null}
+        {view.unassignedDrafts.length > 0 && view.statusLabel === 'draft' ? (
+          <form action={attachDraftAction} className="dash-invite-form pw-attach-form">
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <label className="field">
+              <span>{t('attachDraftLabel')}</span>
+              <select name="draftId" required defaultValue="">
+                <option value="" disabled>{t('chooseDraft')}</option>
+                {view.unassignedDrafts.map((draft) => (
+                  <option key={draft.id} value={draft.id}>{draft.customerObjective}</option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" type="submit">{t('attachDraft')}</button>
+          </form>
+        ) : null}
+      </section>
 
       {transitions.length > 0 ? (
         <details className="dash-advanced">
@@ -690,6 +617,7 @@ export default async function ProjectPage({
               {suggestedCategory ? <span className="pw-category">{suggestedCategory}</span> : null}
             </div>
             <h1 className="pw-title">{view.project.name}</h1>
+            <p className="pw-lede">{t('detailLedeSimple')}</p>
           </div>
           <div className="pw-header-actions">
             {canEdit ? (
@@ -717,43 +645,23 @@ export default async function ProjectPage({
 
         <section className="pw-metrics" aria-label={t('status')}>
           <article className="pw-metric">
-            <div className="pw-metric-top">
-              <span className="pw-metric-icon" aria-hidden>
-                <ClipboardDocumentListIcon />
-              </span>
-              <span className="pw-metric-label">{t('status')}</span>
-            </div>
-            <strong className="pw-metric-value is-text">{projectStatusLabel(tLabels, view.statusLabel)}</strong>
+            <span className="pw-metric-label">{t('status')}</span>
+            <strong>{projectStatusLabel(tLabels, view.statusLabel)}</strong>
             <span className="pw-metric-hint">{t(nextHintKey(view.statusLabel))}</span>
           </article>
           <article className="pw-metric">
-            <div className="pw-metric-top">
-              <span className="pw-metric-icon" aria-hidden>
-                <QueueListIcon />
-              </span>
-              <span className="pw-metric-label">{t('metricRequirements')}</span>
-            </div>
-            <strong className="pw-metric-value">{requirements.length}</strong>
+            <span className="pw-metric-label">{t('metricRequirements')}</span>
+            <strong>{requirements.length}</strong>
             <span className="pw-metric-hint">{t('metricRequirementsHint')}</span>
           </article>
-          <article className={`pw-metric${pendingCount > 0 ? ' is-alert' : ''}`}>
-            <div className="pw-metric-top">
-              <span className="pw-metric-icon" aria-hidden>
-                <ExclamationTriangleIcon />
-              </span>
-              <span className="pw-metric-label">{t('metricReview')}</span>
-            </div>
-            <strong className="pw-metric-value">{pendingCount}</strong>
+          <article className="pw-metric">
+            <span className="pw-metric-label">{t('metricReview')}</span>
+            <strong>{pendingCount}</strong>
             <span className="pw-metric-hint">{t('metricReviewHint')}</span>
           </article>
           <article className="pw-metric">
-            <div className="pw-metric-top">
-              <span className="pw-metric-icon" aria-hidden>
-                <ChartBarIcon />
-              </span>
-              <span className="pw-metric-label">{t('completeness')}</span>
-            </div>
-            <strong className="pw-metric-value">{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</strong>
+            <span className="pw-metric-label">{t('completeness')}</span>
+            <strong>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</strong>
             <span className="pw-metric-hint">
               {analysis ? analysis.analysis.adapter : t('noAnalysis')}
             </span>
@@ -766,6 +674,19 @@ export default async function ProjectPage({
               <p className="dash-action-kicker">{t('nextStepLabel')}</p>
               <h2 className="dash-action-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
               <p className="dash-action-copy">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
+            </div>
+            <div className="dash-action-buttons">
+              {canEdit ? (
+                <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
+                  {t('editBrief')}
+                </Link>
+              ) : null}
+              {canSubmit ? (
+                <form action={submitProjectAnalysisAction}>
+                  <input type="hidden" name="projectId" value={view.project.id} />
+                  <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                </form>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -825,24 +746,35 @@ export default async function ProjectPage({
             <section className="pw-aside-card">
               <h2>{t('asideActions')}</h2>
               <div className="pw-aside-actions">
-                <Link className="button ghost pw-icon-button" href={`/support/new?projectId=${view.project.id}`}>
-                  <LifebuoyIcon className="pw-button-icon" aria-hidden />
+                {canSubmit ? (
+                  <form action={submitProjectAnalysisAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                  </form>
+                ) : null}
+                {view.statusLabel === 'awaiting_review' ? (
+                  <form action={approveAnalysisAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <button className="primary" type="submit">{t('approveAnalysis')}</button>
+                  </form>
+                ) : null}
+                {canEdit ? (
+                  <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
+                    {t('editBrief')}
+                  </Link>
+                ) : null}
+                <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
+                  {t('viewRecommendations')}
+                </Link>
+                <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
                   {t('supportTicket')}
                 </Link>
-                <Link className="button ghost pw-icon-button" href="/projects">
-                  <ArrowLeftIcon className="pw-button-icon" aria-hidden />
-                  {t('backToProjects')}
-                </Link>
+                <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
               </div>
             </section>
 
             <section className="pw-aside-card is-soft">
-              <h2>
-                <span className="pw-inline-icon" aria-hidden>
-                  <ChartBarIcon />
-                </span>
-                {t('asideSnapshot')}
-              </h2>
+              <h2>{t('asideSnapshot')}</h2>
               <dl className="pw-aside-dl">
                 <div>
                   <dt>{t('metricRequirements')}</dt>

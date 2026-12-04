@@ -71,7 +71,7 @@ export default async function PersonalProfilePage({
       <FormMessage error={query.error} notice={query.notice} />
 
       <div className="profile-page-layout">
-        <form action={saveUserProfileAction} className="profile-page-form">
+        <form action={saveUserProfileAction} className="profile-page-form" encType="multipart/form-data">
           <section className="profile-card">
             <header className="profile-card-head">
               <h2 className="profile-card-title">{t('photoTitle')}</h2>

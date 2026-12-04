@@ -1,13 +1,6 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import {
-  BeakerIcon,
-  ClipboardDocumentCheckIcon,
-  DocumentTextIcon,
-  FolderIcon,
-  Squares2X2Icon
-} from '@heroicons/react/24/outline';
 
 export type ProjectWorkspaceTabId =
   | 'overview'
@@ -15,14 +8,6 @@ export type ProjectWorkspaceTabId =
   | 'analysis'
   | 'review'
   | 'documents';
-
-const TAB_ICONS = {
-  overview: Squares2X2Icon,
-  requirements: ClipboardDocumentCheckIcon,
-  analysis: BeakerIcon,
-  review: DocumentTextIcon,
-  documents: FolderIcon
-} as const;
 
 export type ProjectWorkspaceTab = {
   id: ProjectWorkspaceTabId;
@@ -67,14 +52,6 @@ export function ProjectWorkspaceTabs({
               className={`pw-tab${selected ? ' is-active' : ''}`}
               onClick={() => setActive(tab.id)}
             >
-              {(() => {
-                const Icon = TAB_ICONS[tab.id];
-                return (
-                  <span className="pw-tab-icon" aria-hidden>
-                    <Icon />
-                  </span>
-                );
-              })()}
               <span>{tab.label}</span>
               {typeof tab.badge === 'number' && tab.badge > 0 ? (
                 <span className="pw-tab-badge">{tab.badge}</span>

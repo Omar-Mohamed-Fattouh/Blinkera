@@ -1,5 +1,4 @@
 import { getTranslations } from 'next-intl/server';
-import { FlashToasts } from '@/components/FlashToasts';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { workspaceLabels, type WorkspaceArea } from '@/components/workspace';
@@ -91,32 +90,26 @@ export async function FormMessage({
 }) {
   const t = await getTranslations('Flash');
 
-  function resolvePair(raw?: string): { title?: string; description?: string } {
+  function resolve(raw?: string): string | undefined {
     if (!raw) {
-      return {};
+      return undefined;
     }
     if (raw.startsWith(flashKeyPrefix)) {
       const key = raw.slice(flashKeyPrefix.length);
-      const title = t.has(key) ? t(key) : raw;
-      const detailKey = `${key}Detail`;
-      const description = t.has(detailKey) ? t(detailKey) : undefined;
-      return { title, description };
+      if (t.has(key)) {
+        return t(key);
+      }
     }
-    return { title: raw };
+    return raw;
   }
 
-  const resolvedError = resolvePair(error);
-  const resolvedNotice = resolvePair(notice);
-  if (!resolvedError.title && !resolvedNotice.title) {
-    return null;
-  }
+  const resolvedError = resolve(error);
+  const resolvedNotice = resolve(notice);
 
   return (
-    <FlashToasts
-      error={resolvedError.title}
-      errorDetail={resolvedError.description}
-      notice={resolvedNotice.title}
-      noticeDetail={resolvedNotice.description}
-    />
+    <>
+      {resolvedError ? <p className="error auth-alert" role="alert">{resolvedError}</p> : null}
+      {resolvedNotice ? <p className="auth-notice" role="status">{resolvedNotice}</p> : null}
+    </>
   );
 }

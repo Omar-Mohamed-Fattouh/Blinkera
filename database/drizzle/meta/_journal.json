@@ -239,13 +239,6 @@
       "when": 1796157058956,
       "tag": "0033_user_profiles",
       "breakpoints": true
-    },
-    {
-      "idx": 34,
-      "version": "7",
-      "when": 1796260000000,
-      "tag": "0034_stored_attachments",
-      "breakpoints": true
     }
   ]
 }

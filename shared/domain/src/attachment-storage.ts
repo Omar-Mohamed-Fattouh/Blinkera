@@ -1,9 +1,9 @@
 /**
  * Attachment object-store port.
- * Prefer Postgres (`stored_attachments`). `local_fs` / `metadata_only` remain for legacy/tests.
+ * Local FS is for non-production/dev. Production requires an explicit root or remains metadata-only.
  */
 
-export type AttachmentStoreMode = 'postgres' | 'local_fs' | 'metadata_only';
+export type AttachmentStoreMode = 'local_fs' | 'metadata_only';
 
 export type StoredAttachmentObject = {
   storageKey: string;

@@ -4,7 +4,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { submitProviderReviewForAgreement } from '@blinkera/database/provider-reviews';
-import { redirectLocalized, redirectWithMessage } from '@/lib/server/locale-redirect';
+import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 
@@ -66,7 +66,7 @@ export async function submitProviderReviewAction(formData: FormData) {
       await redirectLocalized(`${path}?error=${encodeURIComponent('Rating must be an integer from 1 to 5.')}`);
       return;
     }
-    await redirectWithMessage(path, 'notice', 'flash.agreementReviewPublished');
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Review published for this recorded agreement.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('agreements.review_submit_failed', 'customer', error);

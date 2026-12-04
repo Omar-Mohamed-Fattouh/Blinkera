@@ -2,9 +2,9 @@ services:
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-psql}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
-      POSTGRES_DB: ${POSTGRES_DB:-Blinkera}
+      POSTGRES_USER: ${POSTGRES_USER:-blinkera}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-blinkera_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-blinkera}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

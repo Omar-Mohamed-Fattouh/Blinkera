@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { TagIcon } from '@heroicons/react/24/outline';
 
 export function RequirementRow({
   title,
@@ -28,40 +27,33 @@ export function RequirementRow({
 
   return (
     <li className="pw-req-row">
-      <div className="pw-req-rail" aria-hidden>
-        <span className="pw-req-icon">
-          <TagIcon />
-        </span>
-      </div>
-      <div className="pw-req-body">
-        <div className="pw-req-main">
-          <div className="pw-req-copy">
-            <div className="pw-req-head">
-              <strong>{title}</strong>
-              {statusPill}
-            </div>
-            {meta ? <p className="pw-req-meta">{meta}</p> : null}
-            {!open && preview ? <p className="pw-req-preview">{preview}</p> : null}
+      <div className="pw-req-main">
+        <div className="pw-req-copy">
+          <div className="pw-req-head">
+            <strong>{title}</strong>
+            {statusPill}
           </div>
-          {hasDetails ? (
-            <button
-              type="button"
-              className="pw-expand-toggle"
-              aria-expanded={open}
-              aria-controls={id}
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? collapseLabel : expandLabel}
-            </button>
-          ) : null}
+          <p className="pw-req-meta">{meta}</p>
+          {!open && preview ? <p className="pw-req-preview">{preview}</p> : null}
         </div>
-        {open ? (
-          <div id={id} className="pw-req-details">
-            {details}
-          </div>
+        {hasDetails ? (
+          <button
+            type="button"
+            className="pw-expand-toggle"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? collapseLabel : expandLabel}
+          </button>
         ) : null}
-        {footer}
       </div>
+      {open ? (
+        <div id={id} className="pw-req-details">
+          {details}
+        </div>
+      ) : null}
+      {footer}
     </li>
   );
 }

@@ -2,7 +2,6 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
-  customType,
   index,
   integer,
   pgTable,
@@ -13,25 +12,6 @@ import {
   varchar,
   type AnyPgColumn
 } from 'drizzle-orm/pg-core';
-
-/** Binary payload type for Postgres BYTEA columns. */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType() {
-    return 'bytea';
-  },
-  toDriver(value: Buffer): Buffer {
-    return value;
-  },
-  fromDriver(value: unknown): Buffer {
-    if (Buffer.isBuffer(value)) {
-      return value;
-    }
-    if (value instanceof Uint8Array) {
-      return Buffer.from(value);
-    }
-    throw new Error('stored_attachments.content must be bytea/Buffer');
-  }
-});
 import {
   opportunityMatchStatuses,
   opportunityStatuses
@@ -150,19 +130,6 @@ export const userProfiles = pgTable('user_profiles', {
   avatarStorageKey: varchar('avatar_storage_key', { length: 260 }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
-
-/** Binary object store for avatars/message attachments (Postgres-backed). */
-export const storedAttachments = pgTable('stored_attachments', {
-  storageKey: varchar('storage_key', { length: 480 }).primaryKey(),
-  mimeType: varchar('mime_type', { length: 160 }).notNull(),
-  fileName: varchar('file_name', { length: 260 }).notNull(),
-  sizeBytes: integer('size_bytes').notNull(),
-  content: bytea('content').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
-}, (table) => [
-  check('stored_attachments_size_bytes_check', sql`${table.sizeBytes} > 0 and ${table.sizeBytes} <= 10485760`)
-]);
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),

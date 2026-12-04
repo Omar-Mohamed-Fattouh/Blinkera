@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLocalAttachmentStorageKey,
-  isSafeAttachmentStorageKey,
-  type AttachmentStoreMode
+  isSafeAttachmentStorageKey
 } from '../shared/domain/src/attachment-storage';
 
 describe('attachment storage keys', () => {
@@ -16,11 +15,5 @@ describe('attachment storage keys', () => {
     expect(isSafeAttachmentStorageKey(key)).toBe(true);
     expect(isSafeAttachmentStorageKey('../etc/passwd')).toBe(false);
     expect(isSafeAttachmentStorageKey('local\\escape')).toBe(false);
-  });
-
-  it('accepts postgres store mode in the port union', () => {
-    const mode: AttachmentStoreMode = 'postgres';
-    expect(mode).toBe('postgres');
-    expect(isSafeAttachmentStorageKey('profile-avatars/user_1/avatar.jpg')).toBe(true);
   });
 });

@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import { Cairo } from 'next/font/google';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
-import { AppToaster } from '@/components/AppToaster';
 import { isRtlLocale, routing } from '@/i18n/routing';
 import { readSiteOrigin } from '@/lib/site-url';
 
@@ -85,7 +84,6 @@ export default async function LocaleLayout({
       <body className={`font-sans ${locale === 'ar' ? 'font-arabic' : ''}`} suppressHydrationWarning>
         <NextIntlClientProvider messages={messages}>
           {children}
-          <AppToaster dir={dir} />
         </NextIntlClientProvider>
       </body>
     </html>

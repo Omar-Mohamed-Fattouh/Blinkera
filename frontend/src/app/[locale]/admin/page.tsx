@@ -6,18 +6,9 @@ import {
   listProjectsWithoutOpportunity
 } from '@blinkera/database/opportunities';
 import { listProposalsForOps } from '@blinkera/database/proposals';
-import {
-  BoltIcon,
-  CheckBadgeIcon,
-  ClipboardDocumentListIcon,
-  DocumentDuplicateIcon,
-  GlobeAltIcon,
-  SparklesIcon
-} from '@heroicons/react/24/outline';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { OpsAiReviewInline } from '@/components/OpsAiReviewInline';
-import { OpsMetricCard, OpsSectionHead } from '@/components/OpsMetricCard';
 import { OpsRequirementPanel } from '@/components/OpsRequirementPanel';
 import { Link } from '@/i18n/navigation';
 import {
@@ -257,38 +248,33 @@ export default async function AdminPage({
           </section>
 
           <section className="dash-metrics" aria-label={t('queueLabel')}>
-            <OpsMetricCard
-              label={t('metricReady')}
-              icon={BoltIcon}
-              tone="warn"
-              value={<p className="dash-metric-value">{readyProjects.length}</p>}
-              hint={t('metricReadyHint')}
-            />
-            <OpsMetricCard
-              label={t('metricDraft')}
-              icon={DocumentDuplicateIcon}
-              tone="info"
-              value={<p className="dash-metric-value">{draftOpportunities.length}</p>}
-              hint={t('metricDraftHint')}
-            />
-            <OpsMetricCard
-              label={t('metricPublished')}
-              icon={GlobeAltIcon}
-              tone="accent"
-              value={<p className="dash-metric-value">{publishedOpportunities.length}</p>}
-              hint={t('metricPublishedHint')}
-            />
-            <OpsMetricCard
-              label={t('allProposals')}
-              icon={ClipboardDocumentListIcon}
-              tone="violet"
-              value={<p className="dash-metric-value">{proposalInboxCount}</p>}
-              hint={t('nextReviewCopy')}
-            />
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricReady')}</p>
+              <p className="dash-metric-value">{readyProjects.length}</p>
+              <p className="dash-metric-hint">{t('metricReadyHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricDraft')}</p>
+              <p className="dash-metric-value">{draftOpportunities.length}</p>
+              <p className="dash-metric-hint">{t('metricDraftHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('metricPublished')}</p>
+              <p className="dash-metric-value">{publishedOpportunities.length}</p>
+              <p className="dash-metric-hint">{t('metricPublishedHint')}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('allProposals')}</p>
+              <p className="dash-metric-value">{proposalInboxCount}</p>
+              <p className="dash-metric-hint">{t('nextReviewCopy')}</p>
+            </article>
           </section>
 
           <section className="dash-section">
-            <OpsSectionHead title={t('recentHeading')} copy={t('recentCopy')} icon={SparklesIcon} tone="accent" />
+            <div className="dash-section-head">
+              <h2>{t('recentHeading')}</h2>
+              <p>{t('recentCopy')}</p>
+            </div>
             {recentOpportunities.length === 0 ? (
               <p className="notice">{t('noneYet')}</p>
             ) : (
@@ -325,7 +311,10 @@ export default async function AdminPage({
           </section>
 
           <section className="dash-section">
-            <OpsSectionHead title={t('approvedHeading')} copy={t('approvedCopy')} icon={CheckBadgeIcon} tone="warn" />
+            <div className="dash-section-head">
+              <h2>{t('approvedHeading')}</h2>
+              <p>{t('approvedCopy')}</p>
+            </div>
             {readyProjects.length === 0 ? (
               <p className="notice">{draftOpportunities.length > 0 ? t('noneWaitingContinue') : t('noneWaiting')}</p>
             ) : (

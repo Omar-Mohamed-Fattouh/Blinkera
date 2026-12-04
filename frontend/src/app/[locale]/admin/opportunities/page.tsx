@@ -3,15 +3,8 @@ import { isOpportunityStatus, opportunityStatuses } from '@blinkera/domain/oppor
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listOpportunitiesForOps } from '@blinkera/database/opportunities';
-import {
-  DocumentDuplicateIcon,
-  FolderIcon,
-  GlobeAltIcon,
-  Squares2X2Icon
-} from '@heroicons/react/24/outline';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
-import { OpsMetricCard } from '@/components/OpsMetricCard';
 import { Link } from '@/i18n/navigation';
 import {
   categoryLabel,
@@ -162,32 +155,24 @@ export default async function AdminOpportunitiesPage({
       </div>
 
       <section className="dash-metrics" aria-label={t('queueLabel')}>
-        <OpsMetricCard
-          label={t('metricTotal')}
-          icon={Squares2X2Icon}
-          tone="slate"
-          value={<p className="dash-metric-value">{total}</p>}
-          hint={t('metricPageHint', { page, totalPages })}
-        />
-        <OpsMetricCard
-          label={t('metricPacks')}
-          icon={FolderIcon}
-          tone="info"
-          value={<p className="dash-metric-value">{packs.size}</p>}
-          hint={t('metricPacksHint')}
-        />
-        <OpsMetricCard
-          label={t('metricDraft')}
-          icon={DocumentDuplicateIcon}
-          tone="warn"
-          value={<p className="dash-metric-value">{draftCount}</p>}
-        />
-        <OpsMetricCard
-          label={t('metricPublished')}
-          icon={GlobeAltIcon}
-          tone="accent"
-          value={<p className="dash-metric-value">{publishedCount}</p>}
-        />
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricTotal')}</p>
+          <p className="dash-metric-value">{total}</p>
+          <p className="dash-metric-hint">{t('metricPageHint', { page, totalPages })}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricPacks')}</p>
+          <p className="dash-metric-value">{packs.size}</p>
+          <p className="dash-metric-hint">{t('metricPacksHint')}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricDraft')}</p>
+          <p className="dash-metric-value">{draftCount}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('metricPublished')}</p>
+          <p className="dash-metric-value">{publishedCount}</p>
+        </article>
       </section>
 
       {packs.size === 0 ? (

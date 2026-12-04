@@ -16,10 +16,6 @@ for (const relative of ['.env', 'database/.env', 'frontend/.env', 'frontend/.env
 }
 config({ path: resolve(repoRoot, 'frontend/.env'), override: true });
 config({ path: resolve(repoRoot, 'frontend/.env.local'), override: true });
-// Optional last-wins env file for remote DBs (e.g. SEED_ENV_FILE=.env.vercel.production).
-if (process.env.SEED_ENV_FILE) {
-  config({ path: resolve(repoRoot, process.env.SEED_ENV_FILE), override: true });
-}
 
 const PLATFORM_ORG_ID = 'org-blinkera-platform';
 

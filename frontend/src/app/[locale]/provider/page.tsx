@@ -187,7 +187,7 @@ export default async function ProviderProfilePage({
       </div>
 
       {canManage ? (
-        <form action={saveProviderProfileAction} className="provider-profile-form">
+        <form action={saveProviderProfileAction} className="ops-req-form">
           <h2>{t('identityHeading')}</h2>
           <p className="notice">{t('identityLede')}</p>
 

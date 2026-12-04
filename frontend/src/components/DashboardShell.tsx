@@ -186,7 +186,7 @@ export async function DashboardShell({
   const resolvedImage = userImage ?? identity?.userImage ?? null;
 
   return (
-    <div className="dash-root" data-area={area}>
+    <div className="dash-root">
       <aside className="dash-sidebar" aria-label={t('dashboardNav')}>
         <div className="dash-brand">
           <Link href="/" className="dash-brand-link">

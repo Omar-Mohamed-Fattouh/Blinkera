@@ -6,8 +6,21 @@ import { getDatabase } from '@blinkera/database';
 import { getOpportunityForOps } from '@blinkera/database/opportunities';
 import { rankOpportunityProposalsForOps } from '@blinkera/database/proposal-ranking';
 import { listProposalsForOps } from '@blinkera/database/proposals';
+import {
+  BeakerIcon,
+  BuildingOffice2Icon,
+  ClipboardDocumentCheckIcon,
+  DocumentTextIcon,
+  LifebuoyIcon,
+  QueueListIcon,
+  RocketLaunchIcon,
+  SparklesIcon,
+  TagIcon,
+  UserGroupIcon
+} from '@heroicons/react/24/outline';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { OpsMetricCard, OpsSectionHead } from '@/components/OpsMetricCard';
 import { Link } from '@/i18n/navigation';
 import {
   categoryLabel,
@@ -310,15 +323,28 @@ export default async function AdminOpportunityDetailPage({
                 dateStyle: 'medium',
                 timeStyle: 'short'
               }).format(opportunity.publishedAt)}`
+        <div className="dash-section-head is-accent" style={{ marginBottom: '0.35rem' }}>
+          <div className="dash-section-head-title">
+            <span className="dash-section-icon" aria-hidden>
+              <DocumentTextIcon />
+            </span>
+            <h2 className="dash-panel-title">{t('publicBrief')}</h2>
+          </div>
+        </div>
+        <p className="project-objective">{opportunity.publicBrief}</p>
+        <p className="ops-work-meta" style={{ marginTop: '0.75rem' }}>
+          {t('project')}: {result.projectName} ({projectStatusLabel(tLabels, result.projectStatus)})
+          {opportunity.publishedAt
+            ? ` · ${t('publishedAt')}: ${new Intl.DateTimeFormat(locale, {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+              }).format(opportunity.publishedAt)}`
             : ''}
         </p>
       </section>
 
       <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('buyerAnalysis')}</h2>
-          <p>{t('buyerAnalysisCopy')}</p>
-        </div>
+        <OpsSectionHead title={t('buyerAnalysis')} copy={t('buyerAnalysisCopy')} icon={BeakerIcon} tone="violet" />
         {result.analysis ? (
           <div className="ops-analysis-panel">
             <p>{result.analysis.summary}</p>
@@ -355,10 +381,12 @@ export default async function AdminOpportunityDetailPage({
       </section>
 
       <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('matches')}</h2>
-          <p>{isDraft ? t('matchesAfterPublish') : t('matchesCopy')}</p>
-        </div>
+        <OpsSectionHead
+          title={t('matches')}
+          copy={isDraft ? t('matchesAfterPublish') : t('matchesCopy')}
+          icon={UserGroupIcon}
+          tone="info"
+        />
         {matches.length === 0 ? (
           <p className="notice">
             {opportunity.status === 'published' ? t('noMatchesPublished') : t('matchesAfterPublish')}
@@ -377,10 +405,7 @@ export default async function AdminOpportunityDetailPage({
       </section>
 
       <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('aiOfferRanking')}</h2>
-          <p>{t('aiOfferRankingCopy')}</p>
-        </div>
+        <OpsSectionHead title={t('aiOfferRanking')} copy={t('aiOfferRankingCopy')} icon={SparklesIcon} tone="rose" />
         {ranking && ranking.status === 'ok' && ranking.ranking.picks.length > 0 ? (
           <>
             <p className="notice">{ranking.ranking.summary}</p>
@@ -403,19 +428,7 @@ export default async function AdminOpportunityDetailPage({
       </section>
 
       <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>{t('proposals')}</h2>
-          <p>{t('proposalsSectionCopy')}</p>
-        </div>
-        {proposalRows.length === 0 ? (
-          <p className="notice">{t('noProposals')}</p>
-        ) : (
-          <ul className="ops-card-list">
-            {(ranking && ranking.status === 'ok'
-              ? ranking.proposals.map((row) => ({
-                id: row.proposalId,
-                providerName: row.providerName,
-                meta: `${proposalStatusLabel(tLabels, row.status)} · ${t('proposalScore')} ${row.score.totalScore} · ${row.currency} ${row.priceAmount} · ${row.deliveryTimeline}`
+        <OpsSectionHead title={t('proposals')} copy={t('proposalsSectionCopy')} icon={ClipboardDocumentCheckIcon} tone="accent" />
               }))
               : proposalRows.map((row) => ({
                 id: row.id,
@@ -449,4 +462,5 @@ export default async function AdminOpportunityDetailPage({
       </div>
     </DashboardShell>
   );
-}
+        <Link className="button ghost pw-icon-button" href={`/support/new?opportunityId=${opportunityId}`}>
+          <LifebuoyIcon className="pw-button-icon" aria-hidden />

@@ -119,7 +119,7 @@ export default async function ProviderOnboardingPage({
         ))}
       </ol>
 
-      <form action={saveOnboardingStepAction} className="ops-req-form">
+      <form action={saveOnboardingStepAction} className="provider-profile-form">
         <input type="hidden" name="step" value={step} />
 
         {step === 'identity' || step === 'type' ? (

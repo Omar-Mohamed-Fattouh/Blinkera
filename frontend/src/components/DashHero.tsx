@@ -20,11 +20,11 @@ export function DashHero({
   alt?: string;
   compact?: boolean;
 }) {
-  void tone;
   const imageSrc = src ?? HERO_IMAGE;
+  const toneClass = tone === 'ops' ? ' is-ops' : tone === 'provider' ? ' is-provider' : '';
 
   return (
-    <section className={`dash-hero${compact ? ' is-compact' : ''}`}>
+    <section className={`dash-hero${compact ? ' is-compact' : ''}${toneClass}`}>
       <div className="dash-hero-atmosphere" aria-hidden />
       <div className="dash-hero-copy">
         {breadcrumb ? <p className="dash-hero-crumb">{breadcrumb}</p> : null}

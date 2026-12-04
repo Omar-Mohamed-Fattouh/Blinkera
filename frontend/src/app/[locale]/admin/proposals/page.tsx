@@ -3,8 +3,10 @@ import { isProposalStatus, proposalStatuses } from '@blinkera/domain/proposals';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listProposalsForOps } from '@blinkera/database/proposals';
+import { FolderIcon } from '@heroicons/react/24/outline';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { OpsSectionHead } from '@/components/OpsMetricCard';
 import { Link } from '@/i18n/navigation';
 import {
   categoryLabel,
@@ -187,14 +189,12 @@ export default async function AdminProposalsPage({
             }
             return (
               <section key={projectId} className="dash-section">
-                <div className="dash-section-head">
-                  <h2>{pack.projectName}</h2>
-                  <p>
-                    {t('packOffersCount', { count: pack.proposals.length })}
-                    {' · '}
-                    {t('packNeedsCount', { count: byCategory.size })}
-                  </p>
-                </div>
+                <OpsSectionHead
+                  title={pack.projectName}
+                  copy={`${t('packOffersCount', { count: pack.proposals.length })} · ${t('packNeedsCount', { count: byCategory.size })}`}
+                  icon={FolderIcon}
+                  tone="violet"
+                />
                 {[...byCategory.entries()].map(([categoryKey, offers]) => (
                   <div key={categoryKey} className="grid gap-2">
                     <p className="dash-metric-label">

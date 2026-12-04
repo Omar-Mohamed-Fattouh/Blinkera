@@ -145,12 +145,9 @@ Honest gaps: Nest domain migration, clarification chat, payment/escrow, producti
 
 ## Local development
 
-Day-to-day work uses **local PostgreSQL only** (`DATABASE_URL` → `127.0.0.1`). Do not pull Neon / Vercel production DB credentials into local `.env` files until the dedicated deployment phase.
-
 ```powershell
 Copy-Item .env.example .env
 pnpm install
-# Local Postgres may be Docker Compose or a native Windows service on 5432.
 docker compose up -d
 pnpm run db:migrate
 pnpm run db:seed
@@ -159,8 +156,6 @@ pnpm run dev
 ```
 
 Optional NLP: `pnpm nlp:train` then `pnpm nlp:dev` with `BLINKERA_AI_PROVIDER=python_nlp`.
-
-Remote seed override (deployment only): `SEED_ENV_FILE=.env.vercel.production pnpm --filter @blinkera/database db:seed-platform-owner`.
 
 ## Quality checks
 

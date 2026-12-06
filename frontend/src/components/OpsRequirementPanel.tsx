@@ -1,4 +1,5 @@
 import { categoryCatalog, getCategorySourcingRole } from '@blinkera/domain/categories';
+import { assessRequirementPublishReadiness } from '@blinkera/domain/requirements';
 import {
   cancelRequirementAction,
   createRequirementAction,
@@ -22,6 +23,11 @@ type RequirementRow = {
   clarificationQuestion: string | null;
   clarificationAnswer: string | null;
   opportunityId: string | null;
+  dependsOn?: Array<{
+    id: string;
+    title: string;
+    status: string;
+  }>;
   clarificationMessages?: Array<{
     id: string;
     authorKind: string;
@@ -51,6 +57,8 @@ type Labels = {
   sourcingRole: string;
   waitingClarification: string;
   answeredClarification: string;
+  readinessHeading: string;
+  dependsOn: string;
 };
 
 export function OpsRequirementPanel({
@@ -73,6 +81,15 @@ export function OpsRequirementPanel({
             && requirement.status !== 'published'
             && requirement.status !== 'cancelled';
           const role = getCategorySourcingRole(requirement.categorySlug);
+          const readiness = assessRequirementPublishReadiness({
+            id: requirement.id,
+            title: requirement.title,
+            status: requirement.status,
+            categorySlug: requirement.categorySlug,
+            description: requirement.description,
+            clarificationAnswer: requirement.clarificationAnswer,
+            dependsOn: requirement.dependsOn ?? []
+          });
 
           return (
             <li key={requirement.id} className="ops-mini-card">
@@ -85,6 +102,12 @@ export function OpsRequirementPanel({
                     {` · ${requirement.confidence}% · ${requirement.origin}`}
                   </p>
                   <p className="ops-work-meta">{labels.sourcingRole}: {role}</p>
+                  {(requirement.dependsOn?.length ?? 0) > 0 ? (
+                    <p className="ops-work-meta">
+                      {labels.dependsOn}:{' '}
+                      {requirement.dependsOn!.map((dep) => `${dep.title} (${dep.status})`).join(', ')}
+                    </p>
+                  ) : null}
                 </div>
                 {canPrepare ? (
                   <form action={prepareOpportunityAction}>
@@ -101,6 +124,17 @@ export function OpsRequirementPanel({
 
               <p>{requirement.reason}</p>
               {requirement.description ? <p className="ops-work-meta">{requirement.description}</p> : null}
+
+              {!readiness.ready && canPrepare ? (
+                <div className="ops-readiness">
+                  <strong>{labels.readinessHeading}</strong>
+                  <ul>
+                    {readiness.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               {(requirement.clarificationMessages && requirement.clarificationMessages.length > 0)
                 || requirement.clarificationQuestion ? (

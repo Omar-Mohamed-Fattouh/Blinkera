@@ -601,7 +601,7 @@ async function main() {
       createdOpportunities,
       createdProposals,
       createdEvaluations,
-      next: 'Sign in as ops@blinkera.local → /admin → review published opportunities and proposal rankings'
+      next: 'Sign in as omar@blinkera.local → /platform → open Operations / proposals'
     }, null, 2));
   } finally {
     await closeDatabase();

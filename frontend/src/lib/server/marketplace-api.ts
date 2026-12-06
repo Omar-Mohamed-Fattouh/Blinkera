@@ -169,6 +169,9 @@ const projectDetailSchema = z.object({
     confidence: z.number().int(),
     reason: z.string(),
     status: z.string(),
+    requiredness: z.string().optional().default('required'),
+    missingInformation: z.string().optional().default(''),
+    buyerDecision: z.string().optional().default('pending'),
     clarificationQuestion: z.string().nullable(),
     clarificationAnswer: z.string().nullable(),
     opportunityId: z.string().uuid().nullable(),
@@ -226,6 +229,9 @@ export type MarketplaceProjectDetail = {
     confidence: number;
     reason: string;
     status: string;
+    requiredness?: string;
+    missingInformation?: string;
+    buyerDecision?: string;
     clarificationQuestion: string | null;
     clarificationAnswer: string | null;
     opportunityId: string | null;
@@ -712,6 +718,7 @@ const opsOverviewSchema = z.object({
     objective: z.string(),
     budget: z.string(),
     deadline: z.string(),
+    discoverySessionId: z.string().uuid().nullable().optional().default(null),
     analysisSummary: z.string().nullable(),
     completenessScore: z.number().nullable(),
     suggestedCategorySlug: z.string().nullable(),
@@ -731,6 +738,11 @@ const opsOverviewSchema = z.object({
       clarificationAskedAt: z.string().nullable(),
       clarificationAnsweredAt: z.string().nullable(),
       opportunityId: z.string().uuid().nullable(),
+      dependsOn: z.array(z.object({
+        id: z.string().uuid(),
+        title: z.string(),
+        status: z.string()
+      })).optional().default([]),
       clarificationMessages: z.array(z.object({
         id: z.string().uuid(),
         authorKind: z.string(),

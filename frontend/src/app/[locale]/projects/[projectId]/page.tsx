@@ -7,13 +7,25 @@ import { listAiMemoryItems } from '@blinkera/database/ai-platform';
 import { getProject } from '@blinkera/database/projects';
 import {
   buyerMustUseChangeRequestFlow,
+  canDeleteProject,
   canEditProjectBrief,
   canSubmitProject,
   isProjectStatus,
   nextProjectStatuses,
   type ProjectStatus
 } from '@blinkera/domain/projects';
-import { presentAnalysisItemContent, type AnalysisItemKind } from '@blinkera/domain/project-analysis';
+import {
+  classifyCustomerReviewItem,
+  presentAnalysisItemContent,
+  type AnalysisItemKind
+} from '@blinkera/domain/project-analysis';
+import {
+  assessRequirementPublishReadiness,
+  isProjectRequirementBuyerDecision,
+  isProjectRequirementRequiredness,
+  type ProjectRequirementBuyerDecision,
+  type ProjectRequirementRequiredness
+} from '@blinkera/domain/requirements';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ExpandableText } from '@/components/project-workspace/ExpandableText';
@@ -26,6 +38,7 @@ import {
   ProjectWorkspaceTabs,
   type ProjectWorkspaceTabId
 } from '@/components/project-workspace/ProjectWorkspaceTabs';
+import { RequirementReviewCard } from '@/components/project-workspace/RequirementReviewCard';
 import { RequirementRow } from '@/components/project-workspace/RequirementRow';
 import { ReviewItem } from '@/components/project-workspace/ReviewItem';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
@@ -46,8 +59,11 @@ import {
   approveAnalysisAction,
   attachDraftAction,
   decideAnalysisItemAction,
+  decideRequirementBuyerAction,
+  deleteProjectAction,
   submitProjectAnalysisAction,
-  transitionProjectAction
+  transitionProjectAction,
+  updateRequirementBuyerAction
 } from '@/lib/server/workspace-actions';
 
 export const dynamic = 'force-dynamic';
@@ -84,6 +100,43 @@ function decisionLabelKey(decision: string): 'decisionPending' | 'decisionAccept
   if (decision === 'accepted') return 'decisionAccepted';
   if (decision === 'rejected') return 'decisionRejected';
   return 'decisionPending';
+}
+
+function normalizeBuyerDecision(value: unknown): ProjectRequirementBuyerDecision {
+  if (typeof value === 'string' && isProjectRequirementBuyerDecision(value)) {
+    return value;
+  }
+  return 'pending';
+}
+
+function normalizeRequiredness(
+  value: unknown,
+  priority?: string | null
+): ProjectRequirementRequiredness {
+  if (typeof value === 'string' && isProjectRequirementRequiredness(value)) {
+    return value;
+  }
+  if (priority === 'optional' || priority === 'low') return 'optional';
+  if (priority === 'medium') return 'recommended';
+  return 'required';
+}
+
+function requirednessLabelKey(
+  value: ProjectRequirementRequiredness
+): 'requirednessRequired' | 'requirednessRecommended' | 'requirednessOptional' | 'requirednessConditional' {
+  if (value === 'recommended') return 'requirednessRecommended';
+  if (value === 'optional') return 'requirednessOptional';
+  if (value === 'conditional') return 'requirednessConditional';
+  return 'requirednessRequired';
+}
+
+function buyerDecisionLabelKey(
+  value: ProjectRequirementBuyerDecision
+): 'buyerDecisionPending' | 'buyerDecisionConfirmed' | 'buyerDecisionRejected' | 'buyerDecisionPostponed' {
+  if (value === 'confirmed') return 'buyerDecisionConfirmed';
+  if (value === 'rejected') return 'buyerDecisionRejected';
+  if (value === 'postponed') return 'buyerDecisionPostponed';
+  return 'buyerDecisionPending';
 }
 
 function formatCreatedAt(value: Date | string | null | undefined, locale: string): string | null {
@@ -200,20 +253,50 @@ export default async function ProjectPage({
   );
   const analysis = view.latestAnalysis;
   const confirmedItems = analysis?.items.filter((item) => item.kind === 'confirmed') ?? [];
-  const reviewItems = analysis?.items.filter((item) => isAnalysisItemKind(item.kind) && item.kind !== 'confirmed') ?? [];
-  const pendingCount = reviewItems.filter((item) => item.decision === 'pending').length;
+  const analysisReviewItems = (analysis?.items ?? []).filter((item) => {
+    if (!isAnalysisItemKind(item.kind) || item.kind === 'confirmed') {
+      return false;
+    }
+    return classifyCustomerReviewItem(item) !== 'hidden_ops';
+  });
+  const recommendationItems = analysisReviewItems.filter(
+    (item) => classifyCustomerReviewItem(item) === 'recommendation'
+  );
+  const noticeItems = analysisReviewItems.filter(
+    (item) => classifyCustomerReviewItem(item) === 'notice'
+  );
+  const requirements = view.requirements ?? [];
+  const pendingRequirementCount = requirements.filter((requirement) => {
+    const decision = normalizeBuyerDecision(requirement.buyerDecision);
+    return decision === 'pending';
+  }).length;
+  const pendingRecommendationCount = recommendationItems.filter(
+    (item) => item.decision === 'pending'
+  ).length;
+  const pendingCount = pendingRequirementCount + pendingRecommendationCount;
   const canSubmit = canSubmitProject(view.statusLabel);
   const canEdit = canEditProjectBrief(view.statusLabel);
+  const canDelete = canDeleteProject(view.statusLabel);
   const changeRequestOnly = buyerMustUseChangeRequestFlow(view.statusLabel);
   const suggestedCategory = analysis?.analysis.suggestedCategorySlug
     ? localizeCategory(tLabels, analysis.analysis.suggestedCategorySlug)
     : null;
-  const requirements = view.requirements ?? [];
+  const confirmedRequirements = requirements.filter(
+    (requirement) => normalizeBuyerDecision(requirement.buyerDecision) === 'confirmed'
+  );
+  const openRequirements = requirements.filter((requirement) => {
+    const decision = normalizeBuyerDecision(requirement.buyerDecision);
+    return decision === 'pending' || decision === 'postponed';
+  });
+  const rejectedRequirements = requirements.filter(
+    (requirement) => normalizeBuyerDecision(requirement.buyerDecision) === 'rejected'
+  );
   const createdLabel = formatCreatedAt(
     'createdAt' in view.project ? (view.project.createdAt as Date | string | null) : null,
     locale
   );
   const projectRef = shortProjectId(view.project.id);
+  const reviewActionsEnabled = view.statusLabel === 'awaiting_review' || view.statusLabel === 'needs_clarification';
 
   type BuyerAssistSnapshot = {
     headline?: string;
@@ -399,8 +482,20 @@ export default async function ProjectPage({
             <dd>{analysis.analysis.adapter}</dd>
           </div>
           <div>
-            <dt>{t('completeness')}</dt>
+            <dt>{t('analysisCompleteLabel')}</dt>
+            <dd>{t('analysisCompleteYes')}</dd>
+          </div>
+          <div>
+            <dt>{t('informationCompleteness')}</dt>
             <dd>{analysis.analysis.completenessScore}%</dd>
+          </div>
+          <div>
+            <dt>{t('confirmationProgress')}</dt>
+            <dd>
+              {requirements.length === 0
+                ? '—'
+                : `${requirements.filter((row) => normalizeBuyerDecision(row.buyerDecision) === 'confirmed').length}/${requirements.length}`}
+            </dd>
           </div>
           {suggestedCategory ? (
             <div>
@@ -409,6 +504,7 @@ export default async function ProjectPage({
             </div>
           ) : null}
         </dl>
+        <p className="pw-muted">{t('completenessDisclaimer')}</p>
       </section>
 
       {confirmedItems.length > 0 ? (
@@ -449,6 +545,87 @@ export default async function ProjectPage({
     <p className="notice">{t('noAnalysis')}</p>
   );
 
+  const renderRequirementCard = (
+    requirement: (typeof requirements)[number],
+    options?: { forceActions?: boolean }
+  ) => {
+    const buyerDecision = normalizeBuyerDecision(requirement.buyerDecision);
+    const requiredness = normalizeRequiredness(requirement.requiredness, requirement.priority);
+    const missingInformation =
+      typeof requirement.missingInformation === 'string' ? requirement.missingInformation.trim() : '';
+    const readiness = assessRequirementPublishReadiness({
+      id: requirement.id,
+      title: requirement.title,
+      status: requirement.status,
+      categorySlug: requirement.categorySlug,
+      description: requirement.description || '',
+      clarificationAnswer: requirement.clarificationAnswer,
+      dependsOn: []
+    });
+    const explanation = requirement.description?.trim() || requirement.reason?.trim() || '';
+    const actionsOn = Boolean(options?.forceActions ?? (reviewActionsEnabled && buyerDecision === 'pending'));
+
+    return (
+      <RequirementReviewCard
+        key={requirement.id}
+        title={requirement.title}
+        requirednessLabel={t(requirednessLabelKey(requiredness))}
+        decisionLabel={t(buyerDecisionLabelKey(buyerDecision))}
+        decision={buyerDecision}
+        explanation={previewLine(explanation, 180)}
+        whyNeeded={requirement.reason?.trim() || explanation}
+        missingInformation={missingInformation || undefined}
+        readinessLabel={readiness.ready ? t('requirementReady') : t('requirementNotReady')}
+        readinessReady={readiness.ready}
+        detailsLabel={t('requirementDetails')}
+        expandLabel={t('showMore')}
+        collapseLabel={t('showLess')}
+        editLabel={t('editNeed')}
+        explainLabel={t('requestAiExplanation')}
+        actionsEnabled={actionsOn}
+        confirmAction={(
+          <form action={decideRequirementBuyerAction}>
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <input type="hidden" name="requirementId" value={requirement.id} />
+            <input type="hidden" name="decision" value="confirmed" />
+            <button className="primary" type="submit">{t('confirmNeed')}</button>
+          </form>
+        )}
+        rejectAction={(
+          <form action={decideRequirementBuyerAction}>
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <input type="hidden" name="requirementId" value={requirement.id} />
+            <input type="hidden" name="decision" value="rejected" />
+            <button className="ghost" type="submit">{t('notNeeded')}</button>
+          </form>
+        )}
+        laterAction={(
+          <form action={decideRequirementBuyerAction}>
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <input type="hidden" name="requirementId" value={requirement.id} />
+            <input type="hidden" name="decision" value="postponed" />
+            <button className="ghost" type="submit">{t('laterNeed')}</button>
+          </form>
+        )}
+        editForm={(
+          <form action={updateRequirementBuyerAction} className="pw-req-edit-form">
+            <input type="hidden" name="projectId" value={view.project.id} />
+            <input type="hidden" name="requirementId" value={requirement.id} />
+            <label className="field">
+              <span>{t('editNeedTitle')}</span>
+              <input name="title" defaultValue={requirement.title} required maxLength={160} />
+            </label>
+            <label className="field">
+              <span>{t('editNeedDescription')}</span>
+              <textarea name="description" defaultValue={requirement.description || ''} rows={3} maxLength={2000} />
+            </label>
+            <button className="primary" type="submit">{t('saveNeedEdit')}</button>
+          </form>
+        )}
+      />
+    );
+  };
+
   const reviewPanel = (
     <div className="pw-stack">
       <div className="pw-block-head">
@@ -461,48 +638,105 @@ export default async function ProjectPage({
         ) : null}
       </div>
 
-      {reviewItems.length === 0 ? (
-        <p className="notice">{t('reviewEmpty')}</p>
-      ) : (
-        <ul className="pw-review-list">
-          {reviewItems.map((item) => (
-            <ReviewItem
-              key={item.id}
-              kindLabel={t(kindLabelKey(item.kind))}
-              decisionLabel={t(decisionLabelKey(item.decision))}
-              decision={item.decision}
-              content={presentAnalysisItemContent(item.content)}
-              expandLabel={t('showMore')}
-              collapseLabel={t('showLess')}
-              actions={view.statusLabel === 'awaiting_review' && item.decision === 'pending' ? (
-                <>
-                  <form action={decideAnalysisItemAction}>
-                    <input type="hidden" name="projectId" value={view.project.id} />
-                    <input type="hidden" name="itemId" value={item.id} />
-                    <input type="hidden" name="decision" value="accepted" />
-                    <button className="primary" type="submit">{t('accept')}</button>
-                  </form>
-                  <form action={decideAnalysisItemAction}>
-                    <input type="hidden" name="projectId" value={view.project.id} />
-                    <input type="hidden" name="itemId" value={item.id} />
-                    <input type="hidden" name="decision" value="rejected" />
-                    <button className="ghost" type="submit">{t('reject')}</button>
-                  </form>
-                </>
-              ) : undefined}
-            />
-          ))}
-        </ul>
-      )}
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h3>{t('reviewConfirmedNeeds')}</h3>
+          <span className="pw-count">{confirmedRequirements.length}</span>
+        </div>
+        {confirmedRequirements.length === 0 ? (
+          <p className="pw-muted">{t('reviewConfirmedEmpty')}</p>
+        ) : (
+          <ul className="pw-req-review-list">
+            {confirmedRequirements.map((requirement) => renderRequirementCard(requirement, { forceActions: false }))}
+          </ul>
+        )}
+      </section>
+
+      <section className="pw-block">
+        <div className="pw-block-head">
+          <h3>{t('reviewOpenNeeds')}</h3>
+          <span className="pw-count is-warn">{openRequirements.length}</span>
+        </div>
+        {openRequirements.length === 0 && rejectedRequirements.length === 0 ? (
+          <p className="notice">{t('reviewEmpty')}</p>
+        ) : (
+          <ul className="pw-req-review-list">
+            {openRequirements.map((requirement) => renderRequirementCard(requirement, {
+              forceActions: reviewActionsEnabled
+            }))}
+            {rejectedRequirements.map((requirement) => renderRequirementCard(requirement, { forceActions: false }))}
+          </ul>
+        )}
+      </section>
+
+      {recommendationItems.length > 0 ? (
+        <section className="pw-block is-soft">
+          <div className="pw-block-head">
+            <h3>{t('reviewRecommendations')}</h3>
+            <span className="pw-count">{recommendationItems.length}</span>
+          </div>
+          <p className="pw-muted">{t('reviewRecommendationsCopy')}</p>
+          <ul className="pw-review-list">
+            {recommendationItems.map((item) => (
+              <ReviewItem
+                key={item.id}
+                kindLabel={t(kindLabelKey(item.kind))}
+                decisionLabel={t(decisionLabelKey(item.decision))}
+                decision={item.decision}
+                content={presentAnalysisItemContent(item.content)}
+                expandLabel={t('showMore')}
+                collapseLabel={t('showLess')}
+                actions={reviewActionsEnabled && item.decision === 'pending' ? (
+                  <>
+                    <form action={decideAnalysisItemAction}>
+                      <input type="hidden" name="projectId" value={view.project.id} />
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <input type="hidden" name="decision" value="accepted" />
+                      <button className="primary" type="submit">{t('accept')}</button>
+                    </form>
+                    <form action={decideAnalysisItemAction}>
+                      <input type="hidden" name="projectId" value={view.project.id} />
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <input type="hidden" name="decision" value="rejected" />
+                      <button className="ghost" type="submit">{t('reject')}</button>
+                    </form>
+                  </>
+                ) : undefined}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {noticeItems.length > 0 ? (
+        <section className="pw-block">
+          <div className="pw-block-head">
+            <h3>{t('reviewNotices')}</h3>
+          </div>
+          <p className="pw-muted">{t('reviewNoticesCopy')}</p>
+          <ul className="pw-notice-list">
+            {noticeItems.map((item) => (
+              <li key={item.id} className="pw-notice-item">
+                <span className="pw-chip">{t(kindLabelKey(item.kind))}</span>
+                <ExpandableText
+                  text={presentAnalysisItemContent(item.content)}
+                  limit={160}
+                  expandLabel={t('showMore')}
+                  collapseLabel={t('showLess')}
+                  className="pw-body"
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {view.statusLabel === 'awaiting_review' ? (
         <section className="dash-action-banner">
           <div>
             <p className="dash-action-kicker">{t('nextStepLabel')}</p>
             <h2 className="dash-action-title">{t('approveAnalysis')}</h2>
-            <p className="dash-action-copy">
-              {t('approveHint')} ({t('pendingCount', { count: pendingCount })})
-            </p>
+            <p className="dash-action-copy">{t('approveHint')}</p>
           </div>
           <div className="dash-action-buttons">
             {canEdit ? (
@@ -660,11 +894,9 @@ export default async function ProjectPage({
             <span className="pw-metric-hint">{t('metricReviewHint')}</span>
           </article>
           <article className="pw-metric">
-            <span className="pw-metric-label">{t('completeness')}</span>
+            <span className="pw-metric-label">{t('informationCompleteness')}</span>
             <strong>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</strong>
-            <span className="pw-metric-hint">
-              {analysis ? analysis.analysis.adapter : t('noAnalysis')}
-            </span>
+            <span className="pw-metric-hint">{t('completenessDisclaimerShort')}</span>
           </article>
         </section>
 
@@ -769,6 +1001,14 @@ export default async function ProjectPage({
                 <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
                   {t('supportTicket')}
                 </Link>
+                {canDelete ? (
+                  <form action={deleteProjectAction}>
+                    <input type="hidden" name="projectId" value={view.project.id} />
+                    <button className="ghost pw-danger" type="submit">
+                      {t('deleteProject')}
+                    </button>
+                  </form>
+                ) : null}
                 <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
               </div>
             </section>

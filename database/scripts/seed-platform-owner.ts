@@ -19,34 +19,18 @@ config({ path: resolve(repoRoot, 'frontend/.env.local'), override: true });
 
 const PLATFORM_ORG_ID = 'org-blinkera-platform';
 
-const ADMIN_EMAIL = 'ops@blinkera.local';
-const ADMIN_PASSWORD = 'BlinkeraOpsLocal1!';
-const ADMIN_NAME = 'Blinkera Ops Admin';
-
-const CEO_EMAIL = 'ceo@blinkera.local';
-const CEO_PASSWORD = 'BlinkeraCeoLocal1!';
-const CEO_NAME = 'Blinkera CEO';
-
-const FINANCE_EMAIL = 'finance@blinkera.local';
-const FINANCE_PASSWORD = 'BlinkeraFinanceLocal1!';
-const FINANCE_NAME = 'Blinkera Finance';
-
-const SUPPORT_EMAIL = 'support@blinkera.local';
-const SUPPORT_PASSWORD = 'BlinkeraSupportLocal1!';
-const SUPPORT_NAME = 'Blinkera Support';
+/** Single local platform owner — ops + finance + support + CEO desk in one seat. */
+const OWNER_EMAIL = 'omar@blinkera.local';
+const OWNER_PASSWORD = 'BlinkeraPlatform1!';
+const OWNER_NAME = 'Omar Fattouh';
 
 function newId(prefix: string): string {
   return `${prefix}_${createHash('sha256').update(randomBytes(24)).digest('hex').slice(0, 24)}`;
 }
 
-async function upsertStaffUser(
+async function upsertOwner(
   db: ReturnType<typeof getDatabase>,
-  input: {
-    email: string;
-    password: string;
-    name: string;
-    role: 'admin' | 'member' | 'owner' | 'finance' | 'support';
-  }
+  input: { email: string; password: string; name: string }
 ) {
   const hashedPassword = await hashPassword(input.password);
   const [existingUser] = await db
@@ -74,7 +58,7 @@ async function upsertStaffUser(
     const [updated] = await db
       .update(user)
       .set({
-        name: staff.name || input.name,
+        name: input.name,
         emailVerified: true,
         updatedAt: new Date()
       })
@@ -120,27 +104,26 @@ async function upsertStaffUser(
       id: `member-platform-${staff.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`,
       organizationId: PLATFORM_ORG_ID,
       userId: staff.id,
-      role: input.role
+      role: 'owner'
     });
-  } else if (membership.role !== input.role) {
-    await db.update(member).set({ role: input.role }).where(eq(member.id, membership.id));
+  } else if (membership.role !== 'owner') {
+    await db.update(member).set({ role: 'owner' }).where(eq(member.id, membership.id));
   }
 
   return staff;
 }
 
 async function main() {
-  // Optional CLI override still seeds Admin; CEO is always ensured.
-  const adminEmail = (process.argv[2] || process.env.PLATFORM_OWNER_EMAIL || ADMIN_EMAIL)
+  const ownerEmail = (process.argv[2] || process.env.PLATFORM_OWNER_EMAIL || OWNER_EMAIL)
     .trim()
     .toLowerCase();
-  const adminPassword = (process.argv[3] || process.env.PLATFORM_OWNER_PASSWORD || ADMIN_PASSWORD).trim();
-  const adminName = (process.env.PLATFORM_OWNER_NAME || ADMIN_NAME).trim() || ADMIN_NAME;
+  const ownerPassword = (process.argv[3] || process.env.PLATFORM_OWNER_PASSWORD || OWNER_PASSWORD).trim();
+  const ownerName = (process.env.PLATFORM_OWNER_NAME || OWNER_NAME).trim() || OWNER_NAME;
 
-  if (!adminEmail.includes('@')) {
+  if (!ownerEmail.includes('@')) {
     throw new Error('PLATFORM_OWNER_EMAIL must be a valid email.');
   }
-  if (adminPassword.length < 12) {
+  if (ownerPassword.length < 12) {
     throw new Error('PLATFORM_OWNER_PASSWORD must be at least 12 characters.');
   }
 
@@ -159,73 +142,31 @@ async function main() {
       })
       .onConflictDoNothing();
 
-    const admin = await upsertStaffUser(db, {
-      email: adminEmail,
-      password: adminPassword,
-      name: adminName,
-      role: adminEmail === ADMIN_EMAIL ? 'admin' : 'owner'
-    });
-
-    const ceo = await upsertStaffUser(db, {
-      email: CEO_EMAIL,
-      password: CEO_PASSWORD,
-      name: CEO_NAME,
-      role: 'member'
-    });
-
-    const finance = await upsertStaffUser(db, {
-      email: FINANCE_EMAIL,
-      password: FINANCE_PASSWORD,
-      name: FINANCE_NAME,
-      role: 'finance'
-    });
-
-    const support = await upsertStaffUser(db, {
-      email: SUPPORT_EMAIL,
-      password: SUPPORT_PASSWORD,
-      name: SUPPORT_NAME,
-      role: 'support'
+    const owner = await upsertOwner(db, {
+      email: ownerEmail,
+      password: ownerPassword,
+      name: ownerName
     });
 
     const commerce = await ensureDefaultCommissionPolicies(db, {
-      createdByUserId: admin.id,
+      createdByUserId: owner.id,
       currency: 'EGP'
     });
 
     console.info(JSON.stringify({
       level: 'info',
-      event: 'seed.platform_staff_ready',
+      event: 'seed.platform_owner_ready',
       platformOrganizationId: PLATFORM_ORG_ID,
-      admin: {
-        email: adminEmail,
-        password: adminPassword,
-        role: adminEmail === ADMIN_EMAIL ? 'admin' : 'owner',
-        userId: admin.id,
-        purpose: 'Ops HR — organize, match, publish, evaluate, verify'
-      },
-      ceo: {
-        email: CEO_EMAIL,
-        password: CEO_PASSWORD,
-        role: 'member',
-        userId: ceo.id,
-        purpose: 'CEO Intelligence — reports and insights only'
-      },
-      finance: {
-        email: FINANCE_EMAIL,
-        password: FINANCE_PASSWORD,
-        role: 'finance',
-        userId: finance.id,
-        purpose: 'Finance desk — commissions, payouts, sandbox payments'
-      },
-      support: {
-        email: SUPPORT_EMAIL,
-        password: SUPPORT_PASSWORD,
-        role: 'support',
-        userId: support.id,
-        purpose: 'Support desk — tickets, inbox, disputes intake'
+      owner: {
+        email: ownerEmail,
+        password: ownerPassword,
+        name: ownerName,
+        role: 'owner',
+        userId: owner.id,
+        purpose: 'Single platform seat — operations, finance, support, and CEO intelligence'
       },
       commerceDefaultsCreated: commerce.created,
-      next: 'Admin → /ops · Finance → /finance · Support → /ops/inbox · CEO → /blinkera-ceo'
+      next: 'Open /platform → sign in → platform command center'
     }, null, 2));
   } finally {
     await closeDatabase();
@@ -239,7 +180,7 @@ main().catch((error: unknown) => {
       : undefined;
   console.error(JSON.stringify({
     level: 'error',
-    event: 'seed.platform_staff_failed',
+    event: 'seed.platform_owner_failed',
     message: error instanceof Error ? error.message : String(error),
     cause: cause instanceof Error ? cause.message : cause ? String(cause) : undefined
   }));

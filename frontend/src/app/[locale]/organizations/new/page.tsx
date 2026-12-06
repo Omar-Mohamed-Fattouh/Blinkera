@@ -1,13 +1,17 @@
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { safeWorkspacePath } from '@blinkera/contracts/auth';
-import { readAuthEnvironment } from '@blinkera/config/env';
+import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
+import { getDatabase } from '@blinkera/database';
+import { listUserOrganizations } from '@blinkera/database/access';
+import { isPlatformOpsRole, resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { OrganizationCreateForm } from '@/components/OrganizationCreateForm';
+import { Link } from '@/i18n/navigation';
 import { getAuth } from '@/lib/server/auth';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
-import { redirectLocalized } from '@/lib/server/locale-redirect';
+import { redirectLocalized, redirectWithMessage } from '@/lib/server/locale-redirect';
 import { readSignupIntent } from '@/lib/server/signup-intent';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +22,7 @@ export default async function NewOrganizationPage({
   searchParams
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string; kind?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; kind?: string; next?: string; confirmTenant?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -45,15 +49,36 @@ export default async function NewOrganizationPage({
     throw new Error('Expected verified email.');
   }
 
+  const organizations = await listUserOrganizations(
+    getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
+    { userId: session.user.id }
+  );
+  const platform = organizations.find((org) => org.kind === 'platform');
+  const confirmTenant = query.confirmTenant === '1';
+
+  // Platform owner desk is /platform — don't dump staff into buyer/provider company setup by accident.
+  if (platform && isPlatformOpsRole(platform.role) && !confirmTenant) {
+    await redirectWithMessage('/platform', 'notice', 'flash.platformOwnerHome');
+    throw new Error('Platform owner redirected to command center.');
+  }
+
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');
     throw new Error('Expected identity.');
   }
 
+  const staffMode = platform ? resolvePlatformStaffNavMode(platform.role) : undefined;
+  const shellArea = platform && isPlatformOpsRole(platform.role)
+    ? 'ops'
+    : preferredKind === 'provider'
+      ? 'provider'
+      : 'customer';
+
   return (
     <DashboardShell
-      area={preferredKind === 'provider' ? 'provider' : 'customer'}
+      area={shellArea}
+      staffMode={staffMode}
       title={t('createTitle')}
       lede={preferredKind === 'customer' ? t('createBuyerLede') : t('createProviderLede')}
       userName={identity.userName}
@@ -62,6 +87,12 @@ export default async function NewOrganizationPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} />
+      {platform ? (
+        <p className="notice">
+          {t('platformOwnerTenantHint')}{' '}
+          <Link href="/platform" className="text-link">{t('platformOwnerTenantLink')}</Link>
+        </p>
+      ) : null}
       <OrganizationCreateForm preferredKind={preferredKind} lockedKind nextPath={nextPath} />
     </DashboardShell>
   );

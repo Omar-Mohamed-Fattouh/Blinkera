@@ -57,7 +57,7 @@ export type DeterministicProposalScoreInput = {
 };
 
 export type DeterministicProposalScore = {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   totalScore: number;
   criteria: ProposalScoreCriterion[];
   risks: string[];

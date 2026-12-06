@@ -171,6 +171,21 @@ export default async function AccountPage({
         </section>
       ) : null}
 
+      {canCreateOrg && platformOrgs.length > 0 ? (
+        <section className="dash-next-strip">
+          <div>
+            <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
+            <h2 className="dash-next-strip-title">{t('platformHomeTitle')}</h2>
+            <p className="dash-next-strip-copy">{t('platformHomeCopy')}</p>
+          </div>
+          <div className="dash-feed-actions">
+            <Link className="button primary" href="/platform">
+              {t('platformHomeCta')}
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
       {canCreateOrg && organizations.length === 0 ? (
         <section className="dash-next-strip">
           <div>

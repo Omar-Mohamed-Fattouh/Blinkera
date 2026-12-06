@@ -488,7 +488,7 @@
   }
 
   .auth-stage {
-    @apply relative mx-auto flex w-full min-h-[calc(100vh-4.5rem)] items-center justify-center px-4 py-12 pb-16 text-white;
+    @apply relative mx-auto flex w-full min-h-[calc(100vh-4.5rem)] items-start justify-center px-4 py-8 pb-14 text-white sm:items-center sm:py-12 sm:pb-16;
     background:
       radial-gradient(ellipse 70% 55% at 22% 30%, rgb(26 143 116 / 0.38), transparent 60%),
       radial-gradient(ellipse 50% 40% at 85% 15%, rgb(15 92 76 / 0.28), transparent 55%),
@@ -508,7 +508,7 @@
   }
 
   .auth-card {
-    @apply relative z-[1] w-full max-w-[420px] grid gap-4 rounded-[14px] border border-white/15 bg-white p-5 text-ink sm:p-6;
+    @apply relative z-[1] w-full max-w-[420px] grid gap-4 rounded-[16px] border border-white/15 bg-white p-5 text-ink sm:p-6;
     box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
   }
 
@@ -522,7 +522,7 @@
   }
 
   .join-path {
-    @apply grid gap-2.5 rounded-[12px] border border-line bg-paper-deep/50 p-4 text-start;
+    @apply grid gap-2 rounded-[14px] border border-line/80 bg-white p-4 text-start transition-[border-color,background-color] hover:border-accent/30 hover:bg-accent-soft/25;
   }
 
   .join-path h2 {
@@ -568,7 +568,7 @@
   }
 
   .auth-card .auth-title {
-    @apply mb-0 text-[1.55rem] tracking-[-0.01em];
+    @apply mb-0 text-balance text-[1.55rem] tracking-[-0.01em];
   }
 
   .auth-lede {
@@ -662,20 +662,60 @@
   }
 
   .dash-root {
-    @apply min-h-screen bg-canvas md:grid md:grid-cols-[220px_1fr];
+    @apply relative min-h-screen bg-canvas md:grid md:grid-cols-[240px_1fr];
   }
 
-  /* Light sidebar (Projects mock) — green only for active/accent, never full pane */
+  .dash-sidebar-backdrop {
+    @apply pointer-events-none fixed inset-0 z-40 bg-ink/40 opacity-0 transition-opacity duration-200 md:hidden;
+  }
+
+  .dash-sidebar-backdrop.is-open {
+    @apply pointer-events-auto opacity-100;
+  }
+
+  /* Mobile: off-canvas drawer from inline-start. Desktop: sticky rail. */
   .dash-sidebar {
-    @apply border-b border-line bg-white text-ink md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-b-0 md:border-e md:border-line;
+    @apply fixed inset-y-0 start-0 z-50 flex w-[min(18.5rem,88vw)] -translate-x-full flex-col border-e border-line bg-white text-ink shadow-[12px_0_40px_rgb(15_40_55_/_0.14)] transition-transform duration-300 ease-out md:sticky md:top-0 md:z-auto md:h-screen md:w-auto md:translate-x-0 md:shadow-none;
+  }
+
+  .dash-sidebar.is-open {
+    @apply translate-x-0;
+  }
+
+  [dir='rtl'] .dash-sidebar {
+    @apply translate-x-full shadow-[-12px_0_40px_rgb(15_40_55_/_0.14)] md:translate-x-0 md:shadow-none;
+  }
+
+  [dir='rtl'] .dash-sidebar.is-open {
+    @apply translate-x-0;
   }
 
   .dash-brand {
-    @apply border-b border-line px-3 py-2;
+    @apply border-b border-line px-3 py-2.5;
+  }
+
+  .dash-brand-row {
+    @apply flex items-center justify-between gap-2;
   }
 
   .dash-brand-link {
     @apply inline-flex items-center no-underline;
+  }
+
+  .dash-sidebar-open {
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-charcoal shadow-none transition-colors hover:border-line-strong hover:bg-paper-deep md:hidden;
+  }
+
+  .dash-sidebar-open-icon {
+    @apply h-5 w-5 text-ink;
+  }
+
+  .dash-sidebar-close {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-lg text-charcoal transition-colors hover:bg-paper-deep md:hidden;
+  }
+
+  .dash-sidebar-close-icon {
+    @apply h-5 w-5;
   }
 
   .dash-brand-sub {
@@ -719,39 +759,19 @@
   }
 
   .dash-nav-wrap {
-    @apply px-2 py-1.5 lg:flex-1 lg:overflow-y-auto;
-  }
-
-  .dash-nav-toggle {
-    @apply mb-1.5 w-full justify-between !border-line !bg-white !text-ink !shadow-none hover:!border-line-strong hover:!bg-paper-deep;
+    @apply flex-1 overflow-y-auto px-2 py-2;
   }
 
   .dash-nav {
-    @apply grid max-h-[60vh] grid-cols-1 gap-px overflow-y-auto;
+    @apply grid grid-cols-1 gap-0.5;
   }
 
   .dash-nav-section {
-    @apply m-0 px-2 pb-0.5 pt-2.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-muted-soft;
+    @apply m-0 px-2 pb-0.5 pt-3 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-muted-soft;
   }
 
   .dash-nav-section:first-child {
-    @apply pt-0.5;
-  }
-
-  @media (max-width: 767px) {
-    .dash-nav:not(.is-open) {
-      display: none;
-    }
-  }
-
-  @media (min-width: 768px) {
-    .dash-nav-toggle {
-      display: none !important;
-    }
-
-    .dash-nav {
-      max-height: none;
-    }
+    @apply pt-1;
   }
 
   .dash-nav-link {
@@ -791,7 +811,7 @@
   }
 
   .dash-topbar {
-    @apply sticky top-0 z-20 flex items-center justify-end border-b border-line bg-white/95 px-3 py-2 backdrop-blur-md sm:px-5 lg:px-6;
+    @apply sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white/95 px-3 py-2 backdrop-blur-md sm:px-5 lg:px-6;
   }
 
   .dash-topbar.is-slim {
@@ -815,7 +835,7 @@
   }
 
   .dash-topbar-tools {
-    @apply flex w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2;
+    @apply flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2;
   }
 
   .dash-topbar-search {
@@ -851,7 +871,14 @@
   }
 
   .dash-content {
-    @apply mx-auto grid w-full max-w-[1120px] gap-2.5 px-3 py-3 sm:gap-3 sm:px-5 lg:px-6 lg:py-3.5;
+    @apply mx-auto grid w-full max-w-[1180px] gap-3 px-3 py-3 sm:gap-3.5 sm:px-5 lg:px-6 lg:py-4;
+  }
+
+  /* Soften stacked “book pages” inside workspaces */
+  .dash-content .panel,
+  .dash-content .glass-panel,
+  .dash-content .form-panel {
+    @apply rounded-[14px] border-line/80 shadow-none;
   }
 
   .dash-content .button,
@@ -876,18 +903,25 @@
 
   /* Rich mock-style hero: soft sky wash + building photo dissolving into content */
   .dash-hero {
-    @apply relative mb-1 isolate grid min-h-[148px] overflow-hidden rounded-[1.15rem] sm:min-h-[176px] sm:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)];
-    border: 1px solid rgb(210 222 230 / 0.55);
+    @apply relative mb-0.5 isolate grid min-h-[120px] overflow-hidden rounded-[1rem] sm:min-h-[140px] sm:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)];
+    border: 1px solid rgb(210 222 230 / 0.4);
     background:
-      radial-gradient(120% 90% at 12% 20%, #ffffff 0%, rgb(255 255 255 / 0.4) 42%, transparent 70%),
-      linear-gradient(115deg, #f8fbfd 0%, #eef5fa 38%, #e4eef6 100%);
-    box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.75) inset,
-      0 12px 32px rgb(15 40 55 / 0.06);
+      radial-gradient(120% 90% at 12% 20%, #ffffff 0%, rgb(255 255 255 / 0.35) 42%, transparent 70%),
+      linear-gradient(115deg, #f7fafb 0%, #eef4f8 40%, #e8f0f5 100%);
   }
 
   .dash-hero.is-compact {
-    @apply min-h-[128px] sm:min-h-[150px];
+    @apply min-h-[108px] sm:min-h-[124px];
+  }
+
+  @media (max-width: 639px) {
+    .dash-hero.is-compact {
+      @apply min-h-0 grid-cols-1;
+    }
+
+    .dash-hero.is-compact .dash-hero-media {
+      @apply hidden;
+    }
   }
 
   .dash-hero-atmosphere {
@@ -898,7 +932,7 @@
   }
 
   .dash-hero-copy {
-    @apply relative z-[3] flex flex-col justify-center gap-1.5 px-5 py-5 sm:px-6 sm:py-6;
+    @apply relative z-[3] flex flex-col justify-center gap-1 px-4 py-4 sm:px-5 sm:py-5;
   }
 
   .dash-hero-crumb {
@@ -906,11 +940,11 @@
   }
 
   .dash-hero-title {
-    @apply m-0 max-w-[18ch] text-[clamp(1.35rem,2.6vw,1.85rem)] font-bold leading-[1.12] tracking-[-0.03em] text-ink;
+    @apply m-0 max-w-[22ch] text-[clamp(1.2rem,2.2vw,1.55rem)] font-bold leading-[1.15] tracking-[-0.03em] text-ink;
   }
 
   .dash-hero-lede {
-    @apply m-0 max-w-[40ch] text-[0.84rem] leading-relaxed text-muted;
+    @apply m-0 max-w-[46ch] text-[0.8rem] leading-snug text-muted;
   }
 
   .dash-hero-media {
@@ -1915,19 +1949,15 @@
 }
 
 .workspace-nav {
-  @apply relative flex min-w-0 flex-1 items-center justify-end gap-3;
+  @apply relative flex min-w-0 flex-1 items-center justify-end gap-2;
 }
 
 .workspace-nav-always {
-  @apply ms-1 flex shrink-0 items-center gap-2;
+  @apply ms-1 hidden shrink-0 items-center gap-2;
 }
 
 .workspace-nav-always-auth {
   @apply hidden items-center gap-2;
-}
-
-.workspace-nav-always-auth.is-visible {
-  @apply flex;
 }
 
 .nav-toggle {
@@ -1955,7 +1985,19 @@
 }
 
 .workspace-nav-tools {
-  @apply mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-3;
+  @apply mt-2 grid gap-2 border-t border-line pt-3;
+}
+
+.workspace-nav-panel > .workspace-nav-tools:first-child {
+  @apply mt-0 border-t-0 pt-0;
+}
+
+.workspace-nav-lang-row {
+  @apply flex items-center justify-between gap-2 rounded-lg border border-line bg-paper-deep/40 px-2.5 py-2;
+}
+
+.workspace-nav-lang-label {
+  @apply text-[0.72rem] font-medium text-muted;
 }
 
 .workspace-nav-tools > .button {
@@ -1976,6 +2018,23 @@
 
 .account-menu {
   @apply relative;
+}
+
+.account-menu.is-inline {
+  @apply w-full;
+}
+
+.account-menu.is-inline .account-menu-head {
+  @apply rounded-[var(--radius-sm)] px-2.5;
+}
+
+.account-menu.is-inline .account-menu-list,
+.account-menu.is-inline .account-menu-footer {
+  @apply border-t-0 px-0;
+}
+
+.account-menu.is-inline .account-menu-language {
+  @apply border-t border-line px-2.5;
 }
 
 .account-menu.is-rail {
@@ -2104,6 +2163,10 @@
     @apply !hidden;
   }
 
+  .workspace-nav-always {
+    @apply flex;
+  }
+
   .workspace-nav-always-auth {
     @apply flex;
   }
@@ -2138,6 +2201,72 @@
   .workspace-nav-tools .account-menu-trigger {
     @apply w-auto;
   }
+}
+
+.billing-hero-note {
+  @apply mb-6 flex gap-3 rounded-[14px] border border-line bg-white p-4;
+}
+
+.billing-icon {
+  @apply h-7 w-7 shrink-0 text-accent;
+}
+
+.billing-icon-inline {
+  @apply me-2 inline h-5 w-5 align-text-bottom text-accent;
+}
+
+.billing-status-row {
+  @apply mb-6 grid gap-3 sm:grid-cols-3;
+}
+
+.billing-status-card {
+  @apply flex items-center gap-3 rounded-[14px] border border-line bg-white p-3.5;
+}
+
+.billing-kicker {
+  @apply m-0 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-muted;
+}
+
+.billing-status-value {
+  @apply m-0 text-[1.05rem] font-semibold text-ink;
+}
+
+.billing-alert {
+  @apply mb-4 rounded-[12px] border border-amber-200 bg-amber-50 px-3 py-2 text-[0.9rem] text-charcoal;
+}
+
+.billing-grid {
+  @apply grid gap-4 md:grid-cols-2;
+}
+
+.billing-offer {
+  @apply grid gap-2 rounded-[14px] border border-line bg-white p-4;
+}
+
+.billing-price {
+  @apply m-0 text-[1.35rem] font-semibold text-accent;
+}
+
+.billing-history {
+  @apply m-0 grid list-none gap-2 p-0;
+}
+
+.billing-history li {
+  @apply flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-line bg-white px-3 py-2.5 text-[0.9rem];
+}
+
+.billing-pill {
+  @apply rounded-full border border-line px-2 py-0.5 text-[0.72rem] font-semibold uppercase tracking-wide text-muted;
+}
+
+.billing-pill.is-succeeded,
+.billing-pill.is-paid {
+  @apply border-accent/30 bg-accent-soft text-accent;
+}
+
+.billing-pill.is-failed,
+.billing-pill.is-void {
+  @apply border-red-200 bg-red-50 text-red-700;
 }
 
 .site-footer {
@@ -2918,6 +3047,92 @@
   @apply flex flex-wrap gap-2;
 }
 
+.pw-req-review-list {
+  @apply m-0 grid list-none gap-2 p-0;
+}
+
+.pw-req-review {
+  @apply grid gap-2 rounded-lg border border-line bg-white px-3 py-3;
+}
+
+.pw-req-review.kind-pending,
+.pw-req-review.kind-postponed {
+  @apply border-warning/35;
+}
+
+.pw-req-review.kind-confirmed {
+  @apply border-success/30;
+}
+
+.pw-req-review.kind-rejected {
+  @apply opacity-80;
+}
+
+.pw-req-review-head {
+  @apply grid gap-2;
+}
+
+.pw-req-review-title {
+  @apply m-0 text-[0.98rem] font-semibold text-ink;
+}
+
+.pw-req-review-chips {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.pw-chip.is-ok {
+  @apply text-success;
+}
+
+.pw-chip.is-warn {
+  @apply text-warning;
+}
+
+.pw-req-review-summary {
+  @apply m-0 text-[0.86rem] leading-snug text-charcoal;
+}
+
+.pw-req-review-details {
+  @apply rounded-md border border-line/70 bg-canvas/40 px-2.5 py-2;
+}
+
+.pw-req-review-details summary {
+  @apply cursor-pointer text-[0.78rem] font-semibold text-accent;
+}
+
+.pw-req-review-detail-body {
+  @apply mt-2 grid gap-2;
+}
+
+.pw-req-missing {
+  @apply m-0;
+}
+
+.pw-req-review-actions {
+  @apply flex flex-wrap gap-2;
+}
+
+.pw-req-edit,
+.pw-req-edit-form {
+  @apply grid gap-2;
+}
+
+.pw-req-explain {
+  @apply text-[0.84rem] text-charcoal;
+}
+
+.pw-notice-list {
+  @apply m-0 grid list-none gap-2 p-0;
+}
+
+.pw-notice-item {
+  @apply grid gap-1.5 rounded-lg border border-dashed border-line bg-canvas/50 px-3 py-2.5;
+}
+
+.pw-danger {
+  @apply text-danger;
+}
+
 .pw-doc-list {
   @apply overflow-hidden rounded-lg border border-line;
 }
@@ -3107,4 +3322,195 @@
   .pw-tab {
     @apply px-2.5 py-1.5 text-[0.76rem];
   }
+}
+
+/* Conversation-first AI discovery */
+.discovery-hero {
+  @apply grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)];
+}
+.discovery-start-form {
+  @apply grid gap-4 rounded-2xl border border-line bg-white p-5 shadow-[var(--shadow-soft)];
+}
+.discovery-start-label {
+  @apply grid gap-2 text-[0.85rem] font-semibold text-charcoal;
+}
+.discovery-start-input {
+  @apply w-full rounded-2xl border border-line-strong bg-paper px-4 py-3 text-[1.05rem] font-normal leading-relaxed;
+  font: inherit;
+  min-height: 9rem;
+}
+.discovery-examples {
+  @apply rounded-2xl border border-dashed border-line bg-paper-deep/60 p-5;
+}
+.discovery-examples-title {
+  @apply m-0 mb-3 text-[0.85rem] font-bold uppercase tracking-wide text-charcoal;
+}
+.discovery-examples-list {
+  @apply m-0 grid list-none gap-3 p-0 text-[0.95rem] leading-snug text-ink;
+}
+.discovery-section-title {
+  @apply m-0 mb-3 text-lg font-bold text-ink;
+}
+.discovery-resume-list {
+  @apply m-0 grid list-none gap-3 p-0;
+}
+.discovery-resume-card {
+  @apply grid gap-1 rounded-xl border border-line bg-white px-4 py-3 no-underline text-ink shadow-[var(--shadow-soft)] transition hover:border-accent;
+}
+.discovery-progress {
+  @apply mb-4 flex flex-wrap gap-3 text-[0.85rem] font-semibold text-charcoal;
+}
+.discovery-thread {
+  @apply grid gap-4;
+}
+.discovery-exchange {
+  @apply grid gap-2;
+}
+.discovery-bubble {
+  @apply max-w-[min(40rem,100%)] rounded-2xl px-4 py-3;
+}
+.discovery-bubble-ai {
+  @apply border border-line bg-paper-deep text-ink;
+}
+.discovery-bubble-user {
+  @apply ml-auto border border-accent/30 bg-accent-soft text-ink;
+}
+.discovery-bubble-label {
+  @apply m-0 mb-1 text-[0.75rem] font-bold uppercase tracking-wide text-charcoal;
+}
+.discovery-bubble-text {
+  @apply m-0 text-[0.98rem] leading-relaxed;
+}
+.discovery-bubble-meta {
+  @apply m-0 mt-2 text-[0.8rem] text-charcoal/80;
+}
+.discovery-missing {
+  @apply rounded-xl border border-dashed border-line bg-white px-4 py-3 text-[0.9rem];
+}
+.discovery-composer {
+  @apply grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-[var(--shadow-soft)];
+}
+.discovery-chips {
+  @apply flex flex-wrap gap-2;
+}
+.discovery-chip {
+  @apply rounded-full border border-line-strong bg-paper px-3.5 py-2 text-[0.9rem] font-semibold text-ink;
+}
+.discovery-chip-muted {
+  @apply border-dashed text-charcoal;
+}
+.discovery-free-text {
+  @apply grid gap-1.5 text-[0.8rem] font-semibold text-charcoal;
+}
+.discovery-free-text textarea {
+  @apply w-full rounded-xl border border-line-strong bg-white px-3.5 py-2.5 font-normal;
+  font: inherit;
+}
+.discovery-composer-actions {
+  @apply flex flex-wrap gap-2;
+}
+.discovery-tools {
+  @apply rounded-xl border border-line bg-white px-4 py-3;
+}
+.discovery-tools > summary {
+  @apply cursor-pointer font-bold text-ink;
+}
+.blueprint-review {
+  @apply gap-8;
+}
+.blueprint-section {
+  @apply grid gap-3 border-t border-line pt-6;
+}
+.blueprint-section h2 {
+  @apply text-[1.35rem] font-bold text-ink;
+}
+.blueprint-section h3 {
+  @apply text-[1.05rem] font-bold text-ink;
+}
+.blueprint-field {
+  @apply grid gap-1.5 text-[0.85rem] font-semibold text-charcoal;
+}
+.blueprint-field span {
+  @apply flex flex-wrap items-center gap-2;
+}
+.blueprint-field input,
+.blueprint-field textarea {
+  @apply w-full rounded-xl border border-line-strong bg-white px-3.5 py-2.5 font-normal text-ink;
+  font: inherit;
+}
+.blueprint-provenance {
+  @apply inline-flex rounded-md border px-2 py-0.5 text-[0.7rem] font-bold uppercase tracking-wide;
+}
+.blueprint-provenance.is-confirmed {
+  @apply border-emerald-700/30 bg-emerald-50 text-emerald-900;
+}
+.blueprint-provenance.is-assumption {
+  @apply border-amber-700/30 bg-amber-50 text-amber-950;
+}
+.blueprint-provenance.is-missing {
+  @apply border-rose-700/30 bg-rose-50 text-rose-950;
+}
+.blueprint-blockers {
+  @apply grid gap-2 rounded-xl border border-amber-700/25 bg-amber-50/60 px-4 py-3;
+}
+.blueprint-deps {
+  @apply mt-6 rounded-xl border border-line bg-white px-4 py-3;
+}
+.blueprint-deps > summary {
+  @apply cursor-pointer font-bold text-ink;
+}
+.ops-readiness {
+  @apply mt-2 rounded-lg border border-amber-700/25 bg-amber-50/70 px-3 py-2 text-[0.85rem];
+}
+.ops-readiness ul {
+  @apply mt-1 list-disc pl-4;
+}
+.ops-discovery-links {
+  @apply flex flex-wrap gap-2 text-[0.85rem];
+}
+
+.platform-owner-banner {
+  @apply grid gap-1 border-b border-line/70 pb-3;
+}
+.platform-owner-name {
+  @apply text-[1.05rem] font-bold tracking-tight text-ink;
+}
+.platform-metric-strip {
+  @apply grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-line/80 bg-line/80 sm:grid-cols-4;
+}
+.platform-metric-strip article {
+  @apply bg-white px-3.5 py-3;
+}
+.platform-metric-strip strong {
+  @apply block text-[1.35rem] font-bold tracking-tight text-ink;
+}
+.platform-metric-strip span {
+  @apply text-[0.72rem] font-medium uppercase tracking-[0.06em] text-muted;
+}
+.platform-charts-grid {
+  @apply grid gap-3 xl:grid-cols-2;
+}
+.platform-chart-card {
+  @apply rounded-[14px] border border-line/80 bg-white/90 px-3.5 py-3.5;
+}
+.platform-chart-card h2 {
+  @apply mb-2 text-[0.92rem] font-bold tracking-tight text-ink;
+}
+.platform-chart-frame {
+  @apply h-[240px] w-full;
+}
+.platform-desk-grid h2 {
+  @apply mb-2 text-[0.92rem] font-bold tracking-tight text-ink;
+}
+.platform-desk-cards {
+  @apply grid gap-2 sm:grid-cols-2 xl:grid-cols-3;
+}
+.platform-desk-card {
+  @apply grid gap-1 rounded-[12px] border border-line/70 bg-white px-3.5 py-3 text-ink no-underline transition hover:border-accent/35 hover:bg-accent-soft/40;
+}
+.platform-desk-card strong {
+  @apply text-[0.92rem];
+}
+.platform-desk-card span {
+  @apply text-[0.78rem] leading-snug text-muted;
 }

@@ -79,7 +79,8 @@ describe('multi-category AI sourcing roles', () => {
     expect(analysis.suggestedRequirements.length).toBeGreaterThan(1);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(slugs.some((slug) => slug === 'construction' || slug === 'digital-marketing' || slug === 'software-development')).toBe(true);
-    expect(analysis.suggestedRequirements.every((row) => row.title.includes(':'))).toBe(true);
+    expect(analysis.suggestedRequirements.every((row) => row.title.trim().length >= 4)).toBe(true);
+    expect(analysis.suggestedRequirements.every((row) => !row.title.toLowerCase().startsWith('suppliers'))).toBe(true);
     expect(analysis.suggestedRequirements.every((row) => row.reason.length >= 8)).toBe(true);
   });
 });

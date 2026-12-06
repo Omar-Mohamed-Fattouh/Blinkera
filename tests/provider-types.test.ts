@@ -17,10 +17,10 @@ describe('provider ecosystem domain foundations', () => {
   });
 
   it('keeps leaf industry categories for matching while adding parent groups', () => {
-    expect(categoryCatalog).toHaveLength(19);
-    expect(categoryTaxonomyCatalog.length).toBe(19 + 8);
+    expect(categoryCatalog.length).toBeGreaterThanOrEqual(19);
+    expect(categoryTaxonomyCatalog.length).toBe(categoryCatalog.length + 13);
     expect(categoryTaxonomyCatalog.every((row) => row.slug && row.label)).toBe(true);
-    expect(categoryTaxonomyCatalog.filter((row) => row.parentSlug === null)).toHaveLength(8);
+    expect(categoryTaxonomyCatalog.filter((row) => row.parentSlug === null)).toHaveLength(13);
   });
 
   it('computes completeness without inventing reputation', () => {

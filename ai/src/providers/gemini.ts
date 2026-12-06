@@ -1,0 +1,224 @@
+import { GoogleGenAI } from '@google/genai';
+import type { AiEnvironment } from '../config';
+import { sanitizeAiErrorMessage } from '../config';
+
+export type GeminiJsonResult = {
+  provider: 'gemini';
+  model: string;
+  content: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  latencyMs: number;
+};
+
+export type GeminiHealthResult = {
+  provider: 'gemini';
+  ok: boolean;
+  configured: boolean;
+  model: string | null;
+  latencyMs: number | null;
+  errorCode: string | null;
+  detail: string | null;
+};
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableGeminiError(message: string): boolean {
+  return /429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|timeout|ECONNRESET|ETIMEDOUT/i.test(message);
+}
+
+function createClient(env: AiEnvironment): GoogleGenAI {
+  if (!env.geminiApiKey) {
+    throw new Error('GEMINI_API_KEY is not configured.');
+  }
+  return new GoogleGenAI({
+    apiKey: env.geminiApiKey,
+    httpOptions: {
+      timeout: env.timeoutMs
+    }
+  });
+}
+
+/**
+ * Official Gemini JSON generation via `@google/genai`.
+ * Retries transient transport/rate-limit failures; never logs the API key.
+ */
+export async function geminiGenerateJson(input: {
+  env: AiEnvironment;
+  system: string;
+  user: string;
+  temperature?: number;
+}): Promise<GeminiJsonResult> {
+  if (!input.env.geminiConfigured || !input.env.geminiApiKey) {
+    throw new Error('GEMINI_API_KEY is not configured.');
+  }
+
+  const model = input.env.model;
+  const client = createClient(input.env);
+  const started = Date.now();
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= input.env.maxRetries; attempt += 1) {
+    try {
+      const response = await client.models.generateContent({
+        model,
+        contents: input.user,
+        config: {
+          temperature: input.temperature ?? 0,
+          responseMimeType: 'application/json',
+          systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
+        }
+      });
+
+      const content = response.text?.trim();
+      if (!content) {
+        throw new Error('Gemini returned empty content.');
+      }
+
+      return {
+        provider: 'gemini',
+        model,
+        content,
+        inputTokens: response.usageMetadata?.promptTokenCount ?? null,
+        outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+        latencyMs: Date.now() - started
+      };
+    } catch (error) {
+      lastError = error;
+      const message = sanitizeAiErrorMessage(error);
+      if (attempt >= input.env.maxRetries || !isRetryableGeminiError(message)) {
+        break;
+      }
+      await sleep(1_000 * (2 ** attempt));
+    }
+  }
+
+  throw new Error(`Gemini generateContent failed: ${sanitizeAiErrorMessage(lastError)}`);
+}
+
+/**
+ * Multi-turn chat helper for workflows that keep Blinkera-owned history.
+ * Each call still returns one model turn; history is passed explicitly.
+ */
+export async function geminiGenerateChatJson(input: {
+  env: AiEnvironment;
+  system: string;
+  messages: Array<{ role: 'user' | 'model'; text: string }>;
+  temperature?: number;
+}): Promise<GeminiJsonResult> {
+  if (!input.env.geminiConfigured || !input.env.geminiApiKey) {
+    throw new Error('GEMINI_API_KEY is not configured.');
+  }
+  if (input.messages.length === 0) {
+    throw new Error('Gemini chat requires at least one message.');
+  }
+
+  const model = input.env.model;
+  const client = createClient(input.env);
+  const started = Date.now();
+  const history = input.messages.slice(0, -1).map((message) => ({
+    role: message.role,
+    parts: [{ text: message.text }]
+  }));
+  const latest = input.messages[input.messages.length - 1]!;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= input.env.maxRetries; attempt += 1) {
+    try {
+      const chat = client.chats.create({
+        model,
+        config: {
+          temperature: input.temperature ?? 0,
+          responseMimeType: 'application/json',
+          systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
+        },
+        history
+      });
+      const response = await chat.sendMessage({ message: latest.text });
+      const content = response.text?.trim();
+      if (!content) {
+        throw new Error('Gemini chat returned empty content.');
+      }
+      return {
+        provider: 'gemini',
+        model,
+        content,
+        inputTokens: response.usageMetadata?.promptTokenCount ?? null,
+        outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+        latencyMs: Date.now() - started
+      };
+    } catch (error) {
+      lastError = error;
+      const message = sanitizeAiErrorMessage(error);
+      if (attempt >= input.env.maxRetries || !isRetryableGeminiError(message)) {
+        break;
+      }
+      await sleep(1_000 * (2 ** attempt));
+    }
+  }
+
+  throw new Error(`Gemini chat failed: ${sanitizeAiErrorMessage(lastError)}`);
+}
+
+/** Lightweight live probe — does not expose credentials. */
+export async function geminiHealthCheck(env: AiEnvironment): Promise<GeminiHealthResult> {
+  if (!env.geminiConfigured || !env.geminiApiKey) {
+    return {
+      provider: 'gemini',
+      ok: false,
+      configured: false,
+      model: null,
+      latencyMs: null,
+      errorCode: 'gemini_credentials_missing',
+      detail: 'GEMINI_API_KEY is not configured on the server.'
+    };
+  }
+
+  const started = Date.now();
+  try {
+    const live = await geminiGenerateJson({
+      env,
+      temperature: 0,
+      system: 'Return JSON only.',
+      user: JSON.stringify({
+        task: 'health_check',
+        schema: { ok: 'boolean', provider: 'string' },
+        instruction: 'Set ok=true and provider="gemini".'
+      })
+    });
+    const parsed = JSON.parse(live.content) as { ok?: unknown; provider?: unknown };
+    const ok = parsed.ok === true && String(parsed.provider).toLowerCase() === 'gemini';
+    if (!ok) {
+      return {
+        provider: 'gemini',
+        ok: false,
+        configured: true,
+        model: live.model,
+        latencyMs: Date.now() - started,
+        errorCode: 'gemini_health_invalid_json',
+        detail: 'Gemini responded but health JSON failed validation.'
+      };
+    }
+    return {
+      provider: 'gemini',
+      ok: true,
+      configured: true,
+      model: live.model,
+      latencyMs: Date.now() - started,
+      errorCode: null,
+      detail: null
+    };
+  } catch (error) {
+    return {
+      provider: 'gemini',
+      ok: false,
+      configured: true,
+      model: env.model,
+      latencyMs: Date.now() - started,
+      errorCode: 'gemini_health_failed',
+      detail: sanitizeAiErrorMessage(error)
+    };
+  }
+}

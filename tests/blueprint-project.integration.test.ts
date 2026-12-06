@@ -172,6 +172,15 @@ describe('blueprint → project handoff', () => {
     expect(requirements.every((row) => row.origin === 'ai_inferred')).toBe(true);
     expect(requirements.every((row) => row.status === 'suggested')).toBe(true);
 
+    const dependencyEdges = await db
+      .select()
+      .from(schema.projectRequirementDependencies);
+    const requirementIds = new Set(requirements.map((row) => row.id));
+    expect(dependencyEdges.every((edge) =>
+      requirementIds.has(edge.requirementId) && requirementIds.has(edge.dependsOnRequirementId)
+    )).toBe(true);
+    expect(dependencyEdges.every((edge) => edge.source === 'blueprint')).toBe(true);
+
     const [linked] = await db
       .select({ projectId: schema.aiBlueprintVersions.projectId })
       .from(schema.aiBlueprintVersions)

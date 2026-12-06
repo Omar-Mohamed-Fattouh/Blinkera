@@ -26,6 +26,10 @@
     "db:wipe-local": "pnpm --filter @blinkera/database db:wipe-local",
     "nlp:train": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python scripts\\train_model.py\"",
     "nlp:dev": "powershell -NoProfile -Command \"Set-Location ai/python; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8100\"",
+    "ai:health": "pnpm --filter @blinkera/ai health:ai",
+    "ai:smoke:gemini": "pnpm --filter @blinkera/ai smoke:gemini",
+    "ai:evolution:batch": "pnpm --filter @blinkera/ai evolution:batch",
+    "db:evolution:persist": "pnpm --filter @blinkera/database evolution:persist",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
   },
   "devDependencies": {

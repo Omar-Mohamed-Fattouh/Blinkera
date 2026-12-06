@@ -177,16 +177,18 @@ export function buildDeterministicBusinessBlueprint(input: {
     priority: req.priority,
     categoryHint: req.categorySlug,
     requiredness:
-      req.priority === 'optional' || req.priority === 'low'
+      req.requiredness === 'optional' || req.priority === 'optional' || req.priority === 'low'
         ? 'optional'
-        : req.priority === 'medium'
+        : req.requiredness === 'recommended' || req.requiredness === 'conditional' || req.priority === 'medium'
           ? 'conditional'
           : 'required',
     decision: 'pending',
     confidence: req.confidence,
-    missingInformation: '',
-    reasoningSummary: req.reason.slice(0, 600),
-    dependsOnIds: []
+    missingInformation: (req.missingInformation || '').slice(0, 600),
+    reasoningSummary: (req.description || req.reason).slice(0, 600),
+    dependsOnIds: (req.dependsOnIndexes ?? [])
+      .map((depIndex) => `need-${depIndex + 1}`)
+      .filter((id) => id !== `need-${index + 1}`)
   }));
 
   const risks = [
@@ -319,6 +321,7 @@ export function blueprintToProjectBriefDefaults(blueprint: BusinessBlueprint): {
 }
 
 export type BlueprintRequirementDraft = {
+  blueprintNeedId: string;
   title: string;
   description: string;
   categorySlug: string | null;
@@ -326,6 +329,9 @@ export type BlueprintRequirementDraft = {
   origin: 'ai_inferred';
   confidence: number;
   reason: string;
+  requiredness: 'required' | 'recommended' | 'optional' | 'conditional';
+  missingInformation: string;
+  dependsOnIds: string[];
 };
 
 export type BlueprintRequirementDecisionInput = {
@@ -401,19 +407,98 @@ export function approveBusinessBlueprint(blueprint: BusinessBlueprint): {
 }
 
 export function blueprintToRequirementDrafts(blueprint: BusinessBlueprint): BlueprintRequirementDraft[] {
+  const graph = buildRequirementDependencyGraph(blueprint);
+  const dependsById = new Map(graph.nodes.map((node) => [node.id, node.dependsOn]));
   const eligible = blueprint.operationalNeeds.filter((need) =>
     need.decision === 'accepted'
     || (need.decision === 'pending' && blueprint.completeness.stage !== 'APPROVED_BY_BUYER')
   );
   return eligible.map((need) => ({
+    blueprintNeedId: need.id,
     title: need.title.slice(0, 160),
     description: need.reason.slice(0, 2000),
     categorySlug: need.categoryHint,
     priority: need.priority,
     origin: 'ai_inferred' as const,
     confidence: need.confidence,
-    reason: (need.reasoningSummary || need.reason).slice(0, 600)
+    reason: (need.reasoningSummary || need.reason).slice(0, 600),
+    requiredness: need.requiredness,
+    missingInformation: need.missingInformation,
+    dependsOnIds: [...(dependsById.get(need.id) ?? need.dependsOnIds)]
   }));
+}
+
+export type BlueprintOverviewEditInput = {
+  objective?: string;
+  businessModel?: string;
+  targetMarket?: string;
+  intendedOutcome?: string;
+  budget?: string;
+  location?: string;
+  experience?: string;
+  constraints?: string;
+  offerWhat?: string;
+  offerQuantity?: string;
+  offerQuality?: string;
+  makeOrBuy?: string;
+};
+
+function confirmField(existing: BlueprintField, nextValue: string | undefined): BlueprintField {
+  if (typeof nextValue !== 'string') {
+    return existing;
+  }
+  const value = nextValue.trim().slice(0, 2000);
+  if (!value || value === existing.value) {
+    return existing;
+  }
+  return {
+    value,
+    source: 'CUSTOMER_CONFIRMED',
+    confidence: Math.max(existing.confidence, 90),
+    verified: true,
+    assumption: false
+  };
+}
+
+/**
+ * Buyer edits overview/context/offer fields. Edited values become CUSTOMER_CONFIRMED;
+ * untouched AI suggestions stay labeled as assumptions.
+ */
+export function applyBlueprintOverviewEdits(
+  blueprint: BusinessBlueprint,
+  edits: BlueprintOverviewEditInput
+): BusinessBlueprint {
+  return businessBlueprintSchema.parse({
+    ...blueprint,
+    overview: {
+      ...blueprint.overview,
+      objective: confirmField(blueprint.overview.objective, edits.objective),
+      businessModel: confirmField(blueprint.overview.businessModel, edits.businessModel),
+      targetMarket: confirmField(blueprint.overview.targetMarket, edits.targetMarket),
+      intendedOutcome: confirmField(blueprint.overview.intendedOutcome, edits.intendedOutcome)
+    },
+    customerContext: {
+      ...blueprint.customerContext,
+      budget: confirmField(blueprint.customerContext.budget, edits.budget),
+      location: confirmField(blueprint.customerContext.location, edits.location),
+      experience: confirmField(blueprint.customerContext.experience, edits.experience),
+      constraints: confirmField(blueprint.customerContext.constraints, edits.constraints)
+    },
+    offer: {
+      ...blueprint.offer,
+      what: confirmField(blueprint.offer.what, edits.offerWhat),
+      quantity: confirmField(blueprint.offer.quantity, edits.offerQuantity),
+      quality: confirmField(blueprint.offer.quality, edits.offerQuality),
+      makeOrBuy: confirmField(blueprint.offer.makeOrBuy, edits.makeOrBuy)
+    },
+    financialNotes: {
+      ...blueprint.financialNotes,
+      customerBudget: confirmField(
+        blueprint.financialNotes.customerBudget,
+        edits.budget ?? blueprint.financialNotes.customerBudget.value
+      )
+    }
+  });
 }
 
 export type RequirementDependencyNode = {

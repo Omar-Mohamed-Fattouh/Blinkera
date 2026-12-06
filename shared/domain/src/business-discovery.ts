@@ -31,7 +31,14 @@ export const discoveryAnswerSchema = z.object({
   question: z.string().min(4).max(400),
   answer: z.string().min(1).max(2000),
   skipped: z.boolean().default(false),
-  source: z.enum(['customer_confirmed', 'ai_inferred', 'unknown']).default('customer_confirmed')
+  source: z.enum([
+    'customer_confirmed',
+    'ai_suggested',
+    'ai_inferred',
+    'inferred',
+    'unknown',
+    'requires_confirmation'
+  ]).default('customer_confirmed')
 });
 
 export type DiscoveryAnswer = z.infer<typeof discoveryAnswerSchema>;
@@ -463,7 +470,7 @@ export function composeDiscoveryContextBrief(input: {
   answers: DiscoveryAnswer[];
 }): string {
   const lines = [
-    'AI business discovery context (structured — not a supplier quote).',
+    'AI business discovery context (structured — not a market quote or price promise).',
     `Idea: ${input.idea.trim() || '(empty)'}`
   ];
   for (const answer of input.answers) {

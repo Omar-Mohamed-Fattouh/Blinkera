@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readAiEnvironment, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { promptVersionLabel } from './prompt-registry';
 import { estimateUsdCost } from './pricing';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
@@ -13,7 +14,7 @@ const buyerAssistSchema = z.object({
 });
 
 export type BuyerAssistantResult = z.infer<typeof buyerAssistSchema> & {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   requestedProvider: AiEnvironment['provider'];
   fallbackReason: string | null;
   promptVersion: string;
@@ -79,52 +80,28 @@ export async function assistBuyerProject(
   const baseline = buildDeterministic(input);
   buyerAssistSchema.parse(baseline);
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are Blinkera buyer assistant. Use only provided project state. Do not invent providers, prices, or GMV. Return JSON: headline, nextSteps, recommendationNotes, risksToWatch, honesty.'
-            },
-            { role: 'user', content: JSON.stringify(input) }
-          ]
-        })
+      const live = await generateLiveJson({
+        env,
+        temperature: 0,
+        system:
+          'You are Blinkera buyer assistant. Use only provided project state. Do not invent providers, prices, or GMV. Return JSON: headline, nextSteps, recommendationNotes, risksToWatch, honesty.',
+        user: JSON.stringify(input)
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI buyer assist HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('Empty buyer assist completion');
-      }
-      const parsed = buyerAssistSchema.parse(JSON.parse(content));
+      const parsed = buyerAssistSchema.parse(JSON.parse(live.content));
       const estimatedCostUsd = estimateUsdCost({
-        model: env.model,
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null
+        model: live.model,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens
       });
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion: promptVersionLabel('buyer.assist.v1'),
         requestType: 'buyer_assist',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
         estimatedCostUsd,
         durationMs: Date.now() - started,
         success: true,
@@ -135,7 +112,7 @@ export async function assistBuyerProject(
       });
       return {
         ...parsed,
-        adapter: 'openai',
+        adapter: live.provider,
         requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion: promptVersionLabel('buyer.assist.v1'),
@@ -156,7 +133,11 @@ export async function assistBuyerProject(
     estimatedCostUsd: '0.000000',
     durationMs: Date.now() - started,
     success: true,
-    errorCode: env.provider === 'openai' && !env.openaiConfigured ? 'openai_credentials_missing' : null,
+    errorCode: env.provider === 'openai' && !env.openaiConfigured
+      ? 'openai_credentials_missing'
+      : env.provider === 'gemini' && !env.geminiConfigured
+        ? 'gemini_credentials_missing'
+        : null,
     organizationId: options.organizationId ?? null,
     projectId: options.projectId ?? null,
     createdAt: new Date()
@@ -167,6 +148,8 @@ export async function assistBuyerProject(
     requestedProvider: env.provider,
     fallbackReason: env.provider === 'openai'
       ? 'OpenAI buyer assist unavailable; used labeled deterministic guidance.'
-      : null
+      : env.provider === 'gemini'
+        ? 'Gemini buyer assist unavailable; used labeled deterministic guidance.'
+        : null
   };
 }

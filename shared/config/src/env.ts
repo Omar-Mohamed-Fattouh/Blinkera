@@ -222,6 +222,70 @@ export function sandboxPaymentConfirmEnabled(
   return environment.NODE_ENV !== 'production' && environment.BLINKERA_SANDBOX_AUTO_CONFIRM === 'true';
 }
 
+const stripeEnvironmentSchema = z.object({
+  STRIPE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  /** TEST_MODE | LIVE_NOT_CONFIGURED | LIVE_READY | LIVE_DISABLED */
+  BLINKERA_STRIPE_LIVE_READINESS: z
+    .enum(['TEST_MODE', 'LIVE_NOT_CONFIGURED', 'LIVE_READY', 'LIVE_DISABLED'])
+    .default('LIVE_NOT_CONFIGURED'),
+  BLINKERA_PUBLIC_APP_URL: z.string().url().optional()
+});
+
+export type StripeEnvironment = z.infer<typeof stripeEnvironmentSchema>;
+
+export function readStripeEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): StripeEnvironment {
+  const parsed = stripeEnvironmentSchema.safeParse({
+    STRIPE_SECRET_KEY: environment.STRIPE_SECRET_KEY || undefined,
+    STRIPE_PUBLISHABLE_KEY: environment.STRIPE_PUBLISHABLE_KEY || undefined,
+    STRIPE_WEBHOOK_SECRET: environment.STRIPE_WEBHOOK_SECRET || undefined,
+    BLINKERA_STRIPE_LIVE_READINESS: environment.BLINKERA_STRIPE_LIVE_READINESS || 'LIVE_NOT_CONFIGURED',
+    BLINKERA_PUBLIC_APP_URL: environment.BLINKERA_PUBLIC_APP_URL || environment.BETTER_AUTH_URL || undefined
+  });
+  if (!parsed.success) {
+    return {
+      BLINKERA_STRIPE_LIVE_READINESS: 'LIVE_NOT_CONFIGURED'
+    };
+  }
+  return parsed.data;
+}
+
+/** Stripe Test Mode is usable when a sk_test key is present. Live never auto-enables. */
+export function stripeTestModeConfigured(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  const env = readStripeEnvironment(environment);
+  const key = env.STRIPE_SECRET_KEY?.trim() ?? '';
+  return key.startsWith('sk_test_');
+}
+
+export function stripeLiveChargesAllowed(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  const env = readStripeEnvironment(environment);
+  const key = env.STRIPE_SECRET_KEY?.trim() ?? '';
+  return (
+    env.BLINKERA_STRIPE_LIVE_READINESS === 'LIVE_READY'
+    && key.startsWith('sk_live_')
+    && Boolean(env.STRIPE_WEBHOOK_SECRET?.trim())
+  );
+}
+
+export function resolveStripeOperationalMode(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): 'test' | 'live' | 'disabled' {
+  if (stripeLiveChargesAllowed(environment)) {
+    return 'live';
+  }
+  if (stripeTestModeConfigured(environment)) {
+    return 'test';
+  }
+  return 'disabled';
+}
+
 export function getRedisConnectionOptions(redisUrl: string) {
   const url = new URL(redisUrl);
   if (url.protocol !== 'redis:' && url.protocol !== 'rediss:') {

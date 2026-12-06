@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readAiEnvironment, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { promptVersionLabel } from './prompt-registry';
 import { estimateUsdCost } from './pricing';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
@@ -14,7 +15,7 @@ const proposalDraftSchema = z.object({
 });
 
 export type ProposalDraftResult = z.infer<typeof proposalDraftSchema> & {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   requestedProvider: AiEnvironment['provider'];
   fallbackReason: string | null;
   promptVersion: string;
@@ -72,52 +73,28 @@ export async function draftProviderProposal(
   const baseline = buildDeterministic(input);
   proposalDraftSchema.parse(baseline);
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are Blinkera provider proposal draft assist. Never invent prices, clients, or certifications. Return JSON: summary, approach, deliveryTimelineDraft, commercialTermsDraft, clarifyingQuestions, honesty.'
-            },
-            { role: 'user', content: JSON.stringify(input) }
-          ]
-        })
+      const live = await generateLiveJson({
+        env,
+        temperature: 0,
+        system:
+          'You are Blinkera provider proposal draft assist. Never invent prices, clients, or certifications. Return JSON: summary, approach, deliveryTimelineDraft, commercialTermsDraft, clarifyingQuestions, honesty.',
+        user: JSON.stringify(input)
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI proposal draft HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('Empty proposal draft completion');
-      }
-      const parsed = proposalDraftSchema.parse(JSON.parse(content));
+      const parsed = proposalDraftSchema.parse(JSON.parse(live.content));
       const estimatedCostUsd = estimateUsdCost({
-        model: env.model,
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null
+        model: live.model,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens
       });
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion: promptVersionLabel('provider.proposal_draft.v1'),
         requestType: 'proposal_draft',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
         estimatedCostUsd,
         durationMs: Date.now() - started,
         success: true,
@@ -128,7 +105,7 @@ export async function draftProviderProposal(
       });
       return {
         ...parsed,
-        adapter: 'openai',
+        adapter: live.provider,
         requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion: promptVersionLabel('provider.proposal_draft.v1'),
@@ -149,7 +126,11 @@ export async function draftProviderProposal(
     estimatedCostUsd: '0.000000',
     durationMs: Date.now() - started,
     success: true,
-    errorCode: env.provider === 'openai' && !env.openaiConfigured ? 'openai_credentials_missing' : null,
+    errorCode: env.provider === 'openai' && !env.openaiConfigured
+      ? 'openai_credentials_missing'
+      : env.provider === 'gemini' && !env.geminiConfigured
+        ? 'gemini_credentials_missing'
+        : null,
     organizationId: options.organizationId ?? null,
     projectId: options.projectId ?? null,
     createdAt: new Date()
@@ -160,6 +141,8 @@ export async function draftProviderProposal(
     requestedProvider: env.provider,
     fallbackReason: env.provider === 'openai'
       ? 'OpenAI proposal draft unavailable; used labeled deterministic draft.'
-      : null
+      : env.provider === 'gemini'
+        ? 'Gemini proposal draft unavailable; used labeled deterministic draft.'
+        : null
   };
 }

@@ -145,6 +145,7 @@ export class OpportunitiesService {
         objective: row.objective,
         budget: row.budget,
         deadline: row.deadline,
+        discoverySessionId: row.discoverySessionId ?? null,
         analysisSummary: row.analysisSummary,
         completenessScore: row.completenessScore,
         suggestedCategorySlug: row.suggestedCategorySlug,
@@ -168,6 +169,11 @@ export class OpportunitiesService {
             ? requirement.clarificationAnsweredAt.toISOString()
             : null,
           opportunityId: requirement.opportunityId,
+          dependsOn: (requirement.dependsOn ?? []).map((dep) => ({
+            id: dep.id,
+            title: dep.title,
+            status: dep.status
+          })),
           clarificationMessages: (requirement.clarificationMessages ?? []).map((message) => ({
             id: message.id,
             authorKind: message.authorKind,

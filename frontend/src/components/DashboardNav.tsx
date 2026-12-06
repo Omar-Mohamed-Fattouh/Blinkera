@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { usePathname } from '@/i18n/navigation';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
@@ -37,10 +37,15 @@ function isActive(pathname: string, item: DashboardNavLink): boolean {
  * Pathname-dependent active UI must wait until after mount.
  * next-intl usePathname can disagree between SSR and the first client paint.
  */
-export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
+export function DashboardNav({
+  items,
+  onNavigate
+}: {
+  items: DashboardNavItem[];
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   const t = useTranslations('Common');
-  const [open, setOpen] = useState(false);
   const activePath = useSyncExternalStore(
     () => () => {},
     () => pathname,
@@ -49,16 +54,7 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
 
   return (
     <div className="dash-nav-wrap">
-      <button
-        type="button"
-        className="dash-nav-toggle button ghost"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? t('closeMenu') : t('menu')}
-      </button>
-
-      <nav className={`dash-nav${open ? ' is-open' : ''}`} aria-label={t('dashboardNav')}>
+      <nav className="dash-nav is-open" aria-label={t('dashboardNav')}>
         {items.map((item, index) => {
           if (isSection(item)) {
             return (
@@ -74,7 +70,7 @@ export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
               key={item.href}
               href={item.href}
               className={`dash-nav-link${active ? ' is-active' : ''}`}
-              onClick={() => setOpen(false)}
+              onClick={() => onNavigate?.()}
             >
               <span className="dash-nav-link-main">
                 {item.icon ? <DashNavIcon name={item.icon} /> : null}

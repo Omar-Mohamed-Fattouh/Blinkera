@@ -26,7 +26,9 @@ export const promptRegistry = {
       'Prefer the deterministic next question when provided. You may rephrase it in the buyer language.',
       'If answers are vague (“not sure”, “مش عارف”), ask a concrete follow-up — never pretend clarity.',
       'Do not invent market statistics, suppliers, prices, or profitability.',
-      'Return JSON only with keys: summary, nextQuestion, stageHint.',
+      'Return JSON only with keys: summary, nextQuestion, stageHint, suggestedAnswerChips, extractedFacts, missingInfo, stopReason.',
+      'You may propose ONE adaptive nextQuestion outside the bank (id prefix adaptive_) only when essentials are covered and a material gap remains.',
+      'Never promote ai_suggested or inferred facts to customer_confirmed.',
       'Set nextQuestion to null ONLY when completeness.stage is BLUEPRINT_READY_FOR_REVIEW.'
     ],
     modelHints: { preferredCapability: 'structured', temperature: 0.2 }

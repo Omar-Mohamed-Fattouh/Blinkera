@@ -11,7 +11,6 @@ import { getLatestBlueprintForSession } from '@blinkera/database/ai-discovery';
 import { FormMessage } from '@/components/AuthShell';
 import { BlueprintReviewForm } from '@/components/BlueprintReviewForm';
 import { DashboardShell } from '@/components/DashboardShell';
-import { Link } from '@/i18n/navigation';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -118,34 +117,6 @@ export default async function DiscoverBlueprintPage({
         {t('version')}: v{loaded.version.versionNumber} · {t('adapter')}: {loaded.version.adapter} · {t('stage')}: {blueprint.completeness.stage}
       </p>
 
-      <h2>{t('overview')}</h2>
-      <ul className="summary-list">
-        <li>
-          <strong>{t('idea')}:</strong> {blueprint.overview.idea.value}{' '}
-          <span className="muted">({blueprint.overview.idea.source})</span>
-        </li>
-        <li>
-          <strong>{t('objective')}:</strong> {blueprint.overview.objective.value}{' '}
-          <span className="muted">({blueprint.overview.objective.source})</span>
-        </li>
-        <li>
-          <strong>{t('model')}:</strong> {blueprint.overview.businessModel.value}{' '}
-          <span className="muted">({blueprint.overview.businessModel.source})</span>
-        </li>
-        <li>
-          <strong>{t('market')}:</strong> {blueprint.overview.targetMarket.value}{' '}
-          <span className="muted">({blueprint.overview.targetMarket.source})</span>
-        </li>
-      </ul>
-
-      <h2>{t('context')}</h2>
-      <ul className="summary-list">
-        <li><strong>{t('budget')}:</strong> {blueprint.customerContext.budget.value} <span className="muted">({blueprint.customerContext.budget.source})</span></li>
-        <li><strong>{t('location')}:</strong> {blueprint.customerContext.location.value} <span className="muted">({blueprint.customerContext.location.source})</span></li>
-        <li><strong>{t('experience')}:</strong> {blueprint.customerContext.experience.value}</li>
-        <li><strong>{t('constraints')}:</strong> {blueprint.customerContext.constraints.value}</li>
-      </ul>
-
       <BlueprintReviewForm
         sessionId={sessionId}
         blueprint={blueprint}
@@ -153,6 +124,28 @@ export default async function DiscoverBlueprintPage({
         createProjectHref={`/projects/new?fromDiscovery=${sessionId}`}
         backHref={`/discover/${sessionId}`}
         labels={{
+          overview: t('overview'),
+          budget: t('budget'),
+          product: t('product'),
+          execution: t('execution'),
+          risks: t('risks'),
+          nextSteps: t('nextSteps'),
+          idea: t('idea'),
+          objective: t('objective'),
+          model: t('model'),
+          market: t('market'),
+          outcome: t('outcome'),
+          location: t('location'),
+          experience: t('experience'),
+          constraints: t('constraints'),
+          offerWhat: t('offerWhat'),
+          offerQuantity: t('offerQuantity'),
+          offerQuality: t('offerQuality'),
+          makeOrBuy: t('makeOrBuy'),
+          saveOverview: t('saveOverview'),
+          confirmed: t('confirmed'),
+          assumption: t('assumption'),
+          missing: t('missing'),
           requirements: t('requirements'),
           requirementsHint: t('requirementsHint'),
           reviewHint: t('reviewHint'),
@@ -167,52 +160,28 @@ export default async function DiscoverBlueprintPage({
           approved: t('approved'),
           createProject: t('createProject'),
           backDiscovery: t('backDiscovery'),
-          sourceLabel: t('sourceLabel')
+          sourceLabel: t('sourceLabel'),
+          blockers: t('blockers'),
+          missingInfo: t('missingInfo'),
+          dependsOn: t('dependsOn')
         }}
       />
 
-      <h2>{t('timeline')}</h2>
-      <ul className="summary-list">
-        {blueprint.timelinePhases.map((phase) => (
-          <li key={phase.name}>
-            <strong>{phase.name}</strong>
-            <div>{phase.note}</div>
-            {phase.dependsOn.length > 0 ? <div className="muted">{t('dependsOn')}: {phase.dependsOn.join(', ')}</div> : null}
-          </li>
-        ))}
-      </ul>
-
-      <h2>{t('risks')}</h2>
-      <ul className="summary-list">
-        {blueprint.risks.map((risk) => (
-          <li key={`${risk.title}-${risk.detail}`}>
-            <strong>{risk.title}</strong> · {risk.severity}
-            <div>{risk.detail}</div>
-          </li>
-        ))}
-      </ul>
-
-      <h2>{t('dependencies')}</h2>
-      <p className="notice">{graph.honesty}</p>
-      <ul className="summary-list">
-        {graph.nodes.map((node) => (
-          <li key={node.id}>
-            <strong>{node.title}</strong>
-            <div className="muted">
-              {node.blocking ? t('blocking') : t('nonBlocking')}
-              {node.dependsOn.length > 0 ? ` · ${t('dependsOn')}: ${node.dependsOn.join(', ')}` : ''}
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <p className="notice">{blueprint.financialNotes.disclaimer}</p>
-
-      {!approved ? (
-        <p className="muted">
-          <Link href={`/discover/${sessionId}`}>{t('backDiscovery')}</Link>
-        </p>
-      ) : null}
+      <details className="blueprint-deps">
+        <summary>{t('dependencies')}</summary>
+        <p className="notice">{graph.honesty}</p>
+        <ul className="summary-list">
+          {graph.nodes.map((node) => (
+            <li key={node.id}>
+              <strong>{node.title}</strong>
+              <div className="muted">
+                {node.blocking ? t('blocking') : t('nonBlocking')}
+                {node.dependsOn.length > 0 ? ` · ${t('dependsOn')}: ${node.dependsOn.join(', ')}` : ''}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </details>
     </DashboardShell>
   );
 }

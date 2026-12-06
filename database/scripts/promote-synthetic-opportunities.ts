@@ -29,10 +29,10 @@ async function main() {
   const [ops] = await db
     .select({ id: user.id, email: user.email })
     .from(user)
-    .where(eq(user.email, 'ops@blinkera.local'))
+    .where(eq(user.email, process.env.PLATFORM_OWNER_EMAIL?.trim().toLowerCase() || 'omar@blinkera.local'))
     .limit(1);
   if (!ops) {
-    throw new Error('ops@blinkera.local missing — run db:seed-platform-owner first.');
+    throw new Error('Platform owner missing — run db:seed-platform-owner first.');
   }
 
   const drafts = await db

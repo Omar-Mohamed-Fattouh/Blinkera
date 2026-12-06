@@ -6,13 +6,16 @@ import {
   type DiscoveryAnswer
 } from '../shared/domain/src/business-discovery';
 import {
+  applyBlueprintOverviewEdits,
   applyBlueprintRequirementDecisions,
   approveBusinessBlueprint,
   buildDeterministicBusinessBlueprint
 } from '../shared/domain/src/business-blueprint';
+import { assessRequirementPublishReadiness } from '../shared/domain/src/requirements';
 import { runAiWorkflow } from '../ai/src/orchestrator';
 import { createMemoryAiUsageRecorder } from '../ai/src/usage';
 import { promptVersionLabel } from '../ai/src/prompt-registry';
+import { runDiscoveryTurn } from '../ai/src/discovery';
 
 describe('AI business discovery foundation', () => {
   it('asks progressive essential questions without repeating answers', () => {
@@ -253,6 +256,122 @@ describe('AI business discovery foundation', () => {
     });
     // After goal, clothing ideas should prefer make/buy or apparel MOQ over software stack.
     expect(clothingNext?.id).not.toBe('scope_software_stack');
+  });
+
+  it('labels “I don’t know” answers as unknown provenance and keeps asking', async () => {
+    const turn = await runDiscoveryTurn({
+      idea: 'I want to open a clothing brand in Cairo',
+      answers: [],
+      latestAnswer: {
+        questionId: 'goal_outcome',
+        question: 'What outcome are you aiming for?',
+        dimension: 'goal',
+        answer: "I don't know"
+      }
+    }, {
+      environment: { BLINKERA_AI_PROVIDER: 'deterministic_dev' }
+    });
+    expect(turn.adapter).toBe('deterministic_dev');
+    expect(turn.answers.some((row) => row.questionId === 'goal_outcome' && row.source === 'unknown')).toBe(true);
+    expect(turn.nextQuestion).not.toBeNull();
+    expect(turn.missingInfo.length).toBeGreaterThan(0);
+  });
+
+  it('falls back honestly when OpenAI is requested without credentials', async () => {
+    const usage = createMemoryAiUsageRecorder();
+    const turn = await runDiscoveryTurn({
+      idea: 'Clothing brand starter',
+      answers: []
+    }, {
+      environment: { BLINKERA_AI_PROVIDER: 'openai' },
+      usage
+    });
+    expect(turn.adapter).toBe('deterministic_dev');
+    expect(turn.fallbackReason).toMatch(/OPENAI_API_KEY|deterministic/i);
+    expect(usage.entries[0]?.errorCode).toBe('openai_credentials_missing');
+  });
+
+  it('promotes edited overview fields to CUSTOMER_CONFIRMED only', () => {
+    const answers: DiscoveryAnswer[] = [
+      {
+        dimension: 'goal',
+        questionId: 'goal_outcome',
+        question: 'goal',
+        answer: 'Launch a small clothing brand',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'situation',
+        questionId: 'situation_new_or_existing',
+        question: 'situation',
+        answer: 'Brand new',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'financial',
+        questionId: 'financial_budget',
+        question: 'budget',
+        answer: 'EGP 300000',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'location',
+        questionId: 'location_ops',
+        question: 'location',
+        answer: 'Cairo, prefer local',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'scope',
+        questionId: 'scope_offer',
+        question: 'offer',
+        answer: 'Casual wear for young adults',
+        skipped: false,
+        source: 'customer_confirmed'
+      },
+      {
+        dimension: 'scope',
+        questionId: 'scope_make_or_buy',
+        question: 'make',
+        answer: 'Hire builders/providers',
+        skipped: false,
+        source: 'customer_confirmed'
+      }
+    ];
+    const completeness = assessDiscoveryCompleteness({
+      idea: 'Clothing brand',
+      answers
+    });
+    const blueprint = buildDeterministicBusinessBlueprint({
+      idea: 'Clothing brand',
+      answers,
+      completeness
+    });
+    const edited = applyBlueprintOverviewEdits(blueprint, {
+      objective: 'Launch a profitable but honest apparel label in Cairo',
+      targetMarket: 'Young adults in Cairo'
+    });
+    expect(edited.overview.objective.source).toBe('CUSTOMER_CONFIRMED');
+    expect(edited.overview.targetMarket.source).toBe('CUSTOMER_CONFIRMED');
+    expect(edited.overview.idea.source).toBe(blueprint.overview.idea.source);
+  });
+
+  it('surfaces soft readiness warnings for missing category and unmet deps', () => {
+    const readiness = assessRequirementPublishReadiness({
+      id: 'req-1',
+      title: 'Factory sourcing',
+      status: 'approved',
+      categorySlug: null,
+      description: 'Need a reliable apparel factory',
+      dependsOn: [{ id: 'req-0', title: 'Brand identity', status: 'suggested' }]
+    });
+    expect(readiness.ready).toBe(false);
+    expect(readiness.reasons.some((row) => /category/i.test(row))).toBe(true);
+    expect(readiness.reasons.some((row) => /Brand identity/i.test(row))).toBe(true);
   });
 
   it('routes discovery through the orchestrator with usage recording', async () => {

@@ -52,8 +52,48 @@ export const projectRequirementOrigins = [
 
 export type ProjectRequirementOrigin = (typeof projectRequirementOrigins)[number];
 
+/** Buyer-facing classification — independent of ops publish readiness. */
+export const projectRequirementRequiredness = [
+  'required',
+  'recommended',
+  'optional',
+  'conditional'
+] as const;
+
+export type ProjectRequirementRequiredness = (typeof projectRequirementRequiredness)[number];
+
+/**
+ * Customer confirmation of a need. Does not publish an opportunity and does not
+ * mean ops has approved the requirement for marketplace posting.
+ */
+export const projectRequirementBuyerDecisions = [
+  'pending',
+  'confirmed',
+  'rejected',
+  'postponed'
+] as const;
+
+export type ProjectRequirementBuyerDecision = (typeof projectRequirementBuyerDecisions)[number];
+
 export function isProjectRequirementStatus(value: string): value is ProjectRequirementStatus {
   return projectRequirementStatuses.some((status) => status === value);
+}
+
+export function isProjectRequirementRequiredness(
+  value: string
+): value is ProjectRequirementRequiredness {
+  return projectRequirementRequiredness.some((entry) => entry === value);
+}
+
+export function isProjectRequirementBuyerDecision(
+  value: string
+): value is ProjectRequirementBuyerDecision {
+  return projectRequirementBuyerDecisions.some((entry) => entry === value);
+}
+
+/** Buyer may confirm / reject / postpone while the need is still pre-publish. */
+export function canBuyerDecideRequirement(status: ProjectRequirementStatus): boolean {
+  return status === 'suggested' || status === 'needs_clarification' || status === 'approved';
 }
 
 export function canApproveProjectRequirement(status: ProjectRequirementStatus): boolean {
@@ -102,6 +142,49 @@ export function isRequirementClarificationAuthorKind(
 
 export function canPrepareFromRequirement(status: ProjectRequirementStatus): boolean {
   return status === 'suggested' || status === 'approved';
+}
+
+export type RequirementPublishReadinessInput = {
+  id: string;
+  title: string;
+  status: string;
+  categorySlug: string | null;
+  description: string;
+  clarificationAnswer?: string | null;
+  dependsOn: Array<{
+    id: string;
+    title: string;
+    status: string;
+  }>;
+};
+
+/**
+ * Soft readiness check before ops prepare/publish.
+ * Returns reasons to surface as warnings — does not invent a second status machine.
+ */
+export function assessRequirementPublishReadiness(
+  input: RequirementPublishReadinessInput
+): { ready: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  if (!input.categorySlug?.trim()) {
+    reasons.push('Missing category slug — hard matching will not find providers.');
+  }
+  if (!input.description.trim() && input.title.trim().length < 8) {
+    reasons.push('Need a clearer title or description before publishing.');
+  }
+  if (input.status === 'needs_clarification' && !input.clarificationAnswer?.trim()) {
+    reasons.push('Buyer clarification is still unanswered.');
+  }
+  for (const dep of input.dependsOn) {
+    if (dep.status === 'cancelled' || dep.status === 'rejected') {
+      reasons.push(`Depends on “${dep.title}” which is ${dep.status}.`);
+      continue;
+    }
+    if (dep.status !== 'published' && dep.status !== 'approved') {
+      reasons.push(`Depends on “${dep.title}” (${dep.status}) — consider sequencing.`);
+    }
+  }
+  return { ready: reasons.length === 0, reasons };
 }
 
 /**

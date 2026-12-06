@@ -79,38 +79,97 @@ export function safeWorkspacePath(value: string | undefined): string | null {
     }
     const params = new URLSearchParams(search);
     const kind = params.get('kind');
-    if (kind === 'customer' || kind === 'provider') {
+    const confirmTenant = params.get('confirmTenant');
+    const keys = [...params.keys()].sort();
+    if (!(kind === 'customer' || kind === 'provider')) {
+      return null;
+    }
+    if (keys.length === 1 && keys[0] === 'kind') {
       return `/organizations/new?kind=${kind}`;
+    }
+    if (
+      confirmTenant === '1'
+      && keys.length === 2
+      && keys[0] === 'confirmTenant'
+      && keys[1] === 'kind'
+    ) {
+      return `/organizations/new?kind=${kind}&confirmTenant=1`;
     }
     return null;
   }
 
   const allowed = [
+    '/',
+    '/about',
     '/account',
-    '/account/verify-email',
+    '/account/company-profile',
+    '/account/finance',
+    '/billing',
+    '/billing/success',
+    '/billing/cancel',
     '/account/password',
     '/account/password/reset',
+    '/account/preferences',
+    '/account/profile',
+    '/account/verify-email',
+    '/admin',
+    '/admin/commerce',
+    '/admin/opportunities',
+    '/admin/platform',
+    '/admin/proposals',
+    '/admin/verification',
+    '/agreements',
+    '/blinkera-ceo',
+    '/clarifications',
+    '/contact',
+    '/discover',
+    '/faq',
+    '/finance',
+    '/for-buyers',
+    '/for-providers',
+    '/how-it-works',
+    '/intake',
     '/join',
+    '/login',
+    '/messages',
+    '/negotiations',
+    '/notifications',
     '/ops',
-    '/ops/inbox',
     '/ops/audit',
+    '/ops/inbox',
+    '/opportunities',
+    '/platform',
+    '/privacy',
     '/projects',
     '/projects/new',
-    '/recommendations',
-    '/negotiations',
-    '/agreements',
-    '/opportunities',
     '/proposals',
     '/provider',
-    '/admin',
-    '/admin/opportunities',
-    '/admin/proposals',
-    '/admin/commerce',
-    '/finance',
+    '/provider/documents',
+    '/provider/onboarding',
+    '/provider/overview',
+    '/provider/portfolio',
+    '/provider/recommendations',
+    '/providers',
+    '/recommendations',
+    '/register',
+    '/register/check-email',
+    '/start',
     '/support',
-    '/blinkera-ceo'
+    '/support/new',
+    '/terms'
   ];
   if (allowed.includes(pathname) && !search) {
+    return pathname;
+  }
+
+  // Safe dynamic workspace detail paths (UUID / opaque id segments only).
+  const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+  const slug = '[a-z0-9]+(?:-[a-z0-9]+)*';
+  const dynamicExact = new RegExp(
+    `^(?:/projects/${uuid}|/projects/${uuid}/edit|/admin/opportunities/${uuid}|/admin/proposals/${uuid}|/messages/${uuid}|/opportunities/${uuid}|/proposals/${uuid}|/negotiations/${uuid}|/agreements/${uuid}|/discover/${uuid}|/discover/${uuid}/blueprint|/support/${uuid}|/finance/policies/${uuid}|/transactions/${uuid}|/disputes/${uuid}|/providers/${slug})$`,
+    'i'
+  );
+  if (!search && dynamicExact.test(pathname)) {
     return pathname;
   }
 

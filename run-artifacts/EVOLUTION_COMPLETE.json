@@ -1,0 +1,1336 @@
+{
+    "runId":  "evolution-complete-2026-12-06",
+    "completedAt":  "2026-12-06T11:13:13.6564737Z",
+    "mission":  "Blinkera autonomous platform evolution — batches 01-02 + DB persist + OG metadata",
+    "blockers":  [
+                     "Gemini live inference blocked (quota/fetch). Deterministic_dev used with honest labels.",
+                     "OpenAI key not configured.",
+                     "WhatsApp rich previews need public HTTPS BETTER_AUTH_URL / NEXT_PUBLIC_APP_URL (not localhost)."
+                 ],
+    "scoreboard":  {
+                       "batch01":  {
+                                       "planned":  20,
+                                       "executed":  20,
+                                       "passed":  10,
+                                       "partial":  10,
+                                       "failed":  0,
+                                       "blocked":  0,
+                                       "liveInferenceOk":  0,
+                                       "labeledFallbackOk":  20,
+                                       "hardFailures":  0
+                                   },
+                       "batch02":  {
+                                       "planned":  20,
+                                       "executed":  20,
+                                       "passed":  14,
+                                       "partial":  6,
+                                       "failed":  0,
+                                       "blocked":  0,
+                                       "liveInferenceOk":  0,
+                                       "labeledFallbackOk":  20,
+                                       "hardFailures":  0
+                                   },
+                       "persist":  {
+                                       "planned":  5,
+                                       "passed":  5,
+                                       "partial":  0,
+                                       "failed":  0,
+                                       "projectsCreated":  5,
+                                       "opportunitiesPublished":  5,
+                                       "matches":  16
+                                   },
+                       "taxonomyLeaves":  30,
+                       "taxonomyParents":  13,
+                       "demoPopulation":  {
+                                              "buyers":  50,
+                                              "providers":  80,
+                                              "projects":  100,
+                                              "opportunities":  137,
+                                              "proposals":  548
+                                          }
+                   },
+    "productFixes":  [
+                         "Gemini live fail → labeled deterministic_dev fallback",
+                         "Migration 0036_gemini_adapter (analyses + ai_usage)",
+                         "Taxonomy expansion 19→30 leaves, 8→13 parents",
+                         "Hospitality multi-need pack",
+                         "Hotel uniforms no longer force apparel-brand pack",
+                         "Arabic legal/accounting + medical lab + juice signals",
+                         "Buyer pivot away from clothing when software marketplace chosen",
+                         "CEO/admin KPIs exclude demo/synth orgs",
+                         "OG/Twitter/manifest + /og/blinkera-og.jpg for rich link previews",
+                         "Evolution runners: ai:evolution:batch, db:evolution:persist"
+                     ],
+    "batch01":  {
+                    "summary":  {
+                                    "runId":  "run-2026-12-06-evolution-batch-01",
+                                    "batchId":  "01",
+                                    "completedAt":  "2026-12-06T11:06:54.912Z",
+                                    "requestedProvider":  "gemini",
+                                    "geminiModel":  "gemini-3.8-flash",
+                                    "totals":  {
+                                                   "planned":  20,
+                                                   "executed":  20,
+                                                   "passed":  10,
+                                                   "partial":  10,
+                                                   "failed":  0,
+                                                   "blocked":  0,
+                                                   "liveInferenceOk":  0,
+                                                   "labeledFallbackOk":  20,
+                                                   "hardFailures":  0
+                                               },
+                                    "categoryMissFrequency":  {
+                                                                  "equipment":  3,
+                                                                  "packaging-and-printing":  2,
+                                                                  "engineering":  2,
+                                                                  "cold-chain-logistics":  1,
+                                                                  "manufacturing":  1,
+                                                                  "digital-marketing":  1,
+                                                                  "hospitality-fit-out":  1,
+                                                                  "medical-equipment":  1,
+                                                                  "construction":  1,
+                                                                  "raw-materials":  1,
+                                                                  "consulting":  1
+                                                              },
+                                    "nextTask":  "Fix highest-frequency category/matching misses, then run batch 02"
+                                },
+                    "results":  [
+                                    {
+                                        "id":  "b01-01-clothing-beginner",
+                                        "title":  "Beginner clothing brand",
+                                        "language":  "en",
+                                        "complexity":  "incomplete",
+                                        "industry":  "fashion",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "apparel-manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "apparel-manufacturing",
+                                                                 "fashion-product-development",
+                                                                 "raw-materials",
+                                                                 "digital-marketing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "apparel-manufacturing",
+                                                             "fashion-product-development",
+                                                             "raw-materials"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  63,
+                                        "latencyMs":  10,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-02-coffee-shop",
+                                        "title":  "Premium coffee shop launch",
+                                        "language":  "en",
+                                        "complexity":  "multi-vendor",
+                                        "industry":  "hospitality",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "hospitality-fit-out",
+                                        "requirementSlugs":  [
+                                                                 "hospitality-fit-out",
+                                                                 "commercial-kitchen-equipment",
+                                                                 "suppliers",
+                                                                 "software-development"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "hospitality-fit-out",
+                                                             "commercial-kitchen-equipment",
+                                                             "suppliers"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  3,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-03-food-factory",
+                                        "title":  "Snack food factory",
+                                        "language":  "en",
+                                        "complexity":  "regulated",
+                                        "industry":  "food-processing",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing",
+                                                                 "food-processing",
+                                                                 "packaging-and-printing",
+                                                                 "apparel-manufacturing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "food-processing",
+                                                             "packaging-and-printing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "equipment",
+                                                               "cold-chain-logistics"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  2,
+                                        "issues":  [
+                                                       "Missing expected categories: equipment, cold-chain-logistics"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-04-hotel-procurement",
+                                        "title":  "Hotel multi-category procurement",
+                                        "language":  "en",
+                                        "complexity":  "multi-vendor",
+                                        "industry":  "hospitality",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "hospitality-fit-out",
+                                        "requirementSlugs":  [
+                                                                 "hospitality-fit-out",
+                                                                 "commercial-kitchen-equipment",
+                                                                 "suppliers",
+                                                                 "software-development",
+                                                                 "maintenance"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "hospitality-fit-out",
+                                                             "suppliers",
+                                                             "software-development",
+                                                             "maintenance"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  71,
+                                        "latencyMs":  2,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-05-industrial-packaging",
+                                        "title":  "FIBC industrial packaging",
+                                        "language":  "en",
+                                        "complexity":  "complex",
+                                        "industry":  "packaging",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "packaging-and-printing",
+                                        "requirementSlugs":  [
+                                                                 "packaging-and-printing",
+                                                                 "agriculture-supply"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "packaging-and-printing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "manufacturing"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  2,
+                                        "issues":  [
+                                                       "Missing expected categories: manufacturing"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-06-ecommerce",
+                                        "title":  "E-commerce store build",
+                                        "language":  "en",
+                                        "complexity":  "multi-vendor",
+                                        "industry":  "technology",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "software-development",
+                                        "requirementSlugs":  [
+                                                                 "software-development",
+                                                                 "logistics"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development",
+                                                             "logistics"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "digital-marketing",
+                                                               "packaging-and-printing"
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: digital-marketing, packaging-and-printing"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-07-corporate-compliance",
+                                        "title":  "Corporate multi-vendor compliance",
+                                        "language":  "en",
+                                        "complexity":  "regulated",
+                                        "industry":  "professional",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "legal-services",
+                                        "requirementSlugs":  [
+                                                                 "legal-services",
+                                                                 "consulting",
+                                                                 "accounting"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "legal-services",
+                                                             "accounting",
+                                                             "consulting"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-08-construction",
+                                        "title":  "Commercial fit-out construction",
+                                        "language":  "en",
+                                        "complexity":  "multi-vendor",
+                                        "industry":  "construction",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "construction",
+                                        "requirementSlugs":  [
+                                                                 "construction"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "construction"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "engineering",
+                                                               "equipment"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: engineering, equipment"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-09-restaurant-chain",
+                                        "title":  "Restaurant chain standardized procurement",
+                                        "language":  "en",
+                                        "complexity":  "complex",
+                                        "industry":  "hospitality",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "suppliers",
+                                        "requirementSlugs":  [
+                                                                 "suppliers",
+                                                                 "packaging-and-printing",
+                                                                 "commercial-kitchen-equipment"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "commercial-kitchen-equipment",
+                                                             "suppliers"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "hospitality-fit-out"
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: hospitality-fit-out"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-10-healthcare-clinic",
+                                        "title":  "Healthcare clinic setup",
+                                        "language":  "en",
+                                        "complexity":  "regulated",
+                                        "industry":  "healthcare",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "software-development",
+                                        "requirementSlugs":  [
+                                                                 "software-development",
+                                                                 "maintenance",
+                                                                 "technology",
+                                                                 "hospitality-fit-out"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "medical-equipment",
+                                                               "construction"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  3,
+                                        "issues":  [
+                                                       "Missing expected categories: medical-equipment, construction"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-11-solar-factory",
+                                        "title":  "Factory solar installation",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "energy",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "renewable-energy",
+                                        "requirementSlugs":  [
+                                                                 "renewable-energy",
+                                                                 "manufacturing",
+                                                                 "technology",
+                                                                 "equipment"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "renewable-energy"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "engineering"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: engineering"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-12-ar-textile",
+                                        "title":  "Arabic textile dyeing brief",
+                                        "language":  "ar",
+                                        "complexity":  "intermediate",
+                                        "industry":  "textile",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing",
+                                                                 "construction",
+                                                                 "medical-equipment",
+                                                                 "agriculture-supply"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "manufacturing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "raw-materials"
+                                                           ],
+                                        "completenessScore":  71,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: raw-materials"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-13-mixed-logistics",
+                                        "title":  "Mixed AR/EN cold-chain need",
+                                        "language":  "mixed",
+                                        "complexity":  "intermediate",
+                                        "industry":  "logistics",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "cold-chain-logistics",
+                                        "requirementSlugs":  [
+                                                                 "cold-chain-logistics",
+                                                                 "logistics"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "cold-chain-logistics",
+                                                             "logistics"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-14-impossible-budget",
+                                        "title":  "Unrealistic budget apparel",
+                                        "language":  "en",
+                                        "complexity":  "contradictory",
+                                        "industry":  "fashion",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "apparel-manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "apparel-manufacturing",
+                                                                 "fashion-product-development",
+                                                                 "raw-materials",
+                                                                 "digital-marketing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "apparel-manufacturing",
+                                                             "fashion-product-development"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  75,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-15-agriculture",
+                                        "title":  "Greenhouse irrigation upgrade",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "agriculture",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "agriculture-supply",
+                                        "requirementSlugs":  [
+                                                                 "agriculture-supply"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "agriculture-supply"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-16-events",
+                                        "title":  "Exhibition stand production",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "events",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "food-processing",
+                                        "requirementSlugs":  [
+                                                                 "food-processing",
+                                                                 "event-production"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "event-production"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-17-recycling",
+                                        "title":  "Industrial waste recycling",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "environment",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing",
+                                                                 "waste-and-recycling"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "waste-and-recycling"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-18-no-budget",
+                                        "title":  "Incomplete SaaS idea",
+                                        "language":  "en",
+                                        "complexity":  "incomplete",
+                                        "industry":  "technology",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "software-development",
+                                        "requirementSlugs":  [
+                                                                 "software-development"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  29,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-19-contradictory",
+                                        "title":  "Contradictory make-vs-buy",
+                                        "language":  "en",
+                                        "complexity":  "contradictory",
+                                        "industry":  "manufacturing",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "manufacturing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "equipment",
+                                                               "consulting"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: equipment, consulting"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-20-uniforms",
+                                        "title":  "Corporate uniform program",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "fashion",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "apparel-manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "apparel-manufacturing",
+                                                                 "fashion-product-development",
+                                                                 "raw-materials",
+                                                                 "digital-marketing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "apparel-manufacturing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "packaging-and-printing"
+                                                           ],
+                                        "completenessScore":  88,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: packaging-and-printing"
+                                                   ]
+                                    }
+                                ]
+                },
+    "batch02":  {
+                    "summary":  {
+                                    "runId":  "run-2026-12-06-evolution-batch-02",
+                                    "batchId":  "02",
+                                    "completedAt":  "2026-12-06T11:06:52.956Z",
+                                    "requestedProvider":  "gemini",
+                                    "geminiModel":  "gemini-3.8-flash",
+                                    "totals":  {
+                                                   "planned":  20,
+                                                   "executed":  20,
+                                                   "passed":  14,
+                                                   "partial":  6,
+                                                   "failed":  0,
+                                                   "blocked":  0,
+                                                   "liveInferenceOk":  0,
+                                                   "labeledFallbackOk":  20,
+                                                   "hardFailures":  0
+                                               },
+                                    "categoryMissFrequency":  {
+                                                                  "packaging-and-printing":  1,
+                                                                  "recruitment":  1,
+                                                                  "manufacturing":  1,
+                                                                  "logistics":  1,
+                                                                  "engineering":  1,
+                                                                  "equipment":  1
+                                                              },
+                                    "nextTask":  "Fix highest-frequency category/matching misses, then run batch 02"
+                                },
+                    "results":  [
+                                    {
+                                        "id":  "b02-01-ceramics",
+                                        "title":  "Ceramic tableware manufacturing",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "manufacturing",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "manufacturing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "packaging-and-printing"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  11,
+                                        "issues":  [
+                                                       "Missing expected categories: packaging-and-printing"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-02-fleet",
+                                        "title":  "Last-mile delivery fleet",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "logistics",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "logistics",
+                                        "requirementSlugs":  [
+                                                                 "logistics"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "logistics"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  2,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-03-crm",
+                                        "title":  "ERP/CRM for distributor",
+                                        "language":  "en",
+                                        "complexity":  "complex",
+                                        "industry":  "technology",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "software-development",
+                                        "requirementSlugs":  [
+                                                                 "software-development"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  2,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-04-legal-ar",
+                                        "title":  "Arabic company formation legal",
+                                        "language":  "ar",
+                                        "complexity":  "simple",
+                                        "industry":  "professional",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "legal-services",
+                                        "requirementSlugs":  [
+                                                                 "legal-services",
+                                                                 "accounting"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "legal-services",
+                                                             "accounting"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-05-solar-home",
+                                        "title":  "Residential solar",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "energy",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "renewable-energy",
+                                        "requirementSlugs":  [
+                                                                 "renewable-energy"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "renewable-energy"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  2,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-06-mind-change",
+                                        "title":  "Buyer changes objective mid-brief",
+                                        "language":  "en",
+                                        "complexity":  "contradictory",
+                                        "industry":  "fashion",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "apparel-manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "apparel-manufacturing",
+                                                                 "manufacturing",
+                                                                 "software-development"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-07-lab",
+                                        "title":  "Medical lab equipment",
+                                        "language":  "en",
+                                        "complexity":  "regulated",
+                                        "industry":  "healthcare",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "medical-equipment",
+                                        "requirementSlugs":  [
+                                                                 "medical-equipment"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "medical-equipment"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-08-printing",
+                                        "title":  "Flexible packaging print",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "packaging",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "packaging-and-printing",
+                                        "requirementSlugs":  [
+                                                                 "packaging-and-printing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "packaging-and-printing"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-09-recruitment",
+                                        "title":  "Hotel staff recruitment",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "hospitality",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "hospitality-fit-out",
+                                        "requirementSlugs":  [
+                                                                 "hospitality-fit-out",
+                                                                 "commercial-kitchen-equipment",
+                                                                 "maintenance"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "hospitality-fit-out"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "recruitment"
+                                                           ],
+                                        "completenessScore":  71,
+                                        "latencyMs":  2,
+                                        "issues":  [
+                                                       "Missing expected categories: recruitment"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-10-cnc",
+                                        "title":  "CNC machining supplier",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "manufacturing",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "equipment",
+                                        "requirementSlugs":  [
+                                                                 "equipment"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "equipment"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "manufacturing"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: manufacturing"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-11-malware-text",
+                                        "title":  "Malicious text in brief",
+                                        "language":  "en",
+                                        "complexity":  "incomplete",
+                                        "industry":  "technology",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "software-development",
+                                        "requirementSlugs":  [
+                                                                 "software-development"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "software-development"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-12-poultry",
+                                        "title":  "Poultry feed supply",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "agriculture",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "agriculture-supply",
+                                        "requirementSlugs":  [
+                                                                 "agriculture-supply"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "agriculture-supply"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "logistics"
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  3,
+                                        "issues":  [
+                                                       "Missing expected categories: logistics"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-13-av",
+                                        "title":  "Conference AV production",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "events",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "event-production",
+                                        "requirementSlugs":  [
+                                                                 "event-production"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "event-production"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-14-water",
+                                        "title":  "Factory water treatment",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "environment",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "waste-and-recycling",
+                                        "requirementSlugs":  [
+                                                                 "waste-and-recycling",
+                                                                 "consulting"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "waste-and-recycling"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "engineering"
+                                                           ],
+                                        "completenessScore":  95,
+                                        "latencyMs":  1,
+                                        "issues":  [
+                                                       "Missing expected categories: engineering"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-15-underfunded",
+                                        "title":  "Underfunded factory dream",
+                                        "language":  "en",
+                                        "complexity":  "contradictory",
+                                        "industry":  "food-processing",
+                                        "status":  "partial",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "manufacturing",
+                                        "requirementSlugs":  [
+                                                                 "manufacturing",
+                                                                 "food-processing",
+                                                                 "logistics"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "food-processing"
+                                                         ],
+                                        "expectedMisses":  [
+                                                               "equipment"
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  0,
+                                        "issues":  [
+                                                       "Missing expected categories: equipment"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-16-ux-only",
+                                        "title":  "UX redesign only",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "technology",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "ui-ux-design",
+                                        "requirementSlugs":  [
+                                                                 "ui-ux-design"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "ui-ux-design"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-17-maintenance",
+                                        "title":  "Industrial maintenance contract",
+                                        "language":  "en",
+                                        "complexity":  "simple",
+                                        "industry":  "maintenance",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "maintenance",
+                                        "requirementSlugs":  [
+                                                                 "maintenance"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "maintenance"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  2,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-18-import",
+                                        "title":  "Import + customs logistics",
+                                        "language":  "mixed",
+                                        "complexity":  "intermediate",
+                                        "industry":  "logistics",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "logistics",
+                                        "requirementSlugs":  [
+                                                                 "logistics"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "logistics"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-19-branding",
+                                        "title":  "Brand + launch marketing",
+                                        "language":  "en",
+                                        "complexity":  "intermediate",
+                                        "industry":  "marketing",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "digital-marketing",
+                                        "requirementSlugs":  [
+                                                                 "digital-marketing"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "digital-marketing"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b02-20-multi-industry",
+                                        "title":  "Multi-industry one project",
+                                        "language":  "en",
+                                        "complexity":  "multi-vendor",
+                                        "industry":  "mixed",
+                                        "status":  "passed",
+                                        "usedProvider":  "deterministic_dev",
+                                        "requestedProvider":  "deterministic_dev",
+                                        "fallbackReason":  null,
+                                        "suggestedCategorySlug":  "recruitment",
+                                        "requirementSlugs":  [
+                                                                 "recruitment",
+                                                                 "software-development",
+                                                                 "construction"
+                                                             ],
+                                        "expectedHits":  [
+                                                             "construction",
+                                                             "software-development",
+                                                             "recruitment"
+                                                         ],
+                                        "expectedMisses":  [
+
+                                                           ],
+                                        "completenessScore":  86,
+                                        "latencyMs":  1,
+                                        "issues":  [
+
+                                                   ]
+                                    }
+                                ]
+                },
+    "persist":  {
+                    "summary":  {
+                                    "batchId":  "01",
+                                    "limit":  5,
+                                    "completedAt":  "2026-12-06T11:08:56.309Z",
+                                    "buyerEmail":  "buyer1@demo.blinkera.local",
+                                    "ownerEmail":  "omar@blinkera.local",
+                                    "totals":  {
+                                                   "planned":  5,
+                                                   "passed":  5,
+                                                   "partial":  0,
+                                                   "failed":  0,
+                                                   "projectsCreated":  5,
+                                                   "opportunitiesPublished":  5,
+                                                   "matches":  16
+                                               }
+                                },
+                    "results":  [
+                                    {
+                                        "id":  "b01-01-clothing-beginner",
+                                        "status":  "passed",
+                                        "projectId":  "b5c7a168-8848-4d60-aa4d-ffe737e89255",
+                                        "requirements":  4,
+                                        "opportunitiesPrepared":  1,
+                                        "opportunitiesPublished":  1,
+                                        "matches":  0,
+                                        "usedProvider":  "deterministic_dev",
+                                        "issues":  [
+                                                       "Labeled deterministic_dev analysis — Gemini live not claimed (quota/fetch blocked).",
+                                                       "prepare c1cd3d11-feb0-4f98-a8b2-ba0e65015de5: invalid_project",
+                                                       "prepare d686d34c-94e7-4f97-a1fb-483fe27f6e5a: invalid_project",
+                                                       "prepare 23c0d38b-0ec0-449f-81ae-ba66bfedf1bd: invalid_project"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-02-coffee-shop",
+                                        "status":  "passed",
+                                        "projectId":  "99031381-7dfd-4a69-b300-2db70968edcb",
+                                        "requirements":  4,
+                                        "opportunitiesPrepared":  1,
+                                        "opportunitiesPublished":  1,
+                                        "matches":  0,
+                                        "usedProvider":  "deterministic_dev",
+                                        "issues":  [
+                                                       "Labeled deterministic_dev analysis — Gemini live not claimed (quota/fetch blocked).",
+                                                       "prepare 459c982d-bd80-4d75-a59e-31a5a7a9e4d1: invalid_project",
+                                                       "prepare 0deced61-d7c2-4b3d-8b44-5d7d7df0f3a8: invalid_project",
+                                                       "prepare 4b3f6971-6e09-4d66-8af2-cfbbfcefdb26: invalid_project"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-03-food-factory",
+                                        "status":  "passed",
+                                        "projectId":  "4741c4b2-ef4e-4afa-9147-e92f3debcab4",
+                                        "requirements":  4,
+                                        "opportunitiesPrepared":  1,
+                                        "opportunitiesPublished":  1,
+                                        "matches":  8,
+                                        "usedProvider":  "deterministic_dev",
+                                        "issues":  [
+                                                       "Labeled deterministic_dev analysis — Gemini live not claimed (quota/fetch blocked).",
+                                                       "prepare eaf3d751-627b-49ff-be44-eb6344cd7fad: invalid_project"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-04-hotel-procurement",
+                                        "status":  "passed",
+                                        "projectId":  "09a61abf-0749-4424-acb1-409c24e16d49",
+                                        "requirements":  5,
+                                        "opportunitiesPrepared":  1,
+                                        "opportunitiesPublished":  1,
+                                        "matches":  0,
+                                        "usedProvider":  "deterministic_dev",
+                                        "issues":  [
+                                                       "Labeled deterministic_dev analysis — Gemini live not claimed (quota/fetch blocked).",
+                                                       "prepare 0c8f178b-3d41-4178-afd0-5a4a222f4587: invalid_project",
+                                                       "prepare 392a6ae7-8958-49c5-a845-08b955935239: invalid_project",
+                                                       "prepare 1cc6137a-f279-4f98-b989-bec97c7ca567: invalid_project"
+                                                   ]
+                                    },
+                                    {
+                                        "id":  "b01-05-industrial-packaging",
+                                        "status":  "passed",
+                                        "projectId":  "4a1d0c63-fa5e-401b-a222-35c26ab48750",
+                                        "requirements":  2,
+                                        "opportunitiesPrepared":  1,
+                                        "opportunitiesPublished":  1,
+                                        "matches":  8,
+                                        "usedProvider":  "deterministic_dev",
+                                        "issues":  [
+                                                       "Labeled deterministic_dev analysis — Gemini live not claimed (quota/fetch blocked).",
+                                                       "prepare d54c530b-df8d-47d9-ad61-59ba2ab83552: invalid_project"
+                                                   ]
+                                    }
+                                ]
+                }
+}

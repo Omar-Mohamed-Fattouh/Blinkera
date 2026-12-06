@@ -16,12 +16,14 @@ import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { readLatestProjectAnalysis } from './analysis';
 import { listClarificationMessagesForRequirement } from './requirements';
 import {
+  aiBlueprintVersions,
   member,
   notifications,
   opportunities,
   opportunityEvents,
   opportunityMatches,
   organization,
+  projectRequirementDependencies,
   projectRequirements,
   projects,
   providerProfileCategories,
@@ -73,6 +75,15 @@ export async function listApprovedProjectsForOps<
   const enriched = [];
   for (const row of rows) {
     const analysis = await readLatestProjectAnalysis(db, row.id);
+    const [blueprintLink] = await db
+      .select({
+        discoverySessionId: aiBlueprintVersions.discoverySessionId
+      })
+      .from(aiBlueprintVersions)
+      .where(eq(aiBlueprintVersions.projectId, row.id))
+      .orderBy(desc(aiBlueprintVersions.createdAt))
+      .limit(1);
+
     const requirements = await db
       .select({
         id: projectRequirements.id,
@@ -101,14 +112,28 @@ export async function listApprovedProjectsForOps<
         requirementId: requirement.id,
         limit: 100
       });
+      const dependencyRows = await db
+        .select({
+          id: projectRequirements.id,
+          title: projectRequirements.title,
+          status: projectRequirements.status
+        })
+        .from(projectRequirementDependencies)
+        .innerJoin(
+          projectRequirements,
+          eq(projectRequirements.id, projectRequirementDependencies.dependsOnRequirementId)
+        )
+        .where(eq(projectRequirementDependencies.requirementId, requirement.id));
       requirementsWithMessages.push({
         ...requirement,
-        clarificationMessages: messages
+        clarificationMessages: messages,
+        dependsOn: dependencyRows
       });
     }
 
     enriched.push({
       ...row,
+      discoverySessionId: blueprintLink?.discoverySessionId ?? null,
       analysisSummary: analysis?.analysis.summary ?? null,
       completenessScore: analysis?.analysis.completenessScore ?? null,
       suggestedCategorySlug: analysis?.analysis.suggestedCategorySlug ?? null,

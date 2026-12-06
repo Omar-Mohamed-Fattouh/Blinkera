@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readAiEnvironment, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { promptVersionLabel } from './prompt-registry';
 import { estimateUsdCost } from './pricing';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
@@ -19,7 +20,7 @@ const researchResultSchema = z.object({
 });
 
 export type ResearchResult = z.infer<typeof researchResultSchema> & {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   requestedProvider: AiEnvironment['provider'];
   fallbackReason: string | null;
   promptVersion: string;
@@ -99,59 +100,32 @@ export async function runResearchAgent(
   const baseline = buildDeterministicResearch(input.query);
   researchResultSchema.parse(baseline);
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are Blinkera research. Never invent URLs, prices, or statistics. Prefer empty url when unsure. Return JSON: summary, sources[{title,url,snippet,reliability}], openQuestions, honesty.'
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                query: input.query,
-                contextHints: input.contextHints ?? [],
-                baselineSources: baseline.sources
-              })
-            }
-          ]
+      const live = await generateLiveJson({
+        env,
+        temperature: 0,
+        system:
+          'You are Blinkera research. Never invent URLs, prices, or statistics. Prefer empty url when unsure. Return JSON: summary, sources[{title,url,snippet,reliability}], openQuestions, honesty.',
+        user: JSON.stringify({
+          query: input.query,
+          contextHints: input.contextHints ?? [],
+          baselineSources: baseline.sources
         })
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI research HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('Empty research completion');
-      }
-      const parsed = researchResultSchema.parse(JSON.parse(content));
+      const parsed = researchResultSchema.parse(JSON.parse(live.content));
       const estimatedCostUsd = estimateUsdCost({
-        model: env.model,
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null
+        model: live.model,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens
       });
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion: promptVersionLabel('research.gather.v1'),
         requestType: 'research',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
         estimatedCostUsd,
         durationMs: Date.now() - started,
         success: true,
@@ -162,7 +136,7 @@ export async function runResearchAgent(
       });
       return {
         ...parsed,
-        adapter: 'openai',
+        adapter: live.provider,
         requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion: promptVersionLabel('research.gather.v1'),
@@ -183,7 +157,11 @@ export async function runResearchAgent(
     estimatedCostUsd: '0.000000',
     durationMs: Date.now() - started,
     success: true,
-    errorCode: env.provider === 'openai' && !env.openaiConfigured ? 'openai_credentials_missing' : null,
+    errorCode: env.provider === 'openai' && !env.openaiConfigured
+      ? 'openai_credentials_missing'
+      : env.provider === 'gemini' && !env.geminiConfigured
+        ? 'gemini_credentials_missing'
+        : null,
     organizationId: options.organizationId ?? null,
     projectId: options.projectId ?? null,
     createdAt: new Date()
@@ -194,6 +172,8 @@ export async function runResearchAgent(
     requestedProvider: env.provider,
     fallbackReason: env.provider === 'openai'
       ? 'OpenAI research unavailable; used labeled catalog research stubs.'
-      : null
+      : env.provider === 'gemini'
+        ? 'Gemini research unavailable; used labeled catalog research stubs.'
+        : null
   };
 }

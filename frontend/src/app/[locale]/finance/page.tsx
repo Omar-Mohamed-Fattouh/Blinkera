@@ -1,5 +1,11 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { parseDatabaseEnvironment } from '@blinkera/config/env';
+import {
+  BanknotesIcon,
+  CreditCardIcon,
+  DocumentTextIcon,
+  ShieldCheckIcon
+} from '@heroicons/react/24/outline';
+import { parseDatabaseEnvironment, resolveStripeOperationalMode } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
   listCommissionOverridesForFinance,
@@ -8,6 +14,7 @@ import {
 import { listCommerceTransactionsForFinance } from '@blinkera/database/commerce-transactions';
 import { listChatUnlockPoliciesForOps } from '@blinkera/database/conversations';
 import { listPaymentIntentsForFinance } from '@blinkera/database/payments';
+import { getFinanceStripeOverview } from '@blinkera/database/platform-billing';
 import { listPayoutsForFinance } from '@blinkera/database/payouts';
 import { listReconciliationRecordsForFinance } from '@blinkera/database/reconciliation';
 import { DEMO_PROGRESSIVE_EGP_TIERS, calculateProgressiveCommission } from '@blinkera/domain/commerce';
@@ -62,6 +69,8 @@ export default async function FinanceWorkspacePage({
   const overrides = await listCommissionOverridesForFinance(db, { userId: access.userId, limit: 50 });
   const reconciliation = await listReconciliationRecordsForFinance(db, { userId: access.userId, limit: 50 });
   const unlockPolicies = await listChatUnlockPoliciesForOps(db, { userId: access.userId });
+  const stripeOverview = await getFinanceStripeOverview(db, { userId: access.userId });
+  const stripeMode = resolveStripeOperationalMode();
 
   const sample = calculateProgressiveCommission('500000.00', DEMO_PROGRESSIVE_EGP_TIERS, 'EGP');
 
@@ -78,6 +87,49 @@ export default async function FinanceWorkspacePage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       <p className="muted">{t('honestyPayments')}</p>
+
+      <section className="mt-6 billing-status-row">
+        <div className="billing-status-card">
+          <ShieldCheckIcon className="billing-icon" aria-hidden />
+          <div>
+            <p className="billing-kicker">Stripe mode</p>
+            <p className="billing-status-value">{stripeMode}</p>
+          </div>
+        </div>
+        <div className="billing-status-card">
+          <CreditCardIcon className="billing-icon" aria-hidden />
+          <div>
+            <p className="billing-kicker">Succeeded fees</p>
+            <p className="billing-status-value">
+              {stripeOverview.status === 'ok' ? stripeOverview.counts.succeeded : '—'}
+            </p>
+          </div>
+        </div>
+        <div className="billing-status-card">
+          <DocumentTextIcon className="billing-icon" aria-hidden />
+          <div>
+            <p className="billing-kicker">Platform invoices</p>
+            <p className="billing-status-value">
+              {stripeOverview.status === 'ok' ? stripeOverview.counts.invoices : '—'}
+            </p>
+          </div>
+        </div>
+        <div className="billing-status-card">
+          <BanknotesIcon className="billing-icon" aria-hidden />
+          <div>
+            <p className="billing-kicker">Live readiness</p>
+            <p className="billing-status-value">
+              {stripeOverview.status === 'ok' ? stripeOverview.readiness : 'LIVE_NOT_CONFIGURED'}
+            </p>
+          </div>
+        </div>
+      </section>
+      <p className="muted">
+        Platform Stripe fees only — project budgets and provider payouts are out of scope.{' '}
+        <Link href="/billing" className="text-link">
+          Open billing
+        </Link>
+      </p>
 
       <section className="mt-6">
         <h2>{t('progressiveTitle')}</h2>

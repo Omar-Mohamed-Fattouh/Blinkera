@@ -5,17 +5,20 @@ import {
   type ProjectAnalysisInput
 } from '@blinkera/domain/project-analysis';
 import { categoryCatalog } from '@blinkera/domain/categories';
-import { readAiEnvironment, type AiEnvironment } from './config';
+import { readAiEnvironment, sanitizeAiErrorMessage, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
+import { estimateUsdCost } from './pricing';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
 
 export const projectAnalysisPromptVersion = 'project-analysis.v2';
 export const pythonNlpPromptVersion = 'python-nlp.category-v1';
 
 type StructuredAnalysis = {
-  adapter: 'deterministic_dev' | 'openai' | 'python_nlp';
+  adapter: 'deterministic_dev' | 'openai' | 'python_nlp' | 'gemini';
   summary: string;
   suggestedCategorySlug: string | null;
   completenessScore: number;
+  analysisComplete: boolean;
   items: DeterministicProjectAnalysis['items'];
   suggestedRequirements: DeterministicProjectAnalysis['suggestedRequirements'];
 };
@@ -25,12 +28,12 @@ export type ProjectAnalysisResult =
       status: 'ok';
       analysis: StructuredAnalysis;
       requestedProvider: AiEnvironment['provider'];
-      usedProvider: 'deterministic_dev' | 'openai' | 'python_nlp';
+      usedProvider: 'deterministic_dev' | 'openai' | 'python_nlp' | 'gemini';
       fallbackReason: string | null;
     }
   | {
       status: 'unavailable';
-      requestedProvider: 'openai' | 'python_nlp';
+      requestedProvider: 'openai' | 'python_nlp' | 'gemini';
       reason: string;
     };
 
@@ -186,6 +189,7 @@ export async function analyzeProjectRequest(
           summary: parsed.data.summary,
           suggestedCategorySlug,
           completenessScore,
+          analysisComplete: completenessScore >= 70,
           items: parsed.data.items,
           suggestedRequirements: requirementHints
         },
@@ -219,10 +223,11 @@ export async function analyzeProjectRequest(
     }
   }
 
-  if (env.provider === 'openai' && !env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && !isLiveLlmConfigured(env)) {
     const analysis = buildDeterministicProjectAnalysis(input);
-    const fallbackReason =
-      'OpenAI was requested but OPENAI_API_KEY is not configured. Used labeled deterministic_dev fallback.';
+    const fallbackReason = env.provider === 'gemini'
+      ? 'Gemini was requested but GEMINI_API_KEY is not configured. Used labeled deterministic_dev fallback.'
+      : 'OpenAI was requested but OPENAI_API_KEY is not configured. Used labeled deterministic_dev fallback.';
     await usage.record({
       provider: 'deterministic_dev',
       model: null,
@@ -233,7 +238,7 @@ export async function analyzeProjectRequest(
       estimatedCostUsd: null,
       durationMs: Date.now() - started,
       success: true,
-      errorCode: 'openai_credentials_missing',
+      errorCode: env.provider === 'gemini' ? 'gemini_credentials_missing' : 'openai_credentials_missing',
       organizationId: options.organizationId ?? null,
       projectId: options.projectId ?? null,
       createdAt: new Date()
@@ -244,77 +249,47 @@ export async function analyzeProjectRequest(
         ...analysis,
         summary: `${analysis.summary} ${fallbackReason}`
       },
-      requestedProvider: 'openai',
+      requestedProvider: env.provider,
       usedProvider: 'deterministic_dev',
       fallbackReason
     };
   }
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: [
-                'You are Blinkera marketplace analysis for B2B sourcing.',
-                'Return only JSON with keys: summary, suggestedCategorySlug, completenessScore, items.',
-                'Do not invent facts that are absent from the brief.',
-                'Item kinds: confirmed | suggested | missing | question | risk.',
-                'Item decisions: accepted for confirmed facts from the brief; pending for suggestions/questions/missing/risk.',
-                'Always recommend one suggestedCategorySlug from the provided catalog for provider matching.',
-                'Explain what providers must supply (MOQ, pricing, lead time, capability, certifications) so ops can publish a category-matched opportunity.',
-                'Keep each item content under 2000 characters. Keep summary under 1000 characters.',
-                'completenessScore is 0-100 based on readiness for provider matching.'
-              ].join(' ')
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                project: {
-                  name: input.name,
-                  objective: input.objective,
-                  budget: input.budget,
-                  deadline: input.deadline,
-                  attachedDraftObjectives: input.attachedDraftObjectives ?? []
-                },
-                categoryCatalog: categoryCatalog.map((category) => ({
-                  slug: category.slug,
-                  label: category.label
-                })),
-                goals: [
-                  'Extract what the buyer needs',
-                  'Flag missing fields providers need to quote',
-                  'Recommend the best opportunity category for matching listed providers',
-                  'Draft what the ops public brief should ask providers for'
-                ]
-              })
-            }
+      const live = await generateLiveJson({
+        env,
+        system: [
+          'You are Blinkera marketplace analysis for B2B sourcing.',
+          'Return only JSON with keys: summary, suggestedCategorySlug, completenessScore, items.',
+          'Do not invent facts that are absent from the brief.',
+          'Item kinds: confirmed | suggested | missing | question | risk.',
+          'Item decisions: accepted for confirmed facts from the brief; pending for suggestions/questions/missing/risk.',
+          'Always recommend one suggestedCategorySlug from the provided catalog for provider matching.',
+          'Explain what providers must supply (MOQ, pricing, lead time, capability, certifications) so ops can publish a category-matched opportunity.',
+          'Keep each item content under 2000 characters. Keep summary under 1000 characters.',
+          'completenessScore is 0-100 based on readiness for provider matching.'
+        ].join(' '),
+        user: JSON.stringify({
+          project: {
+            name: input.name,
+            objective: input.objective,
+            budget: input.budget,
+            deadline: input.deadline,
+            attachedDraftObjectives: input.attachedDraftObjectives ?? []
+          },
+          categoryCatalog: categoryCatalog.map((category) => ({
+            slug: category.slug,
+            label: category.label
+          })),
+          goals: [
+            'Extract what the buyer needs',
+            'Flag missing fields providers need to quote',
+            'Recommend the best opportunity category for matching listed providers',
+            'Draft what the ops public brief should ask providers for'
           ]
         })
       });
-
-      if (!response.ok) {
-        throw new Error(`OpenAI returned HTTP ${response.status}`);
-      }
-
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('OpenAI returned no JSON content.');
-      }
 
       const parsed = z.object({
         summary: z.string().min(1).max(1000),
@@ -325,19 +300,24 @@ export async function analyzeProjectRequest(
           content: z.string().min(1).max(2000),
           decision: z.enum(['pending', 'accepted', 'rejected'])
         })).min(4).max(40)
-      }).safeParse(JSON.parse(content));
+      }).safeParse(JSON.parse(live.content));
       if (!parsed.success) {
-        throw new Error('OpenAI returned invalid project-analysis JSON.');
+        throw new Error(`${live.provider} returned invalid project-analysis JSON.`);
       }
 
+      const estimatedCostUsd = estimateUsdCost({
+        model: live.model,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens
+      });
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion: projectAnalysisPromptVersion,
         requestType: 'project_analysis',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
-        estimatedCostUsd: null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
+        estimatedCostUsd,
         durationMs: Date.now() - started,
         success: true,
         errorCode: null,
@@ -348,22 +328,24 @@ export async function analyzeProjectRequest(
 
       const graftedRequirements = buildDeterministicProjectAnalysis(input).suggestedRequirements;
       const graftNote =
-        'Multi-requirement pack grafted from labeled deterministic_dev (OpenAI items validated separately).';
+        `Requirement pack titles grafted from labeled deterministic rules; ${live.provider} analysis items Zod-validated.`;
       return {
         status: 'ok',
         analysis: {
-          adapter: 'openai',
+          adapter: live.provider,
           ...parsed.data,
+          analysisComplete: parsed.data.completenessScore >= 70,
           summary: `${parsed.data.summary} ${graftNote}`.trim().slice(0, 1000),
           suggestedRequirements: graftedRequirements
         },
-        requestedProvider: 'openai',
-        usedProvider: 'openai',
-        fallbackReason: graftNote
+        requestedProvider: env.provider,
+        usedProvider: live.provider,
+        fallbackReason: null
       };
     } catch (error) {
+      const errorDetail = sanitizeAiErrorMessage(error).slice(0, 80) || 'live_llm_request_failed';
       await usage.record({
-        provider: 'openai',
+        provider: env.provider,
         model: env.model,
         promptVersion: projectAnalysisPromptVersion,
         requestType: 'project_analysis',
@@ -372,15 +354,41 @@ export async function analyzeProjectRequest(
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
         success: false,
-        errorCode: error instanceof Error ? error.message.slice(0, 80) : 'openai_request_failed',
+        errorCode: errorDetail,
+        organizationId: options.organizationId ?? null,
+        projectId: options.projectId ?? null,
+        createdAt: new Date()
+      });
+
+      // Keep buyer/ops workflows moving when the live provider is quota/rate limited or down.
+      // Label the fallback honestly — never claim a live inference success.
+      const analysis = buildDeterministicProjectAnalysis(input);
+      const fallbackReason =
+        `${env.provider} live analysis failed (${errorDetail}). Used labeled deterministic_dev fallback.`;
+      await usage.record({
+        provider: 'deterministic_dev',
+        model: null,
+        promptVersion: projectAnalysisPromptVersion,
+        requestType: 'project_analysis',
+        inputTokens: null,
+        outputTokens: null,
+        estimatedCostUsd: null,
+        durationMs: Date.now() - started,
+        success: true,
+        errorCode: `${env.provider}_live_failed_fallback`,
         organizationId: options.organizationId ?? null,
         projectId: options.projectId ?? null,
         createdAt: new Date()
       });
       return {
-        status: 'unavailable',
-        requestedProvider: 'openai',
-        reason: 'OpenAI live analysis failed; no AI output was accepted.'
+        status: 'ok',
+        analysis: {
+          ...analysis,
+          summary: `${analysis.summary} ${fallbackReason}`.trim().slice(0, 1000)
+        },
+        requestedProvider: env.provider,
+        usedProvider: 'deterministic_dev',
+        fallbackReason
       };
     }
   }

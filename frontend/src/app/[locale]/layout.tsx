@@ -28,13 +28,54 @@ export async function generateMetadata({
   const t = await getTranslations({ locale, namespace: 'Meta' });
   const origin = readSiteOrigin();
   const title = t('title');
+  const shortTitle = t('shortTitle');
   const description = t('description');
+  const ogImageAlt = t('ogImageAlt');
   const canonicalPath = `/${locale}`;
+  const ogImage = {
+    url: '/og/blinkera-og.jpg',
+    width: 1200,
+    height: 675,
+    alt: ogImageAlt,
+    type: 'image/jpeg'
+  } as const;
 
   return {
     metadataBase: new URL(origin),
-    title,
+    title: {
+      default: title,
+      template: `%s · ${shortTitle}`
+    },
     description,
+    applicationName: shortTitle,
+    authors: [{ name: 'Blinkera' }],
+    creator: 'Blinkera',
+    publisher: 'Blinkera',
+    keywords: [
+      'Blinkera',
+      'B2B marketplace',
+      'provider matching',
+      'procurement',
+      'business brokerage',
+      'Egypt',
+      'AI sourcing'
+    ],
+    category: 'business',
+    referrer: 'origin-when-cross-origin',
+    formatDetection: {
+      email: false,
+      address: false,
+      telephone: false
+    },
+    icons: {
+      icon: [
+        { url: '/icon.png', type: 'image/png' },
+        { url: '/brand/blinkera-mark.png', type: 'image/png', sizes: '512x512' }
+      ],
+      apple: [{ url: '/apple-icon.png', type: 'image/png' }],
+      shortcut: ['/icon.png']
+    },
+    manifest: '/site.webmanifest',
     alternates: {
       canonical: canonicalPath,
       languages: {
@@ -45,15 +86,32 @@ export async function generateMetadata({
     openGraph: {
       type: 'website',
       locale: locale === 'ar' ? 'ar_EG' : 'en_US',
+      alternateLocale: locale === 'ar' ? ['en_US'] : ['ar_EG'],
       url: canonicalPath,
-      siteName: title,
+      siteName: shortTitle,
       title,
-      description
+      description,
+      images: [ogImage]
     },
     twitter: {
       card: 'summary_large_image',
       title,
-      description
+      description,
+      images: [ogImage.url]
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+        'max-video-preview': -1
+      }
+    },
+    other: {
+      'og:image:secure_url': `${origin}/og/blinkera-og.jpg`
     }
   };
 }

@@ -54,9 +54,11 @@ export async function requirePlatformWorkspace(path: string): Promise<{
   role: string;
 }> {
   const access = await readVerifiedAccount();
-  const anonymousTarget = path.startsWith('/blinkera-ceo')
-    ? `/login?next=${encodeURIComponent(path)}`
-    : '/ops';
+  const anonymousTarget = path === '/platform' || path.startsWith('/platform/')
+    ? '/platform'
+    : path.startsWith('/blinkera-ceo')
+      ? `/login?next=${encodeURIComponent(path)}`
+      : '/platform';
   if (access.status === 'anonymous') {
     await redirectLocalized(anonymousTarget);
     throw new Error('Unauthenticated.');
@@ -74,7 +76,7 @@ export async function requirePlatformWorkspace(path: string): Promise<{
   const platform = memberships.find((org) => org.kind === 'platform');
   if (!platform) {
     await redirectWithMessage(
-      path.startsWith('/blinkera-ceo') ? '/login?next=%2Fblinkera-ceo' : '/ops',
+      path.startsWith('/blinkera-ceo') ? '/login?next=%2Fblinkera-ceo' : '/platform',
       'error',
       'flash.opsNotLinked'
     );

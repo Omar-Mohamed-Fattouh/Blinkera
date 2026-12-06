@@ -12,10 +12,11 @@ import {
   providerProfiles,
   providerReviews
 } from './schema';
+import { isSyntheticOrganizationSql } from './synthetic';
 
 /** Insights payload produced by @blinkera/ai before attachment to the CEO snapshot. */
 export type CeoInsightsDraft = {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   narrative: string;
   observations: string[];
   attentionItems: string[];
@@ -97,48 +98,69 @@ export async function getCeoIntelligenceSnapshot<
 
   const [orgCounts] = await db
     .select({
-      customers: sql<number>`count(*) filter (where ${organization.kind} = 'customer')`,
-      providers: sql<number>`count(*) filter (where ${organization.kind} = 'provider')`,
-      platform: sql<number>`count(*) filter (where ${organization.kind} = 'platform')`
+      customers: sql<number>`count(*) filter (where ${organization.kind} = 'customer' and not ${isSyntheticOrganizationSql()})`,
+      providers: sql<number>`count(*) filter (where ${organization.kind} = 'provider' and not ${isSyntheticOrganizationSql()})`,
+      platform: sql<number>`count(*) filter (where ${organization.kind} = 'platform')`,
+      syntheticCustomers: sql<number>`count(*) filter (where ${organization.kind} = 'customer' and ${isSyntheticOrganizationSql()})`,
+      syntheticProviders: sql<number>`count(*) filter (where ${organization.kind} = 'provider' and ${isSyntheticOrganizationSql()})`
     })
     .from(organization);
 
-  const [projectCount] = await db.select({ value: count() }).from(projects);
-  const [opportunityCount] = await db.select({ value: count() }).from(opportunities);
+  const genuineProjectSql = sql`${projects.organizationId} in (
+    select ${organization.id} from ${organization} where not ${isSyntheticOrganizationSql()}
+  )`;
+  const genuineOpportunitySql = sql`${opportunities.projectId} in (
+    select ${projects.id} from ${projects}
+    where ${projects.organizationId} in (
+      select ${organization.id} from ${organization} where not ${isSyntheticOrganizationSql()}
+    )
+  )`;
+  const genuineProposalSql = sql`${proposals.opportunityId} in (
+    select ${opportunities.id} from ${opportunities}
+    where ${opportunities.projectId} in (
+      select ${projects.id} from ${projects}
+      where ${projects.organizationId} in (
+        select ${organization.id} from ${organization} where not ${isSyntheticOrganizationSql()}
+      )
+    )
+  )`;
+
+  const [projectCount] = await db.select({ value: count() }).from(projects).where(genuineProjectSql);
+  const [opportunityCount] = await db.select({ value: count() }).from(opportunities).where(genuineOpportunitySql);
   const [publishedCount] = await db
     .select({ value: count() })
     .from(opportunities)
-    .where(eq(opportunities.status, 'published'));
+    .where(and(eq(opportunities.status, 'published'), genuineOpportunitySql));
   const [draftOpportunityCount] = await db
     .select({ value: count() })
     .from(opportunities)
-    .where(eq(opportunities.status, 'draft'));
+    .where(and(eq(opportunities.status, 'draft'), genuineOpportunitySql));
   const [closedOpportunityCount] = await db
     .select({ value: count() })
     .from(opportunities)
-    .where(eq(opportunities.status, 'closed'));
+    .where(and(eq(opportunities.status, 'closed'), genuineOpportunitySql));
   const [cancelledOpportunityCount] = await db
     .select({ value: count() })
     .from(opportunities)
-    .where(eq(opportunities.status, 'cancelled'));
+    .where(and(eq(opportunities.status, 'cancelled'), genuineOpportunitySql));
 
-  const [proposalCount] = await db.select({ value: count() }).from(proposals);
+  const [proposalCount] = await db.select({ value: count() }).from(proposals).where(genuineProposalSql);
   const [submittedProposalCount] = await db
     .select({ value: count() })
     .from(proposals)
-    .where(eq(proposals.status, 'submitted'));
+    .where(and(eq(proposals.status, 'submitted'), genuineProposalSql));
   const [underReviewProposalCount] = await db
     .select({ value: count() })
     .from(proposals)
-    .where(eq(proposals.status, 'under_review'));
+    .where(and(eq(proposals.status, 'under_review'), genuineProposalSql));
   const [shortlistedProposalCount] = await db
     .select({ value: count() })
     .from(proposals)
-    .where(eq(proposals.status, 'shortlisted'));
+    .where(and(eq(proposals.status, 'shortlisted'), genuineProposalSql));
   const [draftProposalCount] = await db
     .select({ value: count() })
     .from(proposals)
-    .where(eq(proposals.status, 'draft'));
+    .where(and(eq(proposals.status, 'draft'), genuineProposalSql));
 
   const [agreementCount] = await db.select({ value: count() }).from(agreements);
   const [recordedAgreements] = await db
@@ -148,11 +170,13 @@ export async function getCeoIntelligenceSnapshot<
   const [listedProviders] = await db
     .select({ value: count() })
     .from(providerProfiles)
-    .where(eq(providerProfiles.status, 'listed'));
+    .innerJoin(organization, eq(organization.id, providerProfiles.organizationId))
+    .where(and(eq(providerProfiles.status, 'listed'), sql`not ${isSyntheticOrganizationSql()}`));
   const [verifiedProviders] = await db
     .select({ value: count() })
     .from(providerProfiles)
-    .where(eq(providerProfiles.verificationStatus, 'verified'));
+    .innerJoin(organization, eq(organization.id, providerProfiles.organizationId))
+    .where(and(eq(providerProfiles.verificationStatus, 'verified'), sql`not ${isSyntheticOrganizationSql()}`));
   const [reviewCount] = await db
     .select({ value: count() })
     .from(providerReviews)
@@ -208,7 +232,9 @@ export async function getCeoIntelligenceSnapshot<
     recordedAgreements: Number(recordedAgreements?.value ?? 0),
     listedProviders: Number(listedProviders?.value ?? 0),
     verifiedProviders: Number(verifiedProviders?.value ?? 0),
-    publishedReviews: Number(reviewCount?.value ?? 0)
+    publishedReviews: Number(reviewCount?.value ?? 0),
+    syntheticCustomerOrganizations: Number(orgCounts?.syntheticCustomers ?? 0),
+    syntheticProviderOrganizations: Number(orgCounts?.syntheticProviders ?? 0)
   };
 
   const funnel = {
@@ -303,7 +329,7 @@ export async function getCeoIntelligenceSnapshot<
   return {
     status: 'ok' as const,
     honesty:
-      'These are live operational counts and recorded ledger commissions from the connected database. No GMV, win-rate, or forecast figures are invented here.',
+      'These are live operational counts and recorded ledger commissions from the connected database. Customer/provider/project/opportunity/proposal KPIs exclude labeled synthetic/demo orgs (demo-*, synth-*, ws-*). Synthetic org counts are reported separately. No GMV, win-rate, or forecast figures are invented here.',
     generatedAt: new Date().toISOString(),
     staffRole: staff.role,
     metrics,

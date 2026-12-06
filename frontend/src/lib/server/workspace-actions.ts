@@ -26,10 +26,15 @@ import { clearDiscoveryHandoff } from '@/lib/server/discovery-handoff';
 import {
   attachDraftToProject,
   createProject,
+  deleteProjectForBuyer,
   getProject,
   transitionProject,
   updateProjectBrief
 } from '@blinkera/database/projects';
+import {
+  decideRequirementForBuyer,
+  updateRequirementForBuyer
+} from '@blinkera/database/requirements';
 import { saveProviderProfile, transitionProviderProfile } from '@blinkera/database/providers';
 import {
   createProjectViaMarketplaceApi,
@@ -414,11 +419,118 @@ export async function approveAnalysisAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.analysisApproveInvalid');
     }
-    await redirectLocalized(`${path}?notice=${encodeURIComponent('Analysis approved. The project is ready for internal opportunity preparation later. It is still unpublished.')}`);
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Sent to Blinkera ops for preliminary review. Confirmed needs are preserved; nothing was published to providers.')}`);
   } catch (error) {
     unstable_rethrow(error);
     logServerError('project.analysis_approve_failed', 'projects', error);
     await redirectWithMessage(path, 'error', 'flash.analysisApproveFailed');
+  }
+}
+
+export async function decideRequirementBuyerAction(formData: FormData) {
+  const projectId = formString(formData, 'projectId');
+  const path = `/projects/${projectId}?tab=review`;
+  const access = await requireOrganization(path);
+  const decisionRaw = formString(formData, 'decision');
+  if (
+    decisionRaw !== 'confirmed'
+    && decisionRaw !== 'rejected'
+    && decisionRaw !== 'postponed'
+  ) {
+    await redirectWithMessage(path, 'error', 'flash.analysisDecisionInvalid');
+    throw new Error('Invalid requirement decision.');
+  }
+
+  try {
+    const result = await decideRequirementForBuyer(database(), {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId,
+      requirementId: formString(formData, 'requirementId'),
+      decision: decisionRaw
+    });
+    if (result.status === 'forbidden') {
+      await redirectWithMessage('/projects', 'error', 'flash.analysisUpdateForbidden');
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.analysisItemNotFound');
+    }
+    if (result.status === 'invalid' || result.status === 'invalid_transition' || result.status === 'conflict') {
+      await redirectWithMessage(path, 'error', 'flash.analysisDecisionUnavailable');
+    }
+    const notice =
+      decisionRaw === 'confirmed'
+        ? 'Need confirmed. Nothing was published.'
+        : decisionRaw === 'rejected'
+          ? 'Marked as not needed. Nothing was published.'
+          : 'Saved for later. Nothing was published.';
+    await redirectLocalized(`${path}&notice=${encodeURIComponent(notice)}`);
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('project.requirement_buyer_decision_failed', 'projects', error);
+    await redirectWithMessage(path, 'error', 'flash.analysisDecisionFailed');
+  }
+}
+
+export async function updateRequirementBuyerAction(formData: FormData) {
+  const projectId = formString(formData, 'projectId');
+  const path = `/projects/${projectId}?tab=review`;
+  const access = await requireOrganization(path);
+
+  try {
+    const result = await updateRequirementForBuyer(database(), {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId,
+      requirementId: formString(formData, 'requirementId'),
+      title: formString(formData, 'title'),
+      description: formString(formData, 'description')
+    });
+    if (result.status === 'forbidden') {
+      await redirectWithMessage('/projects', 'error', 'flash.projectUpdateForbidden');
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage(path, 'error', 'flash.analysisItemNotFound');
+    }
+    if (result.status === 'invalid' || result.status === 'invalid_transition' || result.status === 'conflict') {
+      await redirectWithMessage(path, 'error', 'flash.analysisDecisionUnavailable');
+    }
+    await redirectLocalized(`${path}&notice=${encodeURIComponent('Need updated. Nothing was published.')}`);
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('project.requirement_buyer_update_failed', 'projects', error);
+    await redirectWithMessage(path, 'error', 'flash.analysisDecisionFailed');
+  }
+}
+
+export async function deleteProjectAction(formData: FormData) {
+  const projectId = formString(formData, 'projectId');
+  const path = `/projects/${projectId}`;
+  const access = await requireOrganization(path);
+
+  try {
+    const result = await deleteProjectForBuyer(database(), {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId
+    });
+    if (result.status === 'forbidden') {
+      await redirectWithMessage('/projects', 'error', 'flash.projectUpdateForbidden');
+    }
+    if (result.status === 'not_found') {
+      await redirectWithMessage('/projects', 'error', 'flash.projectNotInOrg');
+    }
+    if (result.status === 'conflict') {
+      await redirectWithMessage(path, 'error', 'flash.projectStatusUnavailable');
+    }
+    if (result.status === 'deleted') {
+      await redirectLocalized(`/projects?notice=${encodeURIComponent('Project deleted.')}`);
+    }
+    await redirectLocalized(`/projects?notice=${encodeURIComponent('Project cancelled.')}`);
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('project.delete_failed', 'projects', error);
+    await redirectWithMessage(path, 'error', 'flash.projectStatusFailed');
   }
 }
 

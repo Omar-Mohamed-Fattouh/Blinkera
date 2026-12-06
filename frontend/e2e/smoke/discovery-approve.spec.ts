@@ -18,9 +18,13 @@ test.describe('discovery → blueprint approve smoke', () => {
     await page.goto('/en/discover');
     await expect(page.getByRole('heading').first()).toBeVisible();
 
-    const start = page.getByRole('button', { name: /start|begin|ابدأ|متابعة/i }).first();
-    if (await start.isVisible().catch(() => false)) {
-      await start.click();
+    const idea = page.locator('textarea[name="idea"], input[name="idea"]').first();
+    if (await idea.isVisible().catch(() => false)) {
+      await idea.fill('I want to open a clothing brand in Cairo');
+      const start = page.getByRole('button', { name: /start|begin|ابدأ|متابعة/i }).first();
+      if (await start.isVisible().catch(() => false)) {
+        await start.click();
+      }
     }
 
     // Existing sessions may already show a conversation or blueprint CTA.
@@ -29,5 +33,16 @@ test.describe('discovery → blueprint approve smoke', () => {
     await expect(blueprintLink.or(goalField).or(page.getByText(/discover|اكتشف/i).first())).toBeVisible({
       timeout: 20_000
     });
+  });
+
+  test('Arabic discover entry renders conversation-first chrome', async ({ page }) => {
+    await page.goto('/ar/login');
+    await page.locator('input[name="email"]').fill(buyerEmail!);
+    await page.locator('input[name="password"]').fill(buyerPassword!);
+    await page.getByRole('button', { name: /sign in|تسجيل/i }).click();
+    await page.waitForURL(/\/(en|ar)(\/|$)/, { timeout: 30_000 });
+
+    await page.goto('/ar/discover');
+    await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 20_000 });
   });
 });

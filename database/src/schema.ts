@@ -50,14 +50,22 @@ import {
   commerceTransactionStatuses,
   milestoneStatuses
 } from '@blinkera/domain/commerce-transactions';
-import { paymentProviderIds, paymentStatuses, refundStatuses } from '@blinkera/domain/payments';
+import {
+  paymentProviderIds,
+  paymentStatuses,
+  platformPaymentPurposes,
+  refundStatuses
+} from '@blinkera/domain/payments';
+import { platformPricingMethods } from '@blinkera/domain/platform-pricing';
 import { payoutStatuses } from '@blinkera/domain/payouts';
 import { disputeCategories, disputeStatuses } from '@blinkera/domain/disputes';
 import { providerProfileStatuses } from '@blinkera/domain/providers';
 import { providerVerificationStatuses } from '@blinkera/domain/provider-types';
 import {
+  projectRequirementBuyerDecisions,
   projectRequirementOrigins,
   projectRequirementPriorities,
+  projectRequirementRequiredness,
   projectRequirementStatuses,
   requestStatuses,
   requirementClarificationAuthorKinds
@@ -67,6 +75,12 @@ const requestStatusSql = sql.raw(requestStatuses.map((status) => `'${status}'`).
 const projectRequirementStatusSql = sql.raw(projectRequirementStatuses.map((status) => `'${status}'`).join(', '));
 const projectRequirementPrioritySql = sql.raw(projectRequirementPriorities.map((priority) => `'${priority}'`).join(', '));
 const projectRequirementOriginSql = sql.raw(projectRequirementOrigins.map((origin) => `'${origin}'`).join(', '));
+const projectRequirementRequirednessSql = sql.raw(
+  projectRequirementRequiredness.map((value) => `'${value}'`).join(', ')
+);
+const projectRequirementBuyerDecisionSql = sql.raw(
+  projectRequirementBuyerDecisions.map((value) => `'${value}'`).join(', ')
+);
 const requirementClarificationAuthorKindSql = sql.raw(
   requirementClarificationAuthorKinds.map((kind) => `'${kind}'`).join(', ')
 );
@@ -98,6 +112,8 @@ const commerceTransactionStatusSql = sql.raw(commerceTransactionStatuses.map((va
 const milestoneStatusSql = sql.raw(milestoneStatuses.map((value) => `'${value}'`).join(', '));
 const paymentStatusSql = sql.raw(paymentStatuses.map((value) => `'${value}'`).join(', '));
 const paymentProviderIdSql = sql.raw(paymentProviderIds.map((value) => `'${value}'`).join(', '));
+const platformPaymentPurposeSql = sql.raw(platformPaymentPurposes.map((value) => `'${value}'`).join(', '));
+const platformPricingMethodSql = sql.raw(platformPricingMethods.map((value) => `'${value}'`).join(', '));
 const refundStatusSql = sql.raw(refundStatuses.map((value) => `'${value}'`).join(', '));
 const payoutStatusSql = sql.raw(payoutStatuses.map((value) => `'${value}'`).join(', '));
 const disputeCategorySql = sql.raw(disputeCategories.map((value) => `'${value}'`).join(', '));
@@ -249,7 +265,7 @@ export const aiUsageRecords = pgTable('ai_usage_records', {
 }, (table) => [
   index('ai_usage_provider_created_idx').on(table.provider, table.createdAt),
   index('ai_usage_project_created_idx').on(table.projectId, table.createdAt),
-  check('ai_usage_provider_check', sql`${table.provider} in ('deterministic_dev', 'openai', 'python_nlp')`)
+  check('ai_usage_provider_check', sql`${table.provider} in ('deterministic_dev', 'openai', 'python_nlp', 'gemini')`)
 ]);
 
 export const notifications = pgTable('notifications', {
@@ -535,6 +551,9 @@ export const projectRequirements = pgTable('project_requirements', {
   confidence: integer('confidence').notNull().default(50),
   reason: varchar('reason', { length: 600 }).notNull(),
   status: varchar('status', { length: 32 }).notNull().default('suggested'),
+  requiredness: varchar('requiredness', { length: 16 }).notNull().default('required'),
+  missingInformation: varchar('missing_information', { length: 600 }).notNull().default(''),
+  buyerDecision: varchar('buyer_decision', { length: 16 }).notNull().default('pending'),
   sortOrder: integer('sort_order').notNull().default(0),
   clarificationQuestion: varchar('clarification_question', { length: 1000 }),
   clarificationAnswer: varchar('clarification_answer', { length: 2000 }),
@@ -550,7 +569,36 @@ export const projectRequirements = pgTable('project_requirements', {
   check('project_requirements_status_check', sql`${table.status} in (${projectRequirementStatusSql})`),
   check('project_requirements_priority_check', sql`${table.priority} in (${projectRequirementPrioritySql})`),
   check('project_requirements_origin_check', sql`${table.origin} in (${projectRequirementOriginSql})`),
+  check(
+    'project_requirements_requiredness_check',
+    sql`${table.requiredness} in (${projectRequirementRequirednessSql})`
+  ),
+  check(
+    'project_requirements_buyer_decision_check',
+    sql`${table.buyerDecision} in (${projectRequirementBuyerDecisionSql})`
+  ),
   check('project_requirements_confidence_check', sql`${table.confidence} >= 0 and ${table.confidence} <= 100`)
+]);
+
+/** Materialized dependency edges from blueprint operational needs (soft sequencing for ops). */
+export const projectRequirementDependencies = pgTable('project_requirement_dependencies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  requirementId: uuid('requirement_id').notNull().references(() => projectRequirements.id, { onDelete: 'cascade' }),
+  dependsOnRequirementId: uuid('depends_on_requirement_id').notNull().references(() => projectRequirements.id, { onDelete: 'cascade' }),
+  source: varchar('source', { length: 40 }).notNull().default('blueprint'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('project_requirement_dependencies_edge_unique').on(table.requirementId, table.dependsOnRequirementId),
+  index('project_requirement_dependencies_requirement_idx').on(table.requirementId),
+  index('project_requirement_dependencies_depends_idx').on(table.dependsOnRequirementId),
+  check(
+    'project_requirement_dependencies_source_check',
+    sql`${table.source} in ('blueprint', 'ops', 'system')`
+  ),
+  check(
+    'project_requirement_dependencies_not_self_check',
+    sql`${table.requirementId} <> ${table.dependsOnRequirementId}`
+  )
 ]);
 
 /** Multi-message clarification thread per requirement (keeps denormalized latest Q/A on project_requirements). */
@@ -1238,17 +1286,85 @@ export const transactionEvents = pgTable('transaction_events', {
   index('transaction_events_tx_created_idx').on(table.commerceTransactionId, table.createdAt)
 ]);
 
+export const platformPricingRules = pgTable('platform_pricing_rules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 80 }).notNull(),
+  purpose: varchar('purpose', { length: 64 }).notNull(),
+  method: varchar('method', { length: 40 }).notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  fixedAmount: varchar('fixed_amount', { length: 32 }),
+  percentageRate: varchar('percentage_rate', { length: 32 }),
+  minimumFee: varchar('minimum_fee', { length: 32 }),
+  maximumFee: varchar('maximum_fee', { length: 32 }),
+  description: varchar('description', { length: 500 }).notNull().default(''),
+  active: boolean('active').notNull().default(true),
+  version: integer('version').notNull().default(1),
+  effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
+  effectiveTo: timestamp('effective_to', { withTimezone: true }),
+  createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('platform_pricing_rules_code_version_unique').on(table.code, table.version),
+  index('platform_pricing_rules_purpose_active_idx').on(table.purpose, table.active),
+  check('platform_pricing_rules_purpose_check', sql`${table.purpose} in (${platformPaymentPurposeSql})`),
+  check('platform_pricing_rules_method_check', sql`${table.method} in (${platformPricingMethodSql})`)
+]);
+
+export const platformInvoices = pgTable('platform_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceNumber: varchar('invoice_number', { length: 40 }).notNull(),
+  organizationId: text('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  payerUserId: text('payer_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  purpose: varchar('purpose', { length: 64 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull().default('draft'),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  subtotal: varchar('subtotal', { length: 32 }).notNull(),
+  taxTotal: varchar('tax_total', { length: 32 }).notNull().default('0.00'),
+  total: varchar('total', { length: 32 }).notNull(),
+  pricingRuleId: uuid('pricing_rule_id').references(() => platformPricingRules.id, { onDelete: 'set null' }),
+  pricingSnapshotJson: text('pricing_snapshot_json').notNull(),
+  description: varchar('description', { length: 1000 }).notNull().default(''),
+  dueAt: timestamp('due_at', { withTimezone: true }),
+  issuedAt: timestamp('issued_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('platform_invoices_number_unique').on(table.invoiceNumber),
+  index('platform_invoices_org_status_idx').on(table.organizationId, table.status),
+  check('platform_invoices_purpose_check', sql`${table.purpose} in (${platformPaymentPurposeSql})`),
+  check('platform_invoices_status_check', sql`${table.status} in ('draft', 'issued', 'paid', 'void', 'refunded', 'partially_refunded')`)
+]);
+
+export const platformInvoiceLines = pgTable('platform_invoice_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull().references(() => platformInvoices.id, { onDelete: 'cascade' }),
+  description: varchar('description', { length: 500 }).notNull(),
+  quantity: integer('quantity').notNull().default(1),
+  unitAmount: varchar('unit_amount', { length: 32 }).notNull(),
+  lineTotal: varchar('line_total', { length: 32 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('platform_invoice_lines_invoice_idx').on(table.invoiceId)
+]);
+
 export const paymentIntents = pgTable('payment_intents', {
   id: uuid('id').primaryKey().defaultRandom(),
   commerceTransactionId: uuid('commerce_transaction_id').references(() => commerceTransactions.id, { onDelete: 'restrict' }),
   milestoneId: uuid('milestone_id').references(() => transactionMilestones.id, { onDelete: 'restrict' }),
+  platformInvoiceId: uuid('platform_invoice_id').references(() => platformInvoices.id, { onDelete: 'restrict' }),
   payerOrganizationId: text('payer_organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  purpose: varchar('purpose', { length: 64 }),
+  publicReference: varchar('public_reference', { length: 40 }),
   providerId: varchar('provider_id', { length: 32 }).notNull().default('sandbox'),
   providerReference: varchar('provider_reference', { length: 120 }),
+  checkoutSessionId: varchar('checkout_session_id', { length: 160 }),
   amount: varchar('amount', { length: 32 }).notNull(),
   currency: varchar('currency', { length: 3 }).notNull(),
   method: varchar('method', { length: 40 }).notNull(),
   status: varchar('status', { length: 40 }).notNull().default('CREATED'),
+  pricingSnapshotJson: text('pricing_snapshot_json'),
   failureReason: varchar('failure_reason', { length: 500 }),
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
@@ -1256,6 +1372,9 @@ export const paymentIntents = pgTable('payment_intents', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('payment_intents_tx_status_idx').on(table.commerceTransactionId, table.status),
+  index('payment_intents_invoice_idx').on(table.platformInvoiceId),
+  index('payment_intents_checkout_session_idx').on(table.checkoutSessionId),
+  unique('payment_intents_public_reference_unique').on(table.publicReference),
   check('payment_intents_status_check', sql`${table.status} in (${paymentStatusSql})`),
   check('payment_intents_provider_check', sql`${table.providerId} in (${paymentProviderIdSql})`),
   check('payment_intents_amount_check', sql`${table.amount} ~ '^[0-9]+(\\.[0-9]{2})?$'`)

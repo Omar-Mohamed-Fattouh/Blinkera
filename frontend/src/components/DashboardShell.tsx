@@ -1,8 +1,9 @@
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
-import { DashboardNav, type DashboardNavItem } from '@/components/DashboardNav';
+import { type DashboardNavItem } from '@/components/DashboardNav';
 import { DashHero } from '@/components/DashHero';
+import { DashboardSidebarChrome } from '@/components/DashboardSidebarChrome';
 import { DashTopbarTools } from '@/components/DashTopbarTools';
 import type { WorkspaceArea } from '@/components/workspace';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -19,7 +20,7 @@ export async function DashboardShell({
   staffMode = 'ops',
   searchPlaceholder,
   hero = true,
-  heroCompact = false,
+  heroCompact = true,
   pageHead = true,
   children
 }: {
@@ -73,6 +74,7 @@ export async function DashboardShell({
           icon: 'notifications'
         },
         { href: '/support', label: tNav('support'), icon: 'support' },
+        { href: '/billing', label: tNav('billing'), icon: 'finance' },
         { href: '/account/finance', label: tNav('accountFinance'), icon: 'finance' }
       ];
     }
@@ -92,6 +94,7 @@ export async function DashboardShell({
         { type: 'section', label: t('navSectionInbox') },
         { href: '/messages', label: tNav('messages'), icon: 'messages' },
         { href: '/support', label: tNav('support'), icon: 'support' },
+        { href: '/billing', label: tNav('billing'), icon: 'finance' },
         { href: '/account/finance', label: tNav('accountFinance'), icon: 'finance' },
         {
           href: '/notifications',
@@ -149,7 +152,8 @@ export async function DashboardShell({
       }
       return [
         { type: 'section', label: t('navSectionWorkspace') },
-        { href: '/admin', label: tNav('operationsHome'), exact: true, icon: 'opsHome' },
+        { href: '/platform', label: tNav('platformHome'), exact: true, icon: 'platform' },
+        { href: '/admin', label: tNav('operationsHome'), icon: 'opsHome' },
         { href: '/ops/inbox', label: tNav('opsInbox'), icon: 'opsInbox' },
         { href: '/messages', label: tNav('messages'), icon: 'messages' },
         { type: 'section', label: t('navSectionMarketplace') },
@@ -185,53 +189,47 @@ export async function DashboardShell({
   const identity = await readDashboardIdentity();
   const resolvedImage = userImage ?? identity?.userImage ?? null;
 
+  const brand = (
+    <Link href="/" className="dash-brand-link">
+      <BrandLogo
+        label={tCommon('brand')}
+        size="sm"
+        tone="default"
+        wordmarkClassName="text-[1rem]"
+      />
+    </Link>
+  );
+
+  const topbarTools = (
+    <DashTopbarTools
+      searchLabel={searchLabel}
+      notificationsLabel={tNav('notifications')}
+      unreadNotificationCount={unreadNotificationCount}
+      organizationName={organizationName}
+      userName={userName}
+      userEmail={userEmail}
+      userImage={resolvedImage}
+    />
+  );
+
   return (
-    <div className="dash-root">
-      <aside className="dash-sidebar" aria-label={t('dashboardNav')}>
-        <div className="dash-brand">
-          <Link href="/" className="dash-brand-link">
-            <BrandLogo
-              label={tCommon('brand')}
-              size="sm"
-              tone="default"
-              wordmarkClassName="text-[1rem]"
-            />
-          </Link>
-        </div>
-
-        <DashboardNav items={navItems} />
-      </aside>
-
-      <div className="dash-main">
-        <header className="dash-topbar is-slim">
-          <DashTopbarTools
-            searchLabel={searchLabel}
-            notificationsLabel={tNav('notifications')}
-            unreadNotificationCount={unreadNotificationCount}
-            organizationName={organizationName}
-            userName={userName}
-            userEmail={userEmail}
-            userImage={resolvedImage}
+    <DashboardSidebarChrome brand={brand} items={navItems} topbarTools={topbarTools}>
+      <div className="dash-content">
+        {hero ? (
+          <DashHero
+            title={title}
+            lede={lede}
+            tone={heroTone}
+            compact={heroCompact}
           />
-        </header>
-
-        <div className="dash-content">
-          {hero ? (
-            <DashHero
-              title={title}
-              lede={lede}
-              tone={heroTone}
-              compact={heroCompact}
-            />
-          ) : pageHead ? (
-            <header className="dash-page-head">
-              <h1 className="dash-topbar-title">{title}</h1>
-              {lede ? <p className="dash-topbar-lede">{lede}</p> : null}
-            </header>
-          ) : null}
-          {children}
-        </div>
+        ) : pageHead ? (
+          <header className="dash-page-head">
+            <h1 className="dash-topbar-title">{title}</h1>
+            {lede ? <p className="dash-topbar-lede">{lede}</p> : null}
+          </header>
+        ) : null}
+        {children}
       </div>
-    </div>
+    </DashboardSidebarChrome>
   );
 }

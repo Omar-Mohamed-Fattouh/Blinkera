@@ -8,7 +8,16 @@ import {
   isOrganizationOwnerRole
 } from '@blinkera/domain/membership';
 import { authorizePlatformAction } from './access';
-import { member, organization, user } from './schema';
+import {
+  member,
+  opportunities,
+  organization,
+  projectRequirements,
+  projects,
+  providerProfiles,
+  user
+} from './schema';
+import { isSyntheticOrganizationSql, isSyntheticUserEmailSql } from './synthetic';
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
@@ -36,18 +45,46 @@ export async function getPlatformAdminDirectory<
     return { status: 'forbidden' as const };
   }
 
-  const organizationLimit = Math.min(Math.max(input.organizationLimit ?? 40, 1), 100);
-  const userLimit = Math.min(Math.max(input.userLimit ?? 40, 1), 100);
+  const organizationLimit = Math.min(Math.max(input.organizationLimit ?? 60, 1), 200);
+  const userLimit = Math.min(Math.max(input.userLimit ?? 60, 1), 200);
 
   const [kindCounts] = await db
     .select({
       customers: sql<number>`count(*) filter (where ${organization.kind} = 'customer')`,
       providers: sql<number>`count(*) filter (where ${organization.kind} = 'provider')`,
-      platform: sql<number>`count(*) filter (where ${organization.kind} = 'platform')`
+      platform: sql<number>`count(*) filter (where ${organization.kind} = 'platform')`,
+      synthCustomers: sql<number>`count(*) filter (where ${organization.kind} = 'customer' and ${isSyntheticOrganizationSql()})`,
+      synthProviders: sql<number>`count(*) filter (where ${organization.kind} = 'provider' and ${isSyntheticOrganizationSql()})`
     })
     .from(organization);
 
   const [userTotal] = await db.select({ value: count() }).from(user);
+  const [synthUsers] = await db
+    .select({ value: count() })
+    .from(user)
+    .where(isSyntheticUserEmailSql());
+
+  const [projectStatus] = await db
+    .select({
+      total: count(),
+      awaitingReview: sql<number>`count(*) filter (where ${projects.status} = 'awaiting_review')`,
+      approved: sql<number>`count(*) filter (where ${projects.status} = 'approved')`,
+      draft: sql<number>`count(*) filter (where ${projects.status} = 'draft')`,
+      active: sql<number>`count(*) filter (where ${projects.status} = 'active')`,
+      submitted: sql<number>`count(*) filter (where ${projects.status} = 'submitted')`,
+      underAnalysis: sql<number>`count(*) filter (where ${projects.status} = 'under_analysis')`,
+      needsClarification: sql<number>`count(*) filter (where ${projects.status} = 'needs_clarification')`,
+      completed: sql<number>`count(*) filter (where ${projects.status} = 'completed')`,
+      cancelled: sql<number>`count(*) filter (where ${projects.status} = 'cancelled')`
+    })
+    .from(projects);
+
+  const [requirementTotal] = await db.select({ value: count() }).from(projectRequirements);
+  const [opportunityTotal] = await db.select({ value: count() }).from(opportunities);
+  const [listedProviders] = await db
+    .select({ value: count() })
+    .from(providerProfiles)
+    .where(eq(providerProfiles.status, 'listed'));
 
   const organizations = await db
     .select({
@@ -89,18 +126,55 @@ export async function getPlatformAdminDirectory<
     .orderBy(desc(member.createdAt))
     .limit(40);
 
+  const awaitingReviewSample = await db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      status: projects.status,
+      budget: projects.budget,
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      updatedAt: projects.updatedAt
+    })
+    .from(projects)
+    .innerJoin(organization, eq(organization.id, projects.organizationId))
+    .where(eq(projects.status, 'awaiting_review'))
+    .orderBy(desc(projects.updatedAt))
+    .limit(40);
+
   return {
     status: 'ok' as const,
     honesty:
-      'Directory lists live organizations, users, and platform memberships from the connected database. It does not invent seats, verification, or revenue.',
+      'Directory and inventory list live rows from the connected database. Ops desk work queue only shows approved projects ready to prepare — awaiting_review is not publishable yet.',
     staffRole: staff.role,
     canManagePlatformRoles: isOrganizationOwnerRole(staff.role),
     totals: {
-      customers: Number(kindCounts?.customers ?? 0),
-      providers: Number(kindCounts?.providers ?? 0),
+      customers: Math.max(0, Number(kindCounts?.customers ?? 0) - Number(kindCounts?.synthCustomers ?? 0)),
+      providers: Math.max(0, Number(kindCounts?.providers ?? 0) - Number(kindCounts?.synthProviders ?? 0)),
       platform: Number(kindCounts?.platform ?? 0),
-      users: Number(userTotal?.value ?? 0)
+      users: Math.max(0, Number(userTotal?.value ?? 0) - Number(synthUsers?.value ?? 0)),
+      syntheticUsers: Number(synthUsers?.value ?? 0),
+      syntheticCustomers: Number(kindCounts?.synthCustomers ?? 0),
+      syntheticProviders: Number(kindCounts?.synthProviders ?? 0),
+      projects: Number(projectStatus?.total ?? 0),
+      requirements: Number(requirementTotal?.value ?? 0),
+      opportunities: Number(opportunityTotal?.value ?? 0),
+      listedProviders: Number(listedProviders?.value ?? 0)
     },
+    honestyNote:
+      'Customer/provider/user totals exclude labeled synthetic/demo rows (demo-*, synth-*, ws-*, @demo.blinkera.local, @example.invalid). Project/opportunity counts still include all connected DB rows until those entities are tagged.',
+    projectsByStatus: {
+      awaitingReview: Number(projectStatus?.awaitingReview ?? 0),
+      approved: Number(projectStatus?.approved ?? 0),
+      draft: Number(projectStatus?.draft ?? 0),
+      submitted: Number(projectStatus?.submitted ?? 0),
+      underAnalysis: Number(projectStatus?.underAnalysis ?? 0),
+      needsClarification: Number(projectStatus?.needsClarification ?? 0),
+      active: Number(projectStatus?.active ?? 0),
+      completed: Number(projectStatus?.completed ?? 0),
+      cancelled: Number(projectStatus?.cancelled ?? 0)
+    },
+    awaitingReviewSample,
     organizations,
     users,
     platformMembers

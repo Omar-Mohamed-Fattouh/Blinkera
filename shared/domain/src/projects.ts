@@ -55,3 +55,14 @@ export function buyerMustUseChangeRequestFlow(status: ProjectStatus): boolean {
 export function canReviewProjectAnalysis(status: ProjectStatus): boolean {
   return status === 'awaiting_review' || status === 'needs_clarification';
 }
+
+/** Buyer may delete/cancel a project that has no live published opportunity work. */
+export function canDeleteProject(status: ProjectStatus): boolean {
+  return status === 'draft'
+    || status === 'submitted'
+    || status === 'under_analysis'
+    || status === 'awaiting_review'
+    || status === 'needs_clarification'
+    || status === 'approved'
+    || status === 'cancelled';
+}

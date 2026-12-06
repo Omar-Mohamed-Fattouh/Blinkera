@@ -63,6 +63,7 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
     { href: '/account', labelKey: 'workspaces' }
   ],
   ops: [
+    { href: '/platform', labelKey: 'platformHome' },
     { href: '/admin', labelKey: 'operationsHome' },
     { href: '/ops/inbox', labelKey: 'opsInbox' },
     { href: '/messages', labelKey: 'messages' },
@@ -72,6 +73,7 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
     { href: '/admin/commerce', labelKey: 'adminCommerce' },
     { href: '/admin/platform', labelKey: 'platformAdmin' },
     { href: '/finance', labelKey: 'finance' },
+    { href: '/blinkera-ceo', labelKey: 'ceoCenter' },
     { href: '/notifications', labelKey: 'notifications' },
     { href: '/account', labelKey: 'workspaces' }
   ]
@@ -106,7 +108,7 @@ export function workspaceHomeForKind(kind: string): string {
     return '/opportunities';
   }
   if (kind === 'platform') {
-    return '/admin';
+    return '/platform';
   }
   return '/projects';
 }

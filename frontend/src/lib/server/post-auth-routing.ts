@@ -45,11 +45,7 @@ export async function resolvePostAuthDestination(input: {
     if (intent) {
       await clearSignupIntent();
     }
-    const active = organizations.find((org) => org.id === input.activeOrganizationId) ?? null;
-    if (active?.kind === 'platform') {
-      return workspaceHomeForKind('platform');
-    }
-    return '/admin';
+    return workspaceHomeForKind('platform');
   }
 
   const active = organizations.find((org) => org.id === input.activeOrganizationId) ?? null;

@@ -35,16 +35,17 @@ export function WorkspaceNav({
   const tWorkspace = useTranslations('Workspace');
   const [open, setOpen] = useState(false);
 
-  // AuthShell + /ops gate pages use SiteHeader. Desk links belong in DashboardShell only.
-  // Never dump ops/customer/provider desk nav (or raw keys) into login/gate headers.
+  // Signed-out auth/ops headers still get marketing links so mobile menu is not empty.
   const sourceLinks =
-    area === 'auth' || area === 'ops'
+    area === 'ops'
       ? []
       : !signedIn
-        ? (area === 'marketing' ? workspaceNav.marketing : [])
+        ? (area === 'marketing' || area === 'auth' ? workspaceNav.marketing : [])
         : area === 'marketing'
           ? marketingSignedInNav
-          : workspaceNav[area];
+          : area === 'auth'
+            ? []
+            : workspaceNav[area];
   const links = sourceLinks
     .filter((link) => {
       if (signedIn && (link.href === '/login' || link.href === '/register' || link.href === '/join')) {
@@ -57,14 +58,7 @@ export function WorkspaceNav({
       label: labels[link.labelKey] ?? link.labelKey
     }));
 
-  const authTools = signedIn ? (
-    <AccountMenu
-      organizationName={activeOrganizationName}
-      userName={userName}
-      userEmail={userEmail}
-      userImage={userImage}
-    />
-  ) : area === 'ops' ? (
+  const signedOutTools = area === 'ops' ? (
     <Link href="/login" className="button ghost" onClick={() => setOpen(false)}>
       {tCommon('signIn')}
     </Link>
@@ -79,55 +73,76 @@ export function WorkspaceNav({
     </>
   );
 
+  const mobilePanelAuth = signedIn ? (
+    <AccountMenu
+      variant="inline"
+      hideLanguage
+      organizationName={activeOrganizationName}
+      userName={userName}
+      userEmail={userEmail}
+      userImage={userImage}
+      onNavigate={() => setOpen(false)}
+    />
+  ) : (
+    signedOutTools
+  );
+
   return (
     <div className="workspace-nav">
-      {links.length > 0 ? (
-        <button
-          type="button"
-          className="nav-toggle button ghost"
-          aria-expanded={open}
-          aria-controls="workspace-nav-panel"
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? tCommon('closeMenu') : tCommon('menu')}
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className="nav-toggle button ghost"
+        aria-expanded={open}
+        aria-controls="workspace-nav-panel"
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? tCommon('closeMenu') : tCommon('menu')}
+      </button>
 
-      {links.length > 0 ? (
-        <nav
-          id="workspace-nav-panel"
-          className={`workspace-nav-panel${open ? ' is-open' : ''}`}
-          aria-label={tWorkspace(workspaceLabels[area])}
-        >
-          {links.map((link) => (
-            <Link
-              key={`${link.href}-${link.labelKey}`}
-              href={link.href}
-              className="workspace-nav-link"
-              onClick={() => setOpen(false)}
-            >
-              {link.label}
-              {link.href === '/notifications' && unreadNotificationCount > 0 ? (
-                <span className="nav-unread-count" aria-label={`${unreadNotificationCount} unread`}>
-                  {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                </span>
-              ) : null}
-            </Link>
-          ))}
+      <nav
+        id="workspace-nav-panel"
+        className={`workspace-nav-panel${open ? ' is-open' : ''}`}
+        aria-label={tWorkspace(workspaceLabels[area])}
+      >
+        {links.map((link) => (
+          <Link
+            key={`${link.href}-${link.labelKey}`}
+            href={link.href}
+            className="workspace-nav-link"
+            onClick={() => setOpen(false)}
+          >
+            {link.label}
+            {link.href === '/notifications' && unreadNotificationCount > 0 ? (
+              <span className="nav-unread-count" aria-label={`${unreadNotificationCount} unread`}>
+                {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+              </span>
+            ) : null}
+          </Link>
+        ))}
 
-          <div className="workspace-nav-tools workspace-nav-tools-mobile">
-            {authTools}
+        <div className="workspace-nav-tools workspace-nav-tools-mobile">
+          <div className="workspace-nav-lang-row">
+            <span className="workspace-nav-lang-label">{tCommon('language')}</span>
+            <LanguageSwitcher variant="segment" />
           </div>
-        </nav>
-      ) : null}
+          {mobilePanelAuth}
+        </div>
+      </nav>
 
-      {/* Language stays in the header only when signed out; signed-in users switch inside the account menu. */}
+      {/* Desktop-only chrome. Mobile keeps everything inside the panel. */}
       <div className="workspace-nav-always">
         {signedIn ? null : <LanguageSwitcher />}
-        <div
-          className={`workspace-nav-always-auth${links.length === 0 ? ' is-visible' : ''}`}
-        >
-          {authTools}
+        <div className="workspace-nav-always-auth">
+          {signedIn ? (
+            <AccountMenu
+              organizationName={activeOrganizationName}
+              userName={userName}
+              userEmail={userEmail}
+              userImage={userImage}
+            />
+          ) : (
+            signedOutTools
+          )}
         </div>
       </div>
     </div>

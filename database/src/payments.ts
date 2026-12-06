@@ -9,6 +9,7 @@ import {
   type PaymentProviderId,
   type PaymentStatus
 } from '@blinkera/domain/payments';
+import { getStripeProviderPort } from './stripe-adapter';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
 import {
@@ -37,6 +38,7 @@ export type PaymentProviderPort = {
 };
 
 export function getEnabledPaymentProviders(): PaymentProviderPort[] {
+  const stripe = getStripeProviderPort();
   const providers: PaymentProviderPort[] = [
     {
       id: 'sandbox',
@@ -60,7 +62,8 @@ export function getEnabledPaymentProviders(): PaymentProviderPort[] {
       async createIntent() {
         throw new Error('Paymob is not_configured.');
       }
-    }
+    },
+    stripe
   ];
   return providers.filter((provider) => provider.capabilities.configured);
 }

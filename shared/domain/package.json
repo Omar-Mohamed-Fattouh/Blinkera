@@ -28,6 +28,7 @@
     "./support-tickets": "./src/support-tickets.ts",
     "./commerce-transactions": "./src/commerce-transactions.ts",
     "./payments": "./src/payments.ts",
+    "./platform-pricing": "./src/platform-pricing.ts",
     "./payouts": "./src/payouts.ts",
     "./disputes": "./src/disputes.ts"
   },

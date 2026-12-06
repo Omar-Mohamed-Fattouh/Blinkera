@@ -94,19 +94,72 @@ export default async function PlatformAdminConsolePage({
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('customers')}</p>
           <p className="dash-metric-value">{directory.totals.customers}</p>
+          <p className="dash-metric-hint">{t('syntheticHint', { count: directory.totals.syntheticCustomers })}</p>
         </article>
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('providers')}</p>
           <p className="dash-metric-value">{directory.totals.providers}</p>
+          <p className="dash-metric-hint">{t('syntheticHint', { count: directory.totals.syntheticProviders })}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('users')}</p>
+          <p className="dash-metric-value">{directory.totals.users}</p>
+          <p className="dash-metric-hint">{t('syntheticUsersHint', { count: directory.totals.syntheticUsers })}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('projects')}</p>
+          <p className="dash-metric-value">{directory.totals.projects}</p>
+          <p className="dash-metric-hint">{t('requirementsHint', { count: directory.totals.requirements })}</p>
+        </article>
+        <article className="dash-metric-card">
+          <p className="dash-metric-label">{t('listedProviders')}</p>
+          <p className="dash-metric-value">{directory.totals.listedProviders}</p>
+          <p className="dash-metric-hint">{t('opportunitiesHint', { count: directory.totals.opportunities })}</p>
         </article>
         <article className="dash-metric-card">
           <p className="dash-metric-label">{t('platformOrgs')}</p>
           <p className="dash-metric-value">{directory.totals.platform}</p>
         </article>
-        <article className="dash-metric-card">
-          <p className="dash-metric-label">{t('users')}</p>
-          <p className="dash-metric-value">{directory.totals.users}</p>
-        </article>
+      </section>
+
+      <section className="dash-panel mt-6">
+        <h2>{t('projectsByStatus')}</h2>
+        <p className="notice">{t('projectsByStatusCopy')}</p>
+        <ul className="summary-list">
+          <li>{t('statusAwaitingReview')}: <strong>{directory.projectsByStatus.awaitingReview}</strong></li>
+          <li>{t('statusApproved')}: <strong>{directory.projectsByStatus.approved}</strong></li>
+          <li>{t('statusDraft')}: <strong>{directory.projectsByStatus.draft}</strong></li>
+          <li>{t('statusSubmitted')}: <strong>{directory.projectsByStatus.submitted}</strong></li>
+          <li>{t('statusUnderAnalysis')}: <strong>{directory.projectsByStatus.underAnalysis}</strong></li>
+          <li>{t('statusNeedsClarification')}: <strong>{directory.projectsByStatus.needsClarification}</strong></li>
+          <li>{t('statusActive')}: <strong>{directory.projectsByStatus.active}</strong></li>
+          <li>{t('statusCompleted')}: <strong>{directory.projectsByStatus.completed}</strong></li>
+          <li>{t('statusCancelled')}: <strong>{directory.projectsByStatus.cancelled}</strong></li>
+        </ul>
+      </section>
+
+      <section className="dash-panel mt-6">
+        <h2>{t('awaitingReviewSample')}</h2>
+        <p className="muted">{t('awaitingReviewSampleCopy')}</p>
+        {directory.awaitingReviewSample.length === 0 ? (
+          <p className="notice">{t('awaitingReviewEmpty')}</p>
+        ) : (
+          <ul className="summary-list">
+            {directory.awaitingReviewSample.map((row) => (
+              <li key={row.id}>
+                <strong>{row.name}</strong>
+                <span className="muted">
+                  {' · '}
+                  {row.organizationName}
+                  {' · '}
+                  {row.budget || '—'}
+                  {' · '}
+                  {row.organizationSlug}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="dash-panel mt-6">

@@ -1,0 +1,28 @@
+{
+  "name": "Blinkera",
+  "short_name": "Blinkera",
+  "description": "AI-powered B2B sourcing: from business idea to qualified providers, competitive proposals, and real commercial opportunities.",
+  "start_url": "/en",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0f3d2e",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/brand/blinkera-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

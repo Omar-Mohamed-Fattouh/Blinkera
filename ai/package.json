@@ -6,6 +6,8 @@
   "exports": {
     "./project-analysis": "./src/project-analysis.ts",
     "./config": "./src/config.ts",
+    "./live-llm": "./src/live-llm.ts",
+    "./health": "./src/health.ts",
     "./usage": "./src/usage.ts",
     "./pricing": "./src/pricing.ts",
     "./prompt-registry": "./src/prompt-registry.ts",
@@ -20,12 +22,16 @@
     "./proposal-draft": "./src/proposal-draft.ts",
     "./ceo-insights": "./src/ceo-insights.ts",
     "./multimodal": "./src/multimodal.ts",
+    "./providers/gemini": "./src/providers/gemini.ts",
     "./golden": "./src/golden/index.ts"
   },
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "eval:golden": "tsx scripts/run-golden.ts"
+    "eval:golden": "tsx scripts/run-golden.ts",
+    "health:ai": "tsx scripts/health-ai.ts",
+    "smoke:gemini": "tsx scripts/smoke-gemini.ts",
+    "evolution:batch": "tsx scripts/evolution/run-batch.ts"
   },
   "devDependencies": {
     "tsx": "^4.23.15"
@@ -33,6 +39,7 @@
   "dependencies": {
     "@blinkera/config": "workspace:*",
     "@blinkera/domain": "workspace:*",
+    "@google/genai": "^3.7.0",
     "zod": "^4.6.7"
   }
 }

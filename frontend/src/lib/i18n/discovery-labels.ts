@@ -1,4 +1,4 @@
-type TranslateFn = {
+export type TranslateFn = {
   (key: string, values?: Record<string, string | number | Date>): string;
   has: (key: string) => boolean;
 };

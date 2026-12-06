@@ -3,16 +3,22 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
   buildDeterministicProjectAnalysis,
+  isOpsInternalAnalysisContent,
   type AnalysisItemDecision,
   type DeterministicProjectAnalysis
 } from '@blinkera/domain/project-analysis';
 import { canReviewProjectAnalysis, canSubmitProject, isProjectStatus } from '@blinkera/domain/projects';
+import {
+  isProjectRequirementRequiredness,
+  type ProjectRequirementRequiredness
+} from '@blinkera/domain/requirements';
 import { authorizeOrganizationAction } from './access';
 import {
   categories,
   projectAnalyses,
   projectAnalysisItems,
   projectEvents,
+  projectRequirementDependencies,
   projectRequirements,
   aiUsageRecords,
   projects,
@@ -27,7 +33,7 @@ type Database<
 
 /** Analysis payload produced by @blinkera/ai (or domain deterministic fallback) before persistence. */
 export type ProjectAnalysisDraft = Omit<DeterministicProjectAnalysis, 'adapter'> & {
-  adapter: 'deterministic_dev' | 'openai' | 'python_nlp';
+  adapter: 'deterministic_dev' | 'openai' | 'python_nlp' | 'gemini';
 };
 
 export type AiUsageRecordInput = {
@@ -162,7 +168,9 @@ export async function submitProjectForAnalysis<
     const [analysis] = await transaction.insert(projectAnalyses).values({
       projectId: project.id,
       adapter:
-        analysisDraft.adapter === 'openai' || analysisDraft.adapter === 'python_nlp'
+        analysisDraft.adapter === 'openai'
+          || analysisDraft.adapter === 'python_nlp'
+          || analysisDraft.adapter === 'gemini'
           ? analysisDraft.adapter
           : 'deterministic_dev',
       summary: summary.length > 0 ? summary : 'Deterministic development analysis stored for review.',
@@ -190,7 +198,7 @@ export async function submitProjectForAnalysis<
       ? analysisDraft.suggestedRequirements
       : [];
     if (suggestedRequirements.length > 0) {
-      const requirementRows = [];
+      const insertedIds: string[] = [];
       for (const [index, draft] of suggestedRequirements.entries()) {
         let categorySlug = draft.categorySlug;
         if (categorySlug) {
@@ -203,7 +211,15 @@ export async function submitProjectForAnalysis<
             categorySlug = null;
           }
         }
-        requirementRows.push({
+        const requiredness: ProjectRequirementRequiredness =
+          draft.requiredness && isProjectRequirementRequiredness(draft.requiredness)
+            ? draft.requiredness
+            : draft.priority === 'optional' || draft.priority === 'low'
+              ? 'optional'
+              : draft.priority === 'medium'
+                ? 'recommended'
+                : 'required';
+        const [created] = await transaction.insert(projectRequirements).values({
           projectId: project.id,
           analysisId: analysis.id,
           title: draft.title.trim().slice(0, 160) || `Requirement ${index + 1}`,
@@ -214,10 +230,39 @@ export async function submitProjectForAnalysis<
           confidence: Math.max(0, Math.min(100, Math.round(draft.confidence || 0))),
           reason: draft.reason.trim().slice(0, 600) || 'AI-inferred requirement pending ops review.',
           status: 'suggested' as const,
+          requiredness,
+          missingInformation: (draft.missingInformation || '').trim().slice(0, 600),
+          buyerDecision: 'pending' as const,
           sortOrder: index
-        });
+        }).returning({ id: projectRequirements.id });
+        insertedIds.push(created.id);
       }
-      await transaction.insert(projectRequirements).values(requirementRows);
+
+      const dependencyRows: Array<{
+        requirementId: string;
+        dependsOnRequirementId: string;
+        source: 'system';
+      }> = [];
+      for (const [index, draft] of suggestedRequirements.entries()) {
+        const requirementId = insertedIds[index];
+        if (!requirementId || !Array.isArray(draft.dependsOnIndexes)) {
+          continue;
+        }
+        for (const depIndex of draft.dependsOnIndexes) {
+          const dependsOnRequirementId = insertedIds[depIndex];
+          if (!dependsOnRequirementId || dependsOnRequirementId === requirementId) {
+            continue;
+          }
+          dependencyRows.push({
+            requirementId,
+            dependsOnRequirementId,
+            source: 'system'
+          });
+        }
+      }
+      if (dependencyRows.length > 0) {
+        await transaction.insert(projectRequirementDependencies).values(dependencyRows);
+      }
     }
 
     await transaction.insert(projectEvents).values({
@@ -311,6 +356,13 @@ export async function decideProjectAnalysisItem<
     if (!item || item.kind === 'confirmed') {
       return { status: 'not_found' as const };
     }
+    if (isOpsInternalAnalysisContent(item.content)) {
+      return { status: 'invalid' as const };
+    }
+    // Missing/risk/question are informational notices — buyers should not Accept/Reject them.
+    if (item.kind === 'missing' || item.kind === 'risk' || item.kind === 'question') {
+      return { status: 'invalid' as const };
+    }
 
     await transaction
       .update(projectAnalysisItems)
@@ -368,8 +420,14 @@ export async function approveProjectAnalysis<
       return { status: 'not_found' as const };
     }
 
+    // Preliminary ops handoff only. Do not publish opportunities and do not force-accept
+    // customer business recommendations — those live on project_requirements.buyer_decision.
     const pendingItems = await transaction
-      .select({ id: projectAnalysisItems.id, kind: projectAnalysisItems.kind })
+      .select({
+        id: projectAnalysisItems.id,
+        kind: projectAnalysisItems.kind,
+        content: projectAnalysisItems.content
+      })
       .from(projectAnalysisItems)
       .where(and(
         eq(projectAnalysisItems.analysisId, analysis.id),
@@ -380,14 +438,22 @@ export async function approveProjectAnalysis<
       if (item.kind === 'confirmed') {
         continue;
       }
-      await transaction
-        .update(projectAnalysisItems)
-        .set({
-          decision: 'accepted',
-          decidedByUserId: input.userId,
-          decidedAt: new Date()
-        })
-        .where(eq(projectAnalysisItems.id, item.id));
+      // Auto-acknowledge ops-internal + informational notices so they never block handoff.
+      if (
+        isOpsInternalAnalysisContent(item.content)
+        || item.kind === 'missing'
+        || item.kind === 'question'
+        || item.kind === 'risk'
+      ) {
+        await transaction
+          .update(projectAnalysisItems)
+          .set({
+            decision: 'accepted',
+            decidedByUserId: input.userId,
+            decidedAt: new Date()
+          })
+          .where(eq(projectAnalysisItems.id, item.id));
+      }
     }
 
     const [updated] = await transaction

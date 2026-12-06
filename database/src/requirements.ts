@@ -3,16 +3,20 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
   canAnswerRequirementClarification,
+  canBuyerDecideRequirement,
   canCancelProjectRequirement,
   canEditProjectRequirement,
   canMutateRequirementWithOpportunity,
   canRejectProjectRequirement,
   canRequestRequirementClarification,
+  isProjectRequirementBuyerDecision,
   opsRequirementWriteSchema,
   requirementClarificationAnswerSchema,
   requirementClarificationQuestionSchema,
+  type ProjectRequirementBuyerDecision,
   type ProjectRequirementStatus
 } from '@blinkera/domain/requirements';
+import { canReviewProjectAnalysis, isProjectStatus } from '@blinkera/domain/projects';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
 import {
@@ -534,4 +538,179 @@ export async function listRecentAnsweredClarificationsForOps<
     .limit(input.limit);
 
   return { status: 'ok' as const, rows };
+}
+
+/**
+ * Customer confirmation of a business need. Never publishes an opportunity.
+ * Ops still prepares and publishes each requirement independently later.
+ */
+export async function decideRequirementForBuyer<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId: string;
+    projectId: string;
+    requirementId: string;
+    decision: ProjectRequirementBuyerDecision;
+  }
+) {
+  if (
+    input.decision !== 'confirmed'
+    && input.decision !== 'rejected'
+    && input.decision !== 'postponed'
+  ) {
+    return { status: 'invalid' as const };
+  }
+  if (!isProjectRequirementBuyerDecision(input.decision)) {
+    return { status: 'invalid' as const };
+  }
+
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [project] = await db
+    .select({ id: projects.id, status: projects.status })
+    .from(projects)
+    .where(and(
+      eq(projects.id, input.projectId),
+      eq(projects.organizationId, input.organizationId)
+    ))
+    .limit(1);
+  if (!project || !isProjectStatus(project.status) || !canReviewProjectAnalysis(project.status)) {
+    return { status: 'invalid_transition' as const };
+  }
+
+  const [requirement] = await db
+    .select()
+    .from(projectRequirements)
+    .where(and(
+      eq(projectRequirements.id, input.requirementId),
+      eq(projectRequirements.projectId, project.id)
+    ))
+    .limit(1);
+  if (!requirement) {
+    return { status: 'not_found' as const };
+  }
+
+  const status = requirement.status as ProjectRequirementStatus;
+  if (!canBuyerDecideRequirement(status)) {
+    return { status: 'invalid_transition' as const };
+  }
+
+  const [opportunity] = await db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(eq(opportunities.requirementId, requirement.id))
+    .limit(1);
+  if (opportunity) {
+    return { status: 'conflict' as const };
+  }
+
+  await db
+    .update(projectRequirements)
+    .set({
+      buyerDecision: input.decision,
+      // Keep ops status machine intact; buyer rejection is confirmation-layer only
+      // unless the need was still suggested — then mirror reject for clarity.
+      status: input.decision === 'rejected' && status === 'suggested'
+        ? 'rejected'
+        : status === 'rejected' && input.decision === 'confirmed'
+          ? 'suggested'
+          : status,
+      updatedAt: new Date()
+    })
+    .where(eq(projectRequirements.id, requirement.id));
+
+  return { status: 'updated' as const, decision: input.decision };
+}
+
+export async function updateRequirementForBuyer<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId: string;
+    projectId: string;
+    requirementId: string;
+    title: string;
+    description?: string;
+  }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  const title = input.title.trim().slice(0, 160);
+  if (title.length < 2) {
+    return { status: 'invalid' as const };
+  }
+
+  const [project] = await db
+    .select({ id: projects.id, status: projects.status })
+    .from(projects)
+    .where(and(
+      eq(projects.id, input.projectId),
+      eq(projects.organizationId, input.organizationId)
+    ))
+    .limit(1);
+  if (!project || !isProjectStatus(project.status) || !canReviewProjectAnalysis(project.status)) {
+    return { status: 'invalid_transition' as const };
+  }
+
+  const [requirement] = await db
+    .select()
+    .from(projectRequirements)
+    .where(and(
+      eq(projectRequirements.id, input.requirementId),
+      eq(projectRequirements.projectId, project.id)
+    ))
+    .limit(1);
+  if (!requirement) {
+    return { status: 'not_found' as const };
+  }
+
+  const status = requirement.status as ProjectRequirementStatus;
+  if (!canEditProjectRequirement(status)) {
+    return { status: 'invalid_transition' as const };
+  }
+
+  const [opportunity] = await db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(eq(opportunities.requirementId, requirement.id))
+    .limit(1);
+  if (opportunity) {
+    return { status: 'conflict' as const };
+  }
+
+  await db
+    .update(projectRequirements)
+    .set({
+      title,
+      description: (input.description ?? requirement.description).trim().slice(0, 2000),
+      updatedAt: new Date()
+    })
+    .where(eq(projectRequirements.id, requirement.id));
+
+  return { status: 'updated' as const };
 }

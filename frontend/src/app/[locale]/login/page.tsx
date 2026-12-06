@@ -8,10 +8,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 export const dynamic = 'force-dynamic';
 
-const localOpsEmail = 'ops@blinkera.local';
-const localOpsPassword = 'BlinkeraOpsLocal1!';
-const localCeoEmail = 'ceo@blinkera.local';
-const localCeoPassword = 'BlinkeraCeoLocal1!';
+const localOwnerEmail = 'omar@blinkera.local';
+const localOwnerPassword = 'BlinkeraPlatform1!';
 
 export default async function LoginPage({
   params,
@@ -26,33 +24,30 @@ export default async function LoginPage({
   const tCommon = await getTranslations('Common');
   const query = await searchParams;
   const nextPath = safePostAuthPath(query.next);
-  const isOps = nextPath === '/ops';
-  const isCeo = nextPath === '/blinkera-ceo';
-  const showLocalOpsPrefill = isOps && process.env.NODE_ENV !== 'production';
-  const showLocalCeoPrefill = isCeo && process.env.NODE_ENV !== 'production';
-  const prefillEmail = showLocalOpsPrefill
-    ? localOpsEmail
-    : showLocalCeoPrefill
-      ? localCeoEmail
-      : undefined;
-  const prefillPassword = showLocalOpsPrefill
-    ? localOpsPassword
-    : showLocalCeoPrefill
-      ? localCeoPassword
-      : undefined;
+  const isPlatformStaff = Boolean(
+    nextPath
+    && (
+      nextPath === '/platform'
+      || nextPath === '/ops'
+      || nextPath.startsWith('/ops/')
+      || nextPath === '/admin'
+      || nextPath.startsWith('/admin/')
+      || nextPath === '/finance'
+      || nextPath === '/support'
+      || nextPath === '/blinkera-ceo'
+    )
+  );
+  const showLocalPrefill = isPlatformStaff && process.env.NODE_ENV !== 'production';
 
   return (
     <AuthShell
-      area={isOps || isCeo ? 'ops' : 'auth'}
-      title={isOps ? t('opsSignInTitle') : isCeo ? t('ceoSignInTitle') : t('signInTitle')}
-      lede={isOps ? t('opsSignInLede') : isCeo ? t('ceoSignInLede') : t('signInLede')}
+      area={isPlatformStaff ? 'ops' : 'auth'}
+      title={isPlatformStaff ? t('opsSignInTitle') : t('signInTitle')}
+      lede={isPlatformStaff ? t('opsSignInLede') : t('signInLede')}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {showLocalOpsPrefill ? (
+      {showLocalPrefill ? (
         <p className="auth-notice">{t('opsLocalPrefillHint')}</p>
-      ) : null}
-      {showLocalCeoPrefill ? (
-        <p className="auth-notice">{t('ceoLocalPrefillHint')}</p>
       ) : null}
       <form action={signInAction} className="auth-form">
         {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
@@ -63,9 +58,9 @@ export default async function LoginPage({
           inputProps={{
             name: 'email',
             type: 'email',
-            autoComplete: prefillEmail ? 'username' : 'email',
+            autoComplete: showLocalPrefill ? 'username' : 'email',
             maxLength: 254,
-            defaultValue: prefillEmail,
+            defaultValue: showLocalPrefill ? localOwnerEmail : undefined,
             placeholder: t('emailPlaceholder')
           }}
         />
@@ -75,7 +70,7 @@ export default async function LoginPage({
           label={tCommon('password')}
           autoComplete="current-password"
           placeholder={t('passwordPlaceholder')}
-          defaultValue={prefillPassword}
+          defaultValue={showLocalPrefill ? localOwnerPassword : undefined}
         />
         <div className="auth-actions auth-actions-stack">
           <button className="primary auth-submit" type="submit">
@@ -86,20 +81,15 @@ export default async function LoginPage({
           </Link>
         </div>
       </form>
-      {isOps || isCeo ? (
-        <p className="auth-switch">
-          {isOps ? t('opsCeoHint') : t('ceoOpsHint')}{' '}
-          <Link
-            href={isOps ? '/login?next=%2Fblinkera-ceo' : '/ops'}
-            className="text-link"
-          >
-            {isOps ? t('opsCeoLink') : t('ceoOpsLink')}
-          </Link>
+      {isPlatformStaff ? (
+        <p className="muted">
+          {t('opsPublicHint')}{' '}
+          <Link href="/" className="text-link">{t('opsPublicLink')}</Link>
         </p>
       ) : (
-        <p className="auth-switch">
-          {t('needAccount')}{' '}
-          <Link href="/join" className="text-link">{tCommon('createAccount')}</Link>
+        <p className="muted">
+          {t('opsCeoHint')}{' '}
+          <Link href="/platform" className="text-link">{t('ceoOpsLink')}</Link>
         </p>
       )}
     </AuthShell>

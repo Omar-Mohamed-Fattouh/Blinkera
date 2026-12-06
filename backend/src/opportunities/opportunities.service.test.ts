@@ -167,6 +167,7 @@ describe('OpportunitiesService', () => {
         objective: 'Automate packing',
         budget: '100000 EGP',
         deadline: '2026-06-01',
+        discoverySessionId: null,
         analysisSummary: 'Ready',
         completenessScore: 80,
         suggestedCategorySlug: 'manufacturing',
@@ -186,6 +187,7 @@ describe('OpportunitiesService', () => {
           clarificationAskedAt: askedAt,
           clarificationAnsweredAt: null,
           opportunityId: null,
+          dependsOn: [],
           clarificationMessages: []
         }]
       }]

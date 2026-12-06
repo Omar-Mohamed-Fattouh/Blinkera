@@ -1,5 +1,5 @@
 export type AiUsageRecord = {
-  provider: 'deterministic_dev' | 'openai' | 'python_nlp';
+  provider: 'deterministic_dev' | 'openai' | 'python_nlp' | 'gemini';
   model: string | null;
   promptVersion: string;
   requestType: string;

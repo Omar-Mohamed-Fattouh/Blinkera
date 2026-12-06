@@ -1,6 +1,15 @@
 import 'reflect-metadata';
+import { config as loadEnv } from 'dotenv';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseApiEnvironment } from '@blinkera/config/env';
 import { createBlinkeraApiApp } from './bootstrap.js';
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(scriptDir, '../..');
+for (const relative of ['.env', 'backend/.env', 'frontend/.env', 'frontend/.env.local']) {
+  loadEnv({ path: resolve(repoRoot, relative), override: false });
+}
 
 async function bootstrap() {
   const { API_PORT } = parseApiEnvironment(process.env);

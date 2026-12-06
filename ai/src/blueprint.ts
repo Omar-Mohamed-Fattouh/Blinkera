@@ -7,13 +7,16 @@ import {
   assessDiscoveryCompleteness,
   type DiscoveryAnswer
 } from '@blinkera/domain/business-discovery';
-import { readAiEnvironment, type AiEnvironment } from './config';
+import { readAiEnvironment, sanitizeAiErrorMessage, type AiEnvironment } from './config';
+import { deepMergeRecords } from './json-normalize';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
+import { estimateUsdCost } from './pricing';
 import { getPrompt, promptVersionLabel } from './prompt-registry';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
 
 export type GenerateBlueprintResult = {
   status: 'ok';
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   requestedProvider: AiEnvironment['provider'];
   fallbackReason: string | null;
   promptVersion: string;
@@ -22,7 +25,7 @@ export type GenerateBlueprintResult = {
 
 /**
  * Generate a Business Blueprint from discovery context.
- * Uses OpenAI when configured; always Zod-validates; falls back to labeled deterministic.
+ * Uses OpenAI/Gemini when configured; always Zod-validates; falls back to labeled deterministic.
  */
 export async function generateBusinessBlueprint(
   input: { idea: string; answers: DiscoveryAnswer[] },
@@ -44,63 +47,49 @@ export async function generateBusinessBlueprint(
   const promptVersion = promptVersionLabel('business-blueprint.generate.v1');
   const validatedBaseline = businessBlueprintSchema.parse(baseline);
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     const prompt = getPrompt('business-blueprint.generate.v1');
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: prompt.modelHints.temperature,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: prompt.systemInstructions.join(' ') },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                idea: input.idea,
-                answers: input.answers,
-                completeness,
-                deterministicBaseline: validatedBaseline,
-                rules: [
-                  'Preserve CUSTOMER_CONFIRMED values from answers.',
-                  'Label inferences as AI_INFERRED.',
-                  'Do not invent supplier quotes or profit guarantees.',
-                  'Return the full blueprint object matching the baseline shape.'
-                ]
-              })
-            }
+      const live = await generateLiveJson({
+        env,
+        temperature: prompt.modelHints.temperature,
+        system: prompt.systemInstructions.join(' '),
+        user: JSON.stringify({
+          idea: input.idea,
+          answers: input.answers,
+          completeness,
+          deterministicBaseline: validatedBaseline,
+          rules: [
+            'Preserve CUSTOMER_CONFIRMED values from answers.',
+            'Label inferences as AI_INFERRED.',
+            'Do not invent supplier quotes or profit guarantees.',
+            'Return the full blueprint object matching the baseline shape.'
           ]
         })
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('OpenAI returned empty blueprint content');
-      }
-      const parsed = businessBlueprintSchema.safeParse(JSON.parse(content));
+      const raw = JSON.parse(live.content) as Record<string, unknown>;
+      const merged = deepMergeRecords(
+        validatedBaseline as unknown as Record<string, unknown>,
+        raw
+      );
+      const parsed = businessBlueprintSchema.safeParse(merged);
       if (!parsed.success) {
-        throw new Error('OpenAI blueprint failed Zod validation');
+        throw new Error(`${live.provider} blueprint failed Zod validation`);
       }
 
+      const estimatedCostUsd = estimateUsdCost({
+        model: live.model,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens
+      });
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion,
         requestType: 'business_blueprint_generate',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
-        estimatedCostUsd: null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
+        estimatedCostUsd,
         durationMs: Date.now() - started,
         success: true,
         errorCode: null,
@@ -111,24 +100,24 @@ export async function generateBusinessBlueprint(
 
       return {
         status: 'ok',
-        adapter: 'openai',
-        requestedProvider: 'openai',
+        adapter: live.provider,
+        requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion,
         blueprint: parsed.data
       };
-    } catch {
+    } catch (error) {
       await usage.record({
-        provider: 'deterministic_dev',
-        model: null,
+        provider: env.provider,
+        model: env.model,
         promptVersion,
         requestType: 'business_blueprint_generate',
         inputTokens: null,
         outputTokens: null,
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
-        success: true,
-        errorCode: 'openai_blueprint_fallback',
+        success: false,
+        errorCode: sanitizeAiErrorMessage(error).slice(0, 80) || 'live_llm_blueprint_fallback',
         organizationId: options.organizationId ?? null,
         projectId: null,
         createdAt: new Date()
@@ -136,8 +125,8 @@ export async function generateBusinessBlueprint(
       return {
         status: 'ok',
         adapter: 'deterministic_dev',
-        requestedProvider: 'openai',
-        fallbackReason: 'OpenAI blueprint failed validation/transport; used labeled deterministic blueprint.',
+        requestedProvider: env.provider,
+        fallbackReason: `${env.provider} blueprint failed validation/transport; used labeled deterministic blueprint.`,
         promptVersion,
         blueprint: validatedBaseline
       };
@@ -146,7 +135,9 @@ export async function generateBusinessBlueprint(
 
   const fallbackReason = env.provider === 'openai'
     ? 'OpenAI requested but OPENAI_API_KEY missing; used labeled deterministic blueprint.'
-    : null;
+    : env.provider === 'gemini'
+      ? 'Gemini requested but GEMINI_API_KEY missing; used labeled deterministic blueprint.'
+      : null;
 
   await usage.record({
     provider: 'deterministic_dev',
@@ -158,7 +149,9 @@ export async function generateBusinessBlueprint(
     estimatedCostUsd: null,
     durationMs: Date.now() - started,
     success: true,
-    errorCode: fallbackReason ? 'openai_credentials_missing' : null,
+    errorCode: fallbackReason
+      ? (env.provider === 'gemini' ? 'gemini_credentials_missing' : 'openai_credentials_missing')
+      : null,
     organizationId: options.organizationId ?? null,
     projectId: null,
     createdAt: new Date()

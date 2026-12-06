@@ -51,6 +51,7 @@ describe('organization authorization', () => {
     expect(platformRoleAllows('admin', 'proposal:shortlist')).toBe(true);
 
     expect(safePostAuthPath('/blinkera-ceo')).toBe('/blinkera-ceo');
+    expect(safePostAuthPath('/platform')).toBe('/platform');
 
     expect(isPlatformSupportRole('support')).toBe(true);
     expect(isPlatformFinanceRole('finance')).toBe(true);

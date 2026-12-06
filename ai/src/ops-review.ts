@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { buildDeterministicProjectAnalysis } from '@blinkera/domain/project-analysis';
 import { readAiEnvironment, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { promptVersionLabel } from './prompt-registry';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
 
@@ -18,11 +19,26 @@ const opsReviewSchema = z.object({
 });
 
 export type OpsReviewPackage = z.infer<typeof opsReviewSchema> & {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   requestedProvider: AiEnvironment['provider'];
   fallbackReason: string | null;
   promptVersion: string;
 };
+
+function clipText(value: string, max: number): string {
+  const trimmed = value.trim().replace(/\s+/g, ' ');
+  if (trimmed.length <= max) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}
+
+function clipList(values: string[], maxItems: number, maxChars: number): string[] {
+  return values
+    .map((value) => clipText(value, maxChars))
+    .filter((value) => value.length > 0)
+    .slice(0, maxItems);
+}
 
 function buildDeterministicOpsReview(input: {
   name: string;
@@ -38,36 +54,46 @@ function buildDeterministicOpsReview(input: {
     budget: input.budget,
     deadline: input.deadline
   });
-  const missing = analysis.items.filter((item) => item.kind === 'missing' || item.kind === 'question').map((item) => item.content);
+  const missing = analysis.items
+    .filter((item) => item.kind === 'missing' || item.kind === 'question')
+    .map((item) => item.content);
   const risks = analysis.items.filter((item) => item.kind === 'risk').map((item) => item.content);
   const categories = [
     analysis.suggestedCategorySlug,
     ...analysis.suggestedRequirements.map((row) => row.categorySlug)
   ].filter((value): value is string => Boolean(value));
 
+  const budgetNote = input.budget.trim()
+    ? `Customer budget note on file: ${clipText(input.budget, 480)}. Treat as a constraint, not a quote.`
+    : 'No budget note provided — ask before publishing priced opportunities.';
+
   return {
     adapter: 'deterministic_dev',
     requestedProvider: 'deterministic_dev',
     fallbackReason: null,
     promptVersion: promptVersionLabel('project-analysis.v2'),
-    projectSummary: input.analysisSummary?.trim() || analysis.summary,
-    customerObjective: input.objective.slice(0, 800),
-    budgetInterpretation: input.budget.trim()
-      ? `Customer budget note on file: ${input.budget.trim()}. Treat as a constraint, not a quote.`
-      : 'No budget note provided — ask before publishing priced opportunities.',
-    missingInformation: missing.slice(0, 12),
+    projectSummary: clipText(input.analysisSummary?.trim() || analysis.summary, 1000),
+    customerObjective: clipText(input.objective, 800),
+    budgetInterpretation: clipText(budgetNote, 600),
+    missingInformation: clipList(missing, 12, 300),
     contradictions: [],
-    suggestedCategories: [...new Set(categories)].slice(0, 8),
-    suggestedQuestions: analysis.items
-      .filter((item) => item.kind === 'question')
-      .map((item) => item.content)
-      .slice(0, 10),
-    risks: risks.slice(0, 10),
-    publishingStrategy: (input.requirementTitles && input.requirementTitles.length > 0)
-      ? `Publish one opportunity per approved requirement (${input.requirementTitles.length} currently listed). Do not auto-publish AI suggestions.`
-      : 'Review AI-suggested requirements, approve/edit/reject, then prepare one opportunity per approved need.',
-    honesty:
-      'Ops review package is advisory. Humans must approve before prepare/publish. Deterministic baseline unless a live model validates.'
+    suggestedCategories: clipList([...new Set(categories)], 8, 80),
+    suggestedQuestions: clipList(
+      analysis.items.filter((item) => item.kind === 'question').map((item) => item.content),
+      10,
+      300
+    ),
+    risks: clipList(risks, 10, 300),
+    publishingStrategy: clipText(
+      input.requirementTitles && input.requirementTitles.length > 0
+        ? `Publish one opportunity per approved requirement (${input.requirementTitles.length} currently listed). Do not auto-publish AI suggestions.`
+        : 'Review AI-suggested requirements, approve/edit/reject, then prepare one opportunity per approved need.',
+      800
+    ),
+    honesty: clipText(
+      'Ops review package is advisory. Humans must approve before prepare/publish. Deterministic baseline unless a live model validates.',
+      400
+    )
   };
 }
 
@@ -93,60 +119,55 @@ export async function buildOpsReviewPackage(
   const baseline = buildDeterministicOpsReview(input);
   const validated = opsReviewSchema.parse(baseline);
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: [
-                'You are Blinkera Operations Copilot.',
-                'Return JSON with keys: projectSummary, customerObjective, budgetInterpretation, missingInformation, contradictions, suggestedCategories, suggestedQuestions, risks, publishingStrategy, honesty.',
-                'Do not invent providers, prices, or certifications.',
-                'Do not instruct auto-publish.'
-              ].join(' ')
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                project: input,
-                deterministicBaseline: validated
-              })
-            }
-          ]
+      const live = await generateLiveJson({
+        env,
+        temperature: 0,
+        system: [
+          'You are Blinkera Operations Copilot.',
+          'Return JSON with keys: projectSummary, customerObjective, budgetInterpretation, missingInformation, contradictions, suggestedCategories, suggestedQuestions, risks, publishingStrategy, honesty.',
+          'Do not invent providers, prices, or certifications.',
+          'Do not instruct auto-publish.'
+        ].join(' '),
+        user: JSON.stringify({
+          project: input,
+          deterministicBaseline: validated
         })
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      const raw = JSON.parse(live.content) as Record<string, unknown>;
+      const normalized = {
+        ...raw,
+        projectSummary: typeof raw.projectSummary === 'string' ? clipText(raw.projectSummary, 1000) : raw.projectSummary,
+        customerObjective: typeof raw.customerObjective === 'string' ? clipText(raw.customerObjective, 800) : raw.customerObjective,
+        budgetInterpretation: typeof raw.budgetInterpretation === 'string' ? clipText(raw.budgetInterpretation, 600) : raw.budgetInterpretation,
+        publishingStrategy: typeof raw.publishingStrategy === 'string' ? clipText(raw.publishingStrategy, 800) : raw.publishingStrategy,
+        honesty: typeof raw.honesty === 'string' ? clipText(raw.honesty, 400) : raw.honesty,
+        missingInformation: Array.isArray(raw.missingInformation)
+          ? clipList(raw.missingInformation.map(String), 12, 300)
+          : raw.missingInformation,
+        contradictions: Array.isArray(raw.contradictions)
+          ? clipList(raw.contradictions.map(String), 8, 300)
+          : raw.contradictions,
+        suggestedCategories: Array.isArray(raw.suggestedCategories)
+          ? clipList(raw.suggestedCategories.map(String), 8, 80)
+          : raw.suggestedCategories,
+        suggestedQuestions: Array.isArray(raw.suggestedQuestions)
+          ? clipList(raw.suggestedQuestions.map(String), 10, 300)
+          : raw.suggestedQuestions,
+        risks: Array.isArray(raw.risks) ? clipList(raw.risks.map(String), 10, 300) : raw.risks
       };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('Empty OpenAI content');
-      }
-      const parsed = opsReviewSchema.safeParse(JSON.parse(content));
+      const parsed = opsReviewSchema.safeParse(normalized);
       if (!parsed.success) {
         throw new Error('Invalid ops review JSON');
       }
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion: baseline.promptVersion,
         requestType: 'ops_review_package',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
         success: true,
@@ -157,8 +178,8 @@ export async function buildOpsReviewPackage(
       });
       return {
         ...parsed.data,
-        adapter: 'openai',
-        requestedProvider: 'openai',
+        adapter: live.provider,
+        requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion: baseline.promptVersion
       };
@@ -173,7 +194,7 @@ export async function buildOpsReviewPackage(
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
         success: true,
-        errorCode: 'openai_ops_review_fallback',
+        errorCode: 'live_llm_ops_review_fallback',
         organizationId: options.organizationId ?? null,
         projectId: options.projectId ?? null,
         createdAt: new Date()
@@ -181,8 +202,8 @@ export async function buildOpsReviewPackage(
       return {
         ...validated,
         adapter: 'deterministic_dev',
-        requestedProvider: 'openai',
-        fallbackReason: 'OpenAI ops review failed; used labeled deterministic package.',
+        requestedProvider: env.provider,
+        fallbackReason: `${env.provider} ops review failed; used labeled deterministic package.`,
         promptVersion: baseline.promptVersion
       };
     }
@@ -198,7 +219,11 @@ export async function buildOpsReviewPackage(
     estimatedCostUsd: null,
     durationMs: Date.now() - started,
     success: true,
-    errorCode: env.provider === 'openai' ? 'openai_credentials_missing' : null,
+    errorCode: env.provider === 'openai'
+      ? 'openai_credentials_missing'
+      : env.provider === 'gemini'
+        ? 'gemini_credentials_missing'
+        : null,
     organizationId: options.organizationId ?? null,
     projectId: options.projectId ?? null,
     createdAt: new Date()
@@ -210,7 +235,9 @@ export async function buildOpsReviewPackage(
     requestedProvider: env.provider,
     fallbackReason: env.provider === 'openai'
       ? 'OpenAI requested but not configured; used labeled deterministic ops package.'
-      : null,
+      : env.provider === 'gemini'
+        ? 'Gemini requested but not configured; used labeled deterministic ops package.'
+        : null,
     promptVersion: baseline.promptVersion
   };
 }

@@ -1,8 +1,12 @@
 # Blinkera — Single Project Bible
 
-**Updated:** 2026-12-03
+**Updated:** 2026-12-06
 
 This is the **only** project documentation file. All former markdown docs were merged here verbatim under source-path headings so nothing is lost.
+
+**Evolution evidence (single pack):** [run-artifacts/EVOLUTION_COMPLETE.md](run-artifacts/EVOLUTION_COMPLETE.md) · [run-artifacts/EVOLUTION_COMPLETE.json](run-artifacts/EVOLUTION_COMPLETE.json)
+
+**Payments (2026-12-06):** Stripe Test Mode platform-fee billing shipped (Checkout + signed webhooks + configurable pricing). No escrow / Connect / project-budget collection. Live Mode gated (`LIVE_NOT_CONFIGURED` — Egypt eligibility blocker). Full report: [docs/PAYMENTS_IMPLEMENTATION_REPORT.md](docs/PAYMENTS_IMPLEMENTATION_REPORT.md).
 
 **Layout note (2026-12-03):** workspace shared libraries moved from `packages/` → `shared/`. Historical mentions of `packages/auth|config|contracts|domain|worker` mean `shared/...`. Product pillars remain `frontend/`, `backend/`, `ai/`, `database/`.
 
@@ -137,7 +141,7 @@ packages/   auth, config, contracts, domain, worker
 - **Requirements** extracted into `project_requirements` (multi-need model)
 - Ops can prepare **one opportunity per requirement** (not one post for the whole world)
 - Proposals, scoring, shortlist, recommendations, agreements, commission ledger records
-- Local staff (`pnpm db:seed-platform-owner`): Ops Admin `ops@blinkera.local` / `BlinkeraOpsLocal1!` · CEO `ceo@blinkera.local` / `BlinkeraCeoLocal1!`
+- Local platform owner (`pnpm db:seed-platform-owner`): one seat `Omar Fattouh` · `omar@blinkera.local` / `BlinkeraPlatform1!` → `/platform` (ops + finance + support + CEO desks)
 - Demo marketplace volume: `pnpm db:seed-demo-marketplace` → 50 buyers / 100 projects / 80 providers / competing scored proposals (labeled demo data)
 - Ops can add/edit/reject/clarify requirements on `/admin`; buyers answer on `/clarifications`; recommendations are grouped by category/need
 
@@ -259,6 +263,7 @@ Status vocabulary: `NOT STARTED` | `IN PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | PE-6 | AI opportunity recommendations for providers | **COMPLETED** (deterministic_dev adapter) |
 | PE-7 | Proposal assistant + matching quality signals | **COMPLETED** (checklist signals on proposal detail) |
 | PE-8 | Safe synthetic marketplace dataset (isolated env only) | `COMPLETED` (`db:seed-synthetic-pe8`, requires `BLINKERA_ALLOW_SYNTHETIC_SEED=1`) |
+| PE-8b | World simulation 1k buyers / 5k providers (local gated) | **REMOVED** — local experiment data, artifacts, and world-sim scripts wiped 2026-12-05 |
 | PE-9 | CEO Intelligence Center (`/blinkera-ceo` + CEO permissions) | **COMPLETED** (`commerce:read`; funnel/status/ledger; Admin≠CEO seats) |
 | PE-10 | Testing, load tests, RTL, docs | `IN PROGRESS` |
 
@@ -559,11 +564,11 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 | Field | Value |
 |---|---|
 | Current phase | **External blockers dominate remaining MPP work** |
-| Completed | PE-1…PE-9; AI-1…**AI-10**; CFM-1…CFM-16; CIP-0…CIP-5; **BL-012/014/017**; **BL-026…BL-030**; **MPP-0**; **MPP-1 VERIFIED**; **MPP-2…MPP-6**; **MPP-8…MPP-9**; **MPP-11…MPP-14**; **MPP-12** (read + invite handoff) |
+| Completed | PE-1…PE-9; PE-8b experiment **removed**; AI-1…**AI-10**; CFM-1…CFM-16; CIP-0…CIP-5; **BL-012/014/017**; **BL-026…BL-030**; **MPP-0**; **MPP-1 VERIFIED**; **MPP-2…MPP-6**; **MPP-8…MPP-9**; **MPP-11…MPP-14**; **MPP-12** (read + invite handoff) |
 | In progress | — |
 | Blocked | Production synthetic reset (forbidden by design); live Paymob (**MPP-7**); production email; production object store optional; live taxonomy editor deferred |
-| Last verified state | 2026-12-02 continuous: API 15/15; Playwright 8 passed / 1 skipped; Nest ops lists; a11y contrast fix |
-| Next exact task | Unblock Paymob/email credentials **or** optional Nest write-domain migration |
+| Last verified state | 2026-12-05 evening: experiment wipe — 0 projects; staff + Elmora account preserved; world-sim scripts/artifacts/reports removed |
+| Next exact task | Unblock Paymob/email **or** Nest write-domain migration **or** continue product UX |
 
 ## Synthetic data safety (non-negotiable)
 
@@ -589,17 +594,17 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 3. Optional unblocked: Nest write-domain migration; deeper detail GETs.  
 4. Keep honesty labels; never fake payments or invent taxonomy/ratings.
 
-## Session handoff (2026-12-03 continuous)
+## Session handoff (2026-12-06 evolution)
 
 | Field | Value |
 |---|---|
-| Branch | `exec/master-product-ai-discovery` |
-| Just finished | **Gmail SMTP fixed** — root `.env` was still `resend` and overrode frontend; forced `smtp`, OTP to `84@` tagged `[smtp:…]`. Register now resends OTP if account already exists. |
-| Current task | Continue UX redesign: Proposals detail → Admin opportunity detail → Agreements |
-| Remaining unblocked | UX: proposals / admin opportunity / agreements; CFM Nest residual; MDB-020 |
-| Last verified state | 2026-12-03: Resent OTP via Gmail SMTP to omarmfattouh84@gmail.com. |
-| Failures | Earlier “no email” was Resend 403 fallback (silent). Rotate App Password (pasted in chat). |
-| Blockers | Paymob credentials; production domain email for scale; S3 optional |
+| Branch | local working tree |
+| Just finished | **Single evidence pack** — only `run-artifacts/EVOLUTION_COMPLETE.md` + `.json` remain; OG share metadata wired |
+| Current task | Persist full batches; food/cold-chain packs; batch 03; set public HTTPS `BETTER_AUTH_URL` and verify WhatsApp card |
+| Remaining unblocked | Category packs; chat/notifications/security suites; CEO demo exclusion; synthetic scale beyond demo seed |
+| Last verified state | DB: 131 users / 100 projects / 80 providers / 137 opportunities / 548 proposals / 43 categories. Tests: `projects` + `provider-types` green. |
+| Failures | Gemini quota/fetch — not claimed as live AI success |
+| Blockers | Gemini quota (or missing OpenAI key) for live inference evaluation; Paymob; production email |
 
 ## Acceptance criteria for “done” work
 
@@ -619,9 +624,14 @@ Status vocabulary: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `COMPLETED` | `VE
 
 # Blinkera Next Actions
 
-Precise resume point. **Updated:** 2026-12-03 (MDB-014/024/025/026/027 batch)
+Precise resume point. **Updated:** 2026-12-05 (Requirements intelligence + buyer Review redesign)
 
 ## Just finished
+
+- **2026-12-05:** wiped local experiment projects + world-sim artifacts/scripts/reports.
+- **Requirements intelligence:** apparel need titles (not category labels); suppliers/professional-services gated; packaging optional; business completeness ≠ analysis complete / ≠ publish readiness
+- **Buyer Review redesign:** customer needs (`buyer_decision`) vs optional recommendations vs info notices; `[ops-internal]` hidden from buyers; confirm ≠ publish Opportunity
+- **Project wipe:** buyer `deleteProjectForBuyer` (hard delete if no opportunities; else cancel); migration `0035_requirement_buyer_review`
 - **MDB-014** Empty shortlist / all-rejected recovery (ops + buyer UX)
 - **MDB-024** Provider delist withdraws open proposals/matches + buyer `proposal_withdrawn` notify
 - **MDB-025** Last-owner guard + ownership transfer on `/account`
@@ -708,6 +718,95 @@ Remaining BFF: **CFM domains** (conversations/support/tickets/finance mutations)
 # Blinkera Execution Log
 
 Append-only session evidence. Newest first.
+
+---
+
+## 2026-12-05 — Wipe local experiment data + files
+
+### Removed
+- All remaining test projects (clothing) + analyses/requirements
+- `artifacts/`, `run-artifacts/`, `BLINKERA_COMPLETE_PLATFORM_QUALITY_REPORT.md`
+- `database/scripts/world-simulation/` and `db:world-sim-*` package scripts
+
+### Preserved
+- Product source, migrations, config
+- Local staff (`ops@` / `ceo@` / `finance@` / `support@`)
+- User account `omarmfattouh00@gmail.com` + Elmora org (empty of projects)
+
+---
+
+## 2026-12-05 — Platform quality reset (world-sim cleanup)
+
+### Completed
+- Backup local DB → `run-artifacts/run-2026-12-05-platform-quality-01/backup/blinkera-pre-cleanup.dump`
+- Scoped cleanup `pnpm db:world-sim-cleanup` (`DELETE_WORLD_SIM_ONLY`) — removed 6000 synth users/orgs; preserved staff + Elmora
+- Baseline: 5 users, 2 orgs, 2 projects; Nest health ok; ops login 200; vitest 29/29 focused
+- Single report: `BLINKERA_COMPLETE_PLATFORM_QUALITY_REPORT.md`
+- **Cycle 2:** deleted `artifacts/blinkera-world-simulation/`; fixed post-auth allowlist (`/admin/platform`, UUID details); Ops login prefill for `next=/admin*`; awaiting-review list on `/admin`; vitest 24/24 on touched suites
+
+### Blocked / not run
+- Live OpenAI (`OPENAI_API_KEY` empty)
+- Full buyer/provider/chat/finance/security/perf matrices
+
+---
+
+## 2026-12-05 — World simulation (6k synthetic accounts)
+
+### Completed
+- Gated generators under `database/scripts/world-simulation/` (`BLINKERA_ALLOW_WORLD_SIM`, `BLINKERA_CONFIRM_WORLD_SIM=SYNTHETIC_LOCAL_ONLY`, large-mode confirm; localhost DB only)
+- Full manifest seed `blinkera-world-sim-v1`: 1,000 buyers, 5,000 providers, 1,000 projects → local PG `127.0.0.1:5433`
+- Offline deterministic requirements + matching eval: **927 PASS / 73 WARN / 0 FAIL** (`openaiConfigured: false`)
+- Reports: `artifacts/blinkera-world-simulation/` (20 Markdown + JSONL/CSV traces)
+
+### Commands
+```powershell
+$env:BLINKERA_ALLOW_WORLD_SIM='1'
+$env:BLINKERA_CONFIRM_WORLD_SIM='SYNTHETIC_LOCAL_ONLY'
+$env:BLINKERA_WORLD_SIM_MODE='full'
+$env:BLINKERA_WORLD_SIM_CONFIRM_LARGE='1'
+pnpm db:world-sim-manifest
+pnpm db:world-sim-eval
+pnpm db:world-sim-seed
+```
+
+### Honesty / remaining
+- Live OpenAI discovery **BLOCKED** (no key)
+- Proposal/ops/finance/security/chaos/HTTP performance / hundreds of deep E2E journeys **NOT RUN**
+- Not a production-readiness certificate
+
+---
+
+## 2026-12-05 — Requirements intelligence + Review workflow + project delete
+
+### Root causes addressed
+- Review tab mixed customer Accept/Reject with ops-internal brief/matching tasks
+- Requirement titles were category-shaped; suppliers false-positives; completeness looked like 100% when AI finished
+- Customer confirmation path was analysis-item Accept, not independent need confirmation; approve did not publish but UI language blurred stages
+
+### Completed
+- Domain apparel pack + classification helpers; persist `requiredness` / `missing_information` / `buyer_decision` (migration 0035)
+- Buyer confirm / reject / postpone / edit; delete project; Review tab hierarchy EN+AR
+- Approve analysis = preliminary ops handoff only; ops-internal auto-acknowledged; notices not Accept/Reject
+
+### Evidence
+```text
+pnpm --filter @blinkera/database run db:migrate
+→ migrations applied (0035_requirement_buyer_review)
+
+pnpm exec vitest run tests/projects.test.ts tests/requirements-ops.test.ts tests/requirement-buyer-review.test.ts tests/ai-project-analysis.test.ts
+→ 4 files / 25 tests passed
+
+Browser EN+AR on project 4b2a8e18… (EGP 50k beginner clothing):
+- Review shows Design / Fabric / Manufacturing / Branding; no packaging; no suppliers; no ops-internal Accept/Reject
+- Confirm need → preserved; Not needed on branding → preserved; Send to ops → status معتمد/approved, notice “nothing was published”
+- Delete project control present; Nest API 503 falls back to BFF (pre-existing when API down)
+```
+
+### Remaining limitations
+- Nest marketplace detail may omit new requirement fields until API restart (frontend defaults pending/required)
+- Buyer “Explain why” uses stored reason text (honesty-labeled), not a new live model call
+- Dependency titles not yet loaded into Review cards (readiness still independent per need)
+- Analysis body text stays in the locale used at submit (AR chrome + EN need copy if analysis ran in EN)
 
 ---
 
@@ -1415,7 +1514,7 @@ Blinkera is a **working local modular-monolith prototype** of an AI-assisted B2B
 **Workspace packages (`pnpm-workspace`):** `frontend`, `backend`, `ai`, `database`, `packages/{auth,config,contracts,domain,worker}`.
 
 **Env var names only (from `.env.example`, values not disclosed):**  
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_URL`, `DATABASE_URL`, `API_PORT`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_DELIVERY`, `BLINKERA_DEV_EMAIL_OUTBOX`, `BLINKERA_SANDBOX_AUTO_CONFIRM`, `BLINKERA_AI_PROVIDER`, `BLINKERA_NLP_URL`, `OPENAI_API_KEY`, optional `BLINKERA_API_BASE_URL`.
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_URL`, `DATABASE_URL`, `API_PORT`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_DELIVERY`, `BLINKERA_DEV_EMAIL_OUTBOX`, `BLINKERA_SANDBOX_AUTO_CONFIRM`, `BLINKERA_AI_PROVIDER`, `BLINKERA_AI_MODEL`, `BLINKERA_NLP_URL`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, optional `BLINKERA_API_BASE_URL`.
 
 **Important dependencies:** `better-auth`, `drizzle-orm`, `postgres`, `zod`, `next`, `nestjs/*`, BullMQ (worker), no live Paymob SDK integration found beyond stub capabilities.
 
@@ -1816,6 +1915,7 @@ Covered in dedicated sections 8–18.
 |---|---|
 | `deterministic_dev` | Rule/heuristic labeled output; default fallback |
 | `openai` | Chat Completions when `OPENAI_API_KEY` set |
+| `gemini` | Official Google GenAI SDK (`@google/genai`) when `GEMINI_API_KEY` set; model via `GEMINI_MODEL` (default `gemini-3.8-flash`); shared via `ai/src/live-llm.ts` + `ai/src/providers/gemini.ts` |
 | `python_nlp` | HTTP to `BLINKERA_NLP_URL` |
 
 ### Capability matrix
@@ -1837,6 +1937,20 @@ Covered in dedicated sections 8–18.
 | Human approval before publish/award | ops workflows | VERIFIED_COMPLETE (policy) |
 
 **Critical honesty rule:** Function names like `analyzeProject` do **not** imply live LLM — inspect `BLINKERA_AI_PROVIDER` and stored `adapter` / `fallbackReason` fields.
+
+### Gemini provider verification (2026-12-05)
+
+| Item | Value |
+|---|---|
+| SDK | `@google/genai` (official) |
+| Env | `BLINKERA_AI_PROVIDER=gemini`, `GEMINI_API_KEY` (server-only), `GEMINI_MODEL=gemini-3.8-flash` |
+| Adapter paths | `ai/src/providers/gemini.ts`, `ai/src/live-llm.ts`, `ai/src/health.ts` |
+| Commands | `pnpm ai:health`, `pnpm ai:smoke:gemini`, live vitest with `BLINKERA_RUN_GEMINI_LIVE=1` |
+| Offline tests | `tests/ai-gemini-config.test.ts` (mocked/config) — passed |
+| Health (real) | **PASS** — `ok=true`, model `gemini-3.8-flash`, latency ~176s under load |
+| Smoke workflows (real) | project_analysis **PASS** (adapter=`gemini`, prompt `project-analysis.v2`, in/out tokens 430/375, ~37s); ops_review **PASS** (adapter=`gemini`, ~46s, tokens 567/445); discovery AR/mixed **FAIL→labeled deterministic** (transport/validation; `adapter=deterministic_dev`, `fallbackReason` set); blueprint contradiction **FAIL→labeled deterministic** (same honesty) |
+| Later re-smoke | **BLOCKED** by Gemini HTTP 429 quota after successful earlier inference — not reported as Gemini success |
+| Credential policy | Key never logged/printed; `sanitizeAiErrorMessage` redacts `AQ.` / `AIza` / `sk-` patterns |
 
 ---
 
@@ -2356,6 +2470,8 @@ Categories are admin-manageable taxonomy rows (seeded from domain catalog; hiera
   - `deterministic_dev` — labeled structured fallback
   - `python_nlp` — local FastAPI ML/NLP service under `ai/python` (TF-IDF + Logistic Regression category model + entity/gap extraction)
   - `openai` — when `OPENAI_API_KEY` is set
+  - `gemini` — when `GEMINI_API_KEY` is set; model via `GEMINI_MODEL` (default `gemini-3.8-flash`); official `@google/genai` SDK
+  - Health: `pnpm ai:health` · Gemini smoke: `pnpm ai:smoke:gemini` · live vitest gate: `BLINKERA_RUN_GEMINI_LIVE=1`
 - Python NLP analyzes only; persistence remains in `database/` via the existing analysis repository.
 - AI never invents providers, quotations, credentials, or auto-awards contracts.
 
@@ -3606,8 +3722,7 @@ Root scripts: `pnpm test`, `pnpm run check`, `pnpm run worker:smoke`.
 
 | Account | Password (local seed) | Role |
 |---|---|---|
-| `ops@blinkera.local` | `BlinkeraOpsLocal1!` | Ops Admin (marketplace writes) |
-| `ceo@blinkera.local` | `BlinkeraCeoLocal1!` | CEO intelligence (`commerce:read` only) |
+| `omar@blinkera.local` | `BlinkeraPlatform1!` | Single platform owner (`Omar Fattouh`) — ops + finance + support + CEO via `/platform` |
 | `buyerN@demo.blinkera.local` | `DemoBuyerLocal1!` | Demo buyers |
 | `providerN@demo.blinkera.local` | `DemoProviderLocal1!` | Demo providers |
 
@@ -4105,14 +4220,20 @@ Health check: `GET http://127.0.0.1:8100/health`
 
 ## Wire into Blinkera
 
-In root `.env` / `frontend/.env`:
+In root `.env` / `frontend/.env` (server-side only; never `NEXT_PUBLIC_`):
 
 ```env
+# Local NLP
 BLINKERA_AI_PROVIDER=python_nlp
 BLINKERA_NLP_URL=http://127.0.0.1:8100
+
+# Or Gemini (official @google/genai)
+# BLINKERA_AI_PROVIDER=gemini
+# GEMINI_API_KEY=
+# GEMINI_MODEL=gemini-3.8-flash
 ```
 
-Then submit a project for analysis from the buyer workspace.
+Then submit a project for analysis from the buyer workspace. Health: `pnpm ai:health`. Gemini smoke: `pnpm ai:smoke:gemini`.
 
 ## Tests
 
@@ -4579,3 +4700,55 @@ Captured during QA audit on 2026-12-02 against local `http://localhost:3000`.
 - No fabricated screenshot references are used in audit docs.
 
 ---
+
+---
+
+## Business Discovery Transformation (2026-12-05)
+
+<a id="business-discovery-transformation"></a>
+
+Single source of truth for the conversation-first discovery journey. Status values: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `IMPLEMENTED` | `TESTED` | `VERIFIED`.
+
+### Inventory (reuse)
+
+| Area | Location | Status |
+|------|----------|--------|
+| Discovery domain + question bank | `shared/domain/src/business-discovery.ts` | VERIFIED |
+| Blueprint schema + deps graph (JSON) | `shared/domain/src/business-blueprint.ts` | VERIFIED |
+| Discovery turns AI | `ai/src/discovery.ts` | VERIFIED (adaptive + provenance + honesty) |
+| Blueprint generate AI | `ai/src/blueprint.ts` | IMPLEMENTED |
+| Session/blueprint persistence | `database/src/ai-discovery.ts`, `blueprint-project.ts` | VERIFIED |
+| Requirement dependency edges | `project_requirement_dependencies` + readiness helper | IMPLEMENTED |
+| Web actions + `/discover*` | `frontend/src/lib/server/discovery-actions.ts` | VERIFIED |
+| Ops prepare/publish per need | `/admin` + opportunities | VERIFIED |
+| Legacy `/start` localStorage wizard | `BusinessDiscoveryGuide` | DEPRECATED target |
+
+### Current E2E workflow
+
+idea ? guided Q&A turns ? blueprint versions ? buyer approve ? `createProjectFromBlueprintSession` ? analysis/requirements ? ops prepare/publish ? category matches ? proposals.
+
+### Problems addressed by this transformation
+
+1. Entry UX form-first, not consultant conversation.
+2. Turns bank-driven; limited adaptive free-form intelligence.
+3. Provenance under-surfaced in blueprint UX.
+4. Requirement dependencies not persisted on `project_requirements`.
+5. Dual discovery UX (`/discover` vs `/start`).
+6. Research/memory not fed into discovery turns.
+
+### Tracker
+
+| Phase | Work | Status |
+|-------|------|--------|
+| 0 | This documentation section | IMPLEMENTED |
+| 1 | Conversation-first `/discover` entry + chat-like session UI | VERIFIED |
+| 2 | Structured adaptive turns + provenance + memory context | VERIFIED |
+| 3 | Sectioned blueprint UX + overview edit/confirm | VERIFIED |
+| 4 | `project_requirement_dependencies` + readiness helper | VERIFIED |
+| 5 | Ops discovery context + soft publish readiness warnings | VERIFIED |
+| 6 | Tests + EN/AR browser verification | VERIFIED |
+
+### Acceptance (target)
+
+Beginner can start from one NL idea; adaptive Q&A; blueprint review/approve; independent requirements; deps/readiness; ops review; separate opportunities; existing matching/proposals; no fake AI/provider data; EN+AR.
+

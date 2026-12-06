@@ -12,11 +12,13 @@ import {
   createDiscoverySession,
   generateAndStoreBlueprint,
   getDiscoverySessionForUser,
+  reviseBuyerBlueprintOverview,
   reviseBuyerBlueprintRequirements
 } from '@blinkera/database/ai-discovery';
 import {
   blueprintRequirementDecisions,
   blueprintRequirementPriorities,
+  type BlueprintOverviewEditInput,
   type BlueprintRequirementDecisionInput
 } from '@blinkera/domain/business-blueprint';
 import { writeDiscoveryHandoff } from '@/lib/server/discovery-handoff';
@@ -230,6 +232,53 @@ function parseRequirementDecisions(formData: FormData): BlueprintRequirementDeci
     });
   }
   return decisions;
+}
+
+export async function reviseBlueprintOverviewAction(formData: FormData) {
+  const access = await requireUser();
+  const sessionId = formString(formData, 'sessionId');
+  const edits: BlueprintOverviewEditInput = {
+    objective: formString(formData, 'objective') || undefined,
+    businessModel: formString(formData, 'businessModel') || undefined,
+    targetMarket: formString(formData, 'targetMarket') || undefined,
+    intendedOutcome: formString(formData, 'intendedOutcome') || undefined,
+    budget: formString(formData, 'budget') || undefined,
+    location: formString(formData, 'location') || undefined,
+    experience: formString(formData, 'experience') || undefined,
+    constraints: formString(formData, 'constraints') || undefined,
+    offerWhat: formString(formData, 'offerWhat') || undefined,
+    offerQuantity: formString(formData, 'offerQuantity') || undefined,
+    offerQuality: formString(formData, 'offerQuality') || undefined,
+    makeOrBuy: formString(formData, 'makeOrBuy') || undefined
+  };
+  try {
+    const result = await reviseBuyerBlueprintOverview(database(), {
+      sessionId,
+      userId: access.userId,
+      edits
+    });
+    if (result.status === 'not_found' || result.status === 'invalid') {
+      await redirectLocalized(
+        `/discover/${sessionId}/blueprint?error=` + encodeURIComponent('Blueprint could not be revised.')
+      );
+      return;
+    }
+    if (result.status === 'already_approved') {
+      await redirectLocalized(
+        `/discover/${sessionId}/blueprint?error=` + encodeURIComponent('Blueprint already approved.')
+      );
+      return;
+    }
+    await redirectLocalized(
+      `/discover/${sessionId}/blueprint?notice=` + encodeURIComponent('Overview updates saved as a new blueprint version.')
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    logServerError('discovery.blueprint_overview_revise_failed', 'customer', error);
+    await redirectLocalized(
+      `/discover/${sessionId}/blueprint?error=` + encodeURIComponent('Could not save overview edits.')
+    );
+  }
 }
 
 export async function reviseBlueprintRequirementsAction(formData: FormData) {

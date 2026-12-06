@@ -5,6 +5,7 @@ import {
   listOpportunitiesForOps,
   listProjectsWithoutOpportunity
 } from '@blinkera/database/opportunities';
+import { getPlatformAdminDirectory } from '@blinkera/database/platform-admin';
 import { listProposalsForOps } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
@@ -59,6 +60,7 @@ export default async function AdminPage({
     objective: string;
     budget: string;
     deadline: string;
+    discoverySessionId?: string | null;
     analysisSummary: string | null;
     completenessScore: number | null;
     suggestedCategorySlug: string | null;
@@ -78,6 +80,11 @@ export default async function AdminPage({
       clarificationAskedAt: string | null;
       clarificationAnsweredAt: string | null;
       opportunityId: string | null;
+      dependsOn?: Array<{
+        id: string;
+        title: string;
+        status: string;
+      }>;
       clarificationMessages?: Array<{
         id: string;
         authorKind: string;
@@ -94,8 +101,51 @@ export default async function AdminPage({
     customerOrganizationName: string;
     projectName: string;
   }> = [];
+  let inventory: {
+    users: number;
+    customers: number;
+    providers: number;
+    syntheticUsers: number;
+    projects: number;
+    awaitingReview: number;
+    approved: number;
+    requirements: number;
+    listedProviders: number;
+  } | null = null;
+  let awaitingReviewProjects: Array<{
+    id: string;
+    name: string;
+    organizationName: string;
+    budget: string;
+  }> = [];
 
   try {
+    const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const directory = await getPlatformAdminDirectory(database, {
+      userId: access.userId,
+      organizationLimit: 1,
+      userLimit: 1
+    });
+    if (directory.status === 'ok') {
+      inventory = {
+        users: directory.totals.users,
+        customers: directory.totals.customers,
+        providers: directory.totals.providers,
+        syntheticUsers: directory.totals.syntheticUsers,
+        projects: directory.totals.projects,
+        awaitingReview: directory.projectsByStatus.awaitingReview,
+        approved: directory.projectsByStatus.approved,
+        requirements: directory.totals.requirements,
+        listedProviders: directory.totals.listedProviders
+      };
+      awaitingReviewProjects = directory.awaitingReviewSample.slice(0, 20).map((row) => ({
+        id: row.id,
+        name: row.name,
+        organizationName: row.organizationName,
+        budget: row.budget
+      }));
+    }
+
     const nest = await getOpsOverviewViaMarketplaceApi({
       readyLimit: 50,
       opportunityLimit: 20
@@ -107,7 +157,6 @@ export default async function AdminPage({
     } else if (nest.status === 'forbidden') {
       unavailable = true;
     } else {
-      const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
       const [projectsResult, opportunitiesResult, proposalsResult] = await Promise.all([
         listProjectsWithoutOpportunity(database, { userId: access.userId, limit: 50 }),
         listOpportunitiesForOps(database, { userId: access.userId, limit: 20 }),
@@ -222,6 +271,70 @@ export default async function AdminPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
       {unavailable ? <p className="error" role="alert">{t('dataFailed')}</p> : null}
+      {inventory ? (
+        <section className="dash-section" aria-label={t('inventoryLabel')}>
+          <div className="dash-section-head">
+            <h2>{t('inventoryHeading')}</h2>
+            <p>{t('inventoryCopy')}</p>
+          </div>
+          <section className="dash-metrics">
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('inventoryUsers')}</p>
+              <p className="dash-metric-value">{inventory.users}</p>
+              <p className="dash-metric-hint">{t('inventorySynthUsers', { count: inventory.syntheticUsers })}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('inventoryCustomers')}</p>
+              <p className="dash-metric-value">{inventory.customers}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('inventoryProviders')}</p>
+              <p className="dash-metric-value">{inventory.providers}</p>
+              <p className="dash-metric-hint">{t('inventoryListed', { count: inventory.listedProviders })}</p>
+            </article>
+            <article className="dash-metric-card">
+              <p className="dash-metric-label">{t('inventoryProjects')}</p>
+              <p className="dash-metric-value">{inventory.projects}</p>
+              <p className="dash-metric-hint">
+                {t('inventoryProjectSplit', {
+                  awaiting: inventory.awaitingReview,
+                  approved: inventory.approved,
+                  requirements: inventory.requirements
+                })}
+              </p>
+            </article>
+          </section>
+          <p className="notice">{t('inventoryQueueNote')}</p>
+          <div className="dash-feed-actions">
+            <Link className="button primary" href="/admin/platform">{t('openPlatformAdmin')}</Link>
+          </div>
+        </section>
+      ) : null}
+      {awaitingReviewProjects.length > 0 ? (
+        <section className="dash-section" aria-label={t('awaitingReviewLabel')}>
+          <div className="dash-section-head">
+            <h2>{t('awaitingReviewHeading')}</h2>
+            <p>{t('awaitingReviewCopy')}</p>
+          </div>
+          <ul className="dash-feed">
+            {awaitingReviewProjects.map((project) => (
+              <li key={project.id} className="dash-feed-item">
+                <div>
+                  <span className="dash-status is-warn">{t('awaitingReviewBadge')}</span>
+                  <h3 className="dash-feed-title">{project.name}</h3>
+                  <p className="dash-feed-meta">
+                    <span>{t('customer')}: {project.organizationName}</span>
+                    {project.budget.trim() ? <span>{t('budget')}: {project.budget}</span> : null}
+                  </p>
+                </div>
+                <div className="dash-feed-actions">
+                  <Link className="button ghost" href="/admin/platform">{t('openPlatformAdmin')}</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="dash-layout-split">
         <div className="dash-layout-main">
@@ -332,6 +445,16 @@ export default async function AdminPage({
                         ) : null}
                       </p>
                       <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
+                      {project.discoverySessionId ? (
+                        <p className="ops-discovery-links">
+                          <Link className="button ghost" href={`/discover/${project.discoverySessionId}`}>
+                            {t('openDiscovery')}
+                          </Link>
+                          <Link className="button ghost" href={`/discover/${project.discoverySessionId}/blueprint`}>
+                            {t('openBlueprint')}
+                          </Link>
+                        </p>
+                      ) : null}
                     </div>
                     <div className="dash-feed-actions">
                       <form action={prepareOpportunityAction}>
@@ -386,7 +509,9 @@ export default async function AdminPage({
                             clarificationAnswer: t('clarificationAnswer'),
                             sourcingRole: t('sourcingRole'),
                             waitingClarification: t('waitingClarification'),
-                            answeredClarification: t('answeredClarification')
+                            answeredClarification: t('answeredClarification'),
+                            readinessHeading: t('readinessHeading'),
+                            dependsOn: t('dependsOn')
                           }}
                         />
                       </div>

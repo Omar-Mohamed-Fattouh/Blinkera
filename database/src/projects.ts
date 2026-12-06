@@ -1,7 +1,13 @@
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { canEditProjectBrief, canTransitionProject, isProjectStatus } from '@blinkera/domain/projects';
+import {
+  canDeleteProject,
+  canEditProjectBrief,
+  canTransitionProject,
+  isProjectStatus,
+  type ProjectStatus
+} from '@blinkera/domain/projects';
 import { authorizeOrganizationAction } from './access';
 import { readLatestProjectAnalysis } from './analysis';
 import {
@@ -160,6 +166,9 @@ export async function getProject<
       confidence: projectRequirements.confidence,
       reason: projectRequirements.reason,
       status: projectRequirements.status,
+      requiredness: projectRequirements.requiredness,
+      missingInformation: projectRequirements.missingInformation,
+      buyerDecision: projectRequirements.buyerDecision,
       clarificationQuestion: projectRequirements.clarificationQuestion,
       clarificationAnswer: projectRequirements.clarificationAnswer,
       opportunityId: opportunities.id,
@@ -363,5 +372,80 @@ export async function attachDraftToProject<
       eventType: 'updated'
     });
     return { status: 'attached' as const };
+  });
+}
+
+/**
+ * Buyer wipe/delete: hard-delete when no opportunities exist; otherwise soft-cancel
+ * when the status machine allows. Never deletes published opportunity history.
+ */
+export async function deleteProjectForBuyer<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId: string; projectId: string }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  return db.transaction(async (transaction) => {
+    const [project] = await transaction
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, input.projectId),
+        eq(projects.organizationId, input.organizationId)
+      ))
+      .limit(1);
+    if (!project || !isProjectStatus(project.status)) {
+      return { status: 'not_found' as const };
+    }
+    const status = project.status as ProjectStatus;
+    if (!canDeleteProject(status)) {
+      return { status: 'conflict' as const };
+    }
+
+    const opportunityRows = await transaction
+      .select({
+        id: opportunities.id,
+        status: opportunities.status
+      })
+      .from(opportunities)
+      .where(eq(opportunities.projectId, project.id));
+
+    const hasPublished = opportunityRows.some((row) => row.status === 'published' || row.status === 'matched');
+    if (hasPublished) {
+      return { status: 'conflict' as const };
+    }
+
+    if (opportunityRows.length === 0) {
+      await transaction.delete(projects).where(eq(projects.id, project.id));
+      return { status: 'deleted' as const };
+    }
+
+    if (!canTransitionProject(status, 'cancelled') && status !== 'cancelled') {
+      return { status: 'conflict' as const };
+    }
+    if (status !== 'cancelled') {
+      await transaction
+        .update(projects)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(eq(projects.id, project.id));
+      await transaction.insert(projectEvents).values({
+        projectId: project.id,
+        actorUserId: input.userId,
+        eventType: 'status_changed'
+      });
+    }
+    return { status: 'cancelled' as const };
   });
 }

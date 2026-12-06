@@ -45,22 +45,95 @@ function AccountAvatar({
   );
 }
 
+function AccountMenuBody({
+  displayName,
+  meta,
+  userImage,
+  initials,
+  hideLanguage = false,
+  onNavigate
+}: {
+  displayName: string;
+  meta?: string | null;
+  userImage?: string | null;
+  initials: string;
+  hideLanguage?: boolean;
+  onNavigate?: () => void;
+}) {
+  const t = useTranslations('Common');
+  const tHub = useTranslations('Hub');
+
+  return (
+    <>
+      <Link
+        href="/account/profile"
+        role="menuitem"
+        className="account-menu-head is-link"
+        onClick={onNavigate}
+      >
+        <AccountAvatar userImage={userImage} initials={initials} />
+        <div className="account-menu-head-copy">
+          <p className="account-menu-head-name">{displayName}</p>
+          {meta ? <p className="account-menu-head-email">{meta}</p> : null}
+        </div>
+      </Link>
+
+      <div className="account-menu-list">
+        <Link href="/account/profile" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <UserCircleIcon className="account-menu-item-icon" aria-hidden />
+          <span>{tHub('navProfile')}</span>
+        </Link>
+        <Link href="/organizations/new" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
+          <span>{tHub('navCreateCompany')}</span>
+        </Link>
+        <Link href="/account/preferences" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <Cog6ToothIcon className="account-menu-item-icon" aria-hidden />
+          <span>{tHub('navSettings')}</span>
+        </Link>
+        <Link href="/account/password" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <KeyIcon className="account-menu-item-icon" aria-hidden />
+          <span>{tHub('navSecurity')}</span>
+        </Link>
+      </div>
+
+      {hideLanguage ? null : (
+        <div className="account-menu-language">
+          <span className="account-menu-language-label">{t('language')}</span>
+          <LanguageSwitcher variant="segment" />
+        </div>
+      )}
+
+      <form action={signOutAction} className="account-menu-footer">
+        <button type="submit" role="menuitem" className="account-menu-item account-menu-signout">
+          <ArrowRightOnRectangleIcon className="account-menu-item-icon" aria-hidden />
+          <span>{t('signOut')}</span>
+        </button>
+      </form>
+    </>
+  );
+}
+
 export function AccountMenu({
   organizationName,
   userName,
   userEmail,
   userImage,
-  variant = 'avatar'
+  variant = 'avatar',
+  hideLanguage = false,
+  onNavigate
 }: {
   organizationName?: string | null;
   userName?: string | null;
   userEmail?: string | null;
   userImage?: string | null;
-  /** `avatar` for topbar; `rail` for dashboard sidebar footer. */
-  variant?: 'avatar' | 'rail';
+  /** `avatar` topbar; `rail` sidebar footer; `inline` single mobile menu section (no nested popover). */
+  variant?: 'avatar' | 'rail' | 'inline';
+  /** When language is already shown outside this menu (e.g. drawer segment). */
+  hideLanguage?: boolean;
+  onNavigate?: () => void;
 }) {
   const t = useTranslations('Common');
-  const tHub = useTranslations('Hub');
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = 'blinkera-account-menu-panel';
@@ -68,9 +141,10 @@ export function AccountMenu({
   const initials = userInitials(displayName);
   const meta = organizationName?.trim() || userEmail;
   const isRail = variant === 'rail';
+  const isInline = variant === 'inline';
 
   useEffect(() => {
-    if (!open) {
+    if (!open || isInline) {
       return;
     }
     function onPointerDown(event: MouseEvent) {
@@ -89,7 +163,31 @@ export function AccountMenu({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, isInline]);
+
+  function closeAll() {
+    setOpen(false);
+    onNavigate?.();
+  }
+
+  const body = (
+    <AccountMenuBody
+      displayName={displayName}
+      meta={meta}
+      userImage={userImage}
+      initials={initials}
+      hideLanguage={hideLanguage}
+      onNavigate={closeAll}
+    />
+  );
+
+  if (isInline) {
+    return (
+      <div className="account-menu is-inline" role="menu" aria-label={displayName}>
+        {body}
+      </div>
+    );
+  }
 
   return (
     <div className={`account-menu${isRail ? ' is-rail' : ''}`} ref={rootRef}>
@@ -118,49 +216,7 @@ export function AccountMenu({
           className={`account-menu-panel${isRail ? ' is-rail' : ''}`}
           role="menu"
         >
-          <Link
-            href="/account/profile"
-            role="menuitem"
-            className="account-menu-head is-link"
-            onClick={() => setOpen(false)}
-          >
-            <AccountAvatar userImage={userImage} initials={initials} />
-            <div className="account-menu-head-copy">
-              <p className="account-menu-head-name">{displayName}</p>
-              {meta ? <p className="account-menu-head-email">{meta}</p> : null}
-            </div>
-          </Link>
-
-          <div className="account-menu-list">
-            <Link href="/account/profile" role="menuitem" className="account-menu-item" onClick={() => setOpen(false)}>
-              <UserCircleIcon className="account-menu-item-icon" aria-hidden />
-              <span>{tHub('navProfile')}</span>
-            </Link>
-            <Link href="/organizations/new" role="menuitem" className="account-menu-item" onClick={() => setOpen(false)}>
-              <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
-              <span>{tHub('navCreateCompany')}</span>
-            </Link>
-            <Link href="/account/preferences" role="menuitem" className="account-menu-item" onClick={() => setOpen(false)}>
-              <Cog6ToothIcon className="account-menu-item-icon" aria-hidden />
-              <span>{tHub('navSettings')}</span>
-            </Link>
-            <Link href="/account/password" role="menuitem" className="account-menu-item" onClick={() => setOpen(false)}>
-              <KeyIcon className="account-menu-item-icon" aria-hidden />
-              <span>{tHub('navSecurity')}</span>
-            </Link>
-          </div>
-
-          <div className="account-menu-language">
-            <span className="account-menu-language-label">{t('language')}</span>
-            <LanguageSwitcher variant="segment" />
-          </div>
-
-          <form action={signOutAction} className="account-menu-footer">
-            <button type="submit" role="menuitem" className="account-menu-item account-menu-signout">
-              <ArrowRightOnRectangleIcon className="account-menu-item-icon" aria-hidden />
-              <span>{t('signOut')}</span>
-            </button>
-          </form>
+          {body}
         </div>
       ) : null}
     </div>

@@ -30,6 +30,8 @@ pnpm run db:seed-platform-owner
 pnpm run dev
 ```
 
+Platform owner (local): open `/platform` as `Omar Fattouh` · `omar@blinkera.local` / `BlinkeraPlatform1!`.
+
 Optional NLP: `pnpm nlp:train` then `pnpm nlp:dev` with `BLINKERA_AI_PROVIDER=python_nlp`.
 
 ## Quality checks

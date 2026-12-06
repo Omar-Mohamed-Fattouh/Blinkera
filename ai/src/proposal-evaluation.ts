@@ -5,6 +5,7 @@ import {
   type DeterministicProposalScoreInput
 } from '@blinkera/domain/proposal-scoring';
 import { readAiEnvironment, type AiEnvironment } from './config';
+import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { promptVersionLabel } from './prompt-registry';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
 
@@ -34,7 +35,7 @@ export type ProposalEvaluationResult = DeterministicProposalScore & {
 };
 
 /**
- * Proposal evaluation with optional OpenAI enrichment.
+ * Proposal evaluation with optional OpenAI/Gemini enrichment.
  * Always returns explainable criteria; never awards work.
  */
 export async function evaluateProposalWithAi(
@@ -52,50 +53,23 @@ export async function evaluateProposalWithAi(
   const baseline = scoreProposalDeterministic(input);
   const promptVersion = 'proposal-evaluation.v1';
 
-  if (env.provider === 'openai' && env.openaiConfigured) {
+  if (isLiveLlmProvider(env.provider) && isLiveLlmConfigured(env)) {
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.openaiApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: [
-                'You are Blinkera proposal evaluation for ops.',
-                'Return JSON: totalScore, criteria[6] with keys technicalCompliance, priceCompetitiveness, providerReliability, deliveryTimeline, experienceCertifications, commercialTerms (weights must sum 100), risks, summary.',
-                'Do not invent certifications or completed work.',
-                'Do not declare a winner or award the project.'
-              ].join(' ')
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                proposal: input,
-                deterministicBaseline: baseline
-              })
-            }
-          ]
+      const live = await generateLiveJson({
+        env,
+        temperature: 0,
+        system: [
+          'You are Blinkera proposal evaluation for ops.',
+          'Return JSON: totalScore, criteria[6] with keys technicalCompliance, priceCompetitiveness, providerReliability, deliveryTimeline, experienceCertifications, commercialTerms (weights must sum 100), risks, summary.',
+          'Do not invent certifications or completed work.',
+          'Do not declare a winner or award the project.'
+        ].join(' '),
+        user: JSON.stringify({
+          proposal: input,
+          deterministicBaseline: baseline
         })
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI HTTP ${response.status}`);
-      }
-      const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('Empty evaluation content');
-      }
-      const parsed = aiProposalScoreSchema.safeParse(JSON.parse(content));
+      const parsed = aiProposalScoreSchema.safeParse(JSON.parse(live.content));
       if (!parsed.success) {
         throw new Error('Invalid evaluation JSON');
       }
@@ -105,12 +79,12 @@ export async function evaluateProposalWithAi(
       }
 
       await usage.record({
-        provider: 'openai',
-        model: env.model,
+        provider: live.provider,
+        model: live.model,
         promptVersion,
         requestType: 'proposal_evaluation',
-        inputTokens: payload.usage?.prompt_tokens ?? null,
-        outputTokens: payload.usage?.completion_tokens ?? null,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
         success: true,
@@ -121,12 +95,12 @@ export async function evaluateProposalWithAi(
       });
 
       return {
-        adapter: 'openai',
+        adapter: live.provider,
         totalScore: parsed.data.totalScore,
         criteria: parsed.data.criteria,
         risks: parsed.data.risks,
-        summary: `${parsed.data.summary} (OpenAI-assisted; human award required.)`,
-        requestedProvider: 'openai',
+        summary: `${parsed.data.summary} (${live.provider}-assisted; human award required.)`,
+        requestedProvider: env.provider,
         fallbackReason: null,
         promptVersion
       };
@@ -141,15 +115,15 @@ export async function evaluateProposalWithAi(
         estimatedCostUsd: null,
         durationMs: Date.now() - started,
         success: true,
-        errorCode: 'openai_proposal_eval_fallback',
+        errorCode: 'live_llm_proposal_eval_fallback',
         organizationId: options.organizationId ?? null,
         projectId: options.projectId ?? null,
         createdAt: new Date()
       });
       return {
         ...baseline,
-        requestedProvider: 'openai',
-        fallbackReason: 'OpenAI proposal evaluation failed; used labeled deterministic scoring.',
+        requestedProvider: env.provider,
+        fallbackReason: `${env.provider} proposal evaluation failed; used labeled deterministic scoring.`,
         promptVersion
       };
     }
@@ -165,7 +139,11 @@ export async function evaluateProposalWithAi(
     estimatedCostUsd: null,
     durationMs: Date.now() - started,
     success: true,
-    errorCode: env.provider === 'openai' ? 'openai_credentials_missing' : null,
+    errorCode: env.provider === 'openai'
+      ? 'openai_credentials_missing'
+      : env.provider === 'gemini'
+        ? 'gemini_credentials_missing'
+        : null,
     organizationId: options.organizationId ?? null,
     projectId: options.projectId ?? null,
     createdAt: new Date()
@@ -176,7 +154,9 @@ export async function evaluateProposalWithAi(
     requestedProvider: env.provider,
     fallbackReason: env.provider === 'openai'
       ? 'OpenAI requested but not configured; used labeled deterministic scoring.'
-      : null,
+      : env.provider === 'gemini'
+        ? 'Gemini requested but not configured; used labeled deterministic scoring.'
+        : null,
     promptVersion: promptVersionLabel('project-analysis.v2')
   };
 }

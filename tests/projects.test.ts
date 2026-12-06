@@ -98,10 +98,64 @@ describe('project and provider profile rules', () => {
       budget: 'EGP 500,000',
       deadline: '8 weeks'
     });
-    expect(analysis.suggestedCategorySlug).toBe('manufacturing');
-    expect(analysis.items.some((item) => item.kind === 'suggested' && item.content.includes('provider matching'))).toBe(true);
+    expect(analysis.suggestedCategorySlug).toBe('apparel-manufacturing');
+    expect(analysis.analysisComplete).toBe(true);
+    const titles = analysis.suggestedRequirements.map((row) => row.title);
+    expect(titles).toContain('Garment Manufacturing');
+    expect(titles).toContain('Fabric & Raw Materials Sourcing');
+    expect(titles).toContain('Clothing Design & Product Development');
+    expect(titles).toContain('Branding & Visual Identity');
+    expect(titles).toContain('Labels & Packaging');
+    expect(analysis.suggestedRequirements.every((row) => row.categorySlug !== 'suppliers')).toBe(true);
     expect(analysis.items.some((item) => item.kind === 'confirmed' && item.content.includes('5,000'))).toBe(true);
-    expect(analysis.completenessScore).toBeGreaterThanOrEqual(80);
+    expect(analysis.items.every((item) => !item.content.includes('[ops-internal]') || item.decision === 'accepted')).toBe(true);
+    expect(analysis.completenessScore).toBeLessThan(100);
+    expect(analysis.completenessScore).toBeGreaterThanOrEqual(50);
+  });
+
+  it('keeps beginner clothing brand packaging optional and avoids fake 100% readiness', () => {
+    const analysis = buildDeterministicProjectAnalysis({
+      name: 'Starter clothing brand',
+      objective: [
+        'Business idea: I want to start a clothing brand.',
+        'I am a beginner with about EGP 50,000.',
+        'Product or service: casual wear for young adults in Cairo'
+      ].join('\n'),
+      budget: 'EGP 50,000',
+      deadline: 'Flexible'
+    });
+    const slugs = analysis.suggestedRequirements.map((row) => row.categorySlug);
+    expect(slugs).toContain('apparel-manufacturing');
+    expect(slugs).toContain('raw-materials');
+    expect(slugs).toContain('fashion-product-development');
+    expect(slugs).toContain('digital-marketing');
+    expect(slugs).not.toContain('suppliers');
+    expect(slugs).not.toContain('professional-services');
+    expect(slugs).not.toContain('packaging-and-printing');
+    expect(analysis.completenessScore).toBeLessThan(100);
+    expect(analysis.items.filter((item) => item.content.includes('[ops-internal]')).every((item) => item.decision === 'accepted')).toBe(true);
+  });
+
+  it('does not treat hotel uniform procurement as a clothing-brand apparel pack', () => {
+    const analysis = buildDeterministicProjectAnalysis({
+      name: 'Boutique hotel procurement',
+      objective: [
+        'Business idea: Boutique hotel needs furniture, staff uniforms, food suppliers, cleaning services, maintenance, and a booking system.',
+        'Product or service: multi-vendor hotel opening package',
+        'Preferred location: Hurghada'
+      ].join('\n\n'),
+      budget: 'EGP 6500000',
+      deadline: '12 weeks'
+    });
+    const slugs = analysis.suggestedRequirements.map((row) => row.categorySlug);
+    expect(slugs).not.toContain('apparel-manufacturing');
+    expect(slugs).not.toContain('fashion-product-development');
+    expect(analysis.suggestedCategorySlug).not.toBe('apparel-manufacturing');
+    expect(slugs).toContain('hospitality-fit-out');
+    expect(slugs).toContain('commercial-kitchen-equipment');
+    expect(slugs).toContain('suppliers');
+    expect(slugs).toContain('software-development');
+    expect(slugs).toContain('maintenance');
   });
 
   it('does not invent manufacturing packs for a software marketplace company brief', () => {

@@ -3,9 +3,11 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { discoveryAnswerSchema, type DiscoveryAnswer } from '@blinkera/domain/business-discovery';
 import {
+  applyBlueprintOverviewEdits,
   applyBlueprintRequirementDecisions,
   approveBusinessBlueprint,
   businessBlueprintSchema,
+  type BlueprintOverviewEditInput,
   type BlueprintRequirementDecisionInput,
   type BusinessBlueprint
 } from '@blinkera/domain/business-blueprint';
@@ -20,7 +22,7 @@ type Database<
 
 /** Discovery turn fields persisted after web/Nest AI orchestration. */
 export type DiscoveryTurnDraft = {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   promptVersion: string;
   completeness: { stage: string; score: number };
   answers: DiscoveryAnswer[];
@@ -28,7 +30,7 @@ export type DiscoveryTurnDraft = {
 
 /** Blueprint payload produced by @blinkera/ai before persistence. */
 export type BlueprintGenerationDraft = {
-  adapter: 'deterministic_dev' | 'openai';
+  adapter: 'deterministic_dev' | 'openai' | 'gemini';
   promptVersion: string;
   fallbackReason?: string | null;
   blueprint: BusinessBlueprint;
@@ -135,6 +137,32 @@ export async function getDiscoverySessionForUser<
     session,
     answers: parseAnswers(session.answersJson)
   };
+}
+
+/** Recent discovery sessions for resume UX (newest first). */
+export async function listDiscoverySessionsForUser<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; limit?: number }
+) {
+  const limit = Math.min(Math.max(input.limit ?? 8, 1), 25);
+  const rows = await db
+    .select({
+      id: aiDiscoverySessions.id,
+      ideaText: aiDiscoverySessions.ideaText,
+      stage: aiDiscoverySessions.stage,
+      completenessScore: aiDiscoverySessions.completenessScore,
+      updatedAt: aiDiscoverySessions.updatedAt,
+      createdAt: aiDiscoverySessions.createdAt
+    })
+    .from(aiDiscoverySessions)
+    .where(eq(aiDiscoverySessions.userId, input.userId))
+    .orderBy(desc(aiDiscoverySessions.updatedAt))
+    .limit(limit);
+  return { status: 'ok' as const, sessions: rows };
 }
 
 export async function advanceDiscoverySession<
@@ -328,6 +356,43 @@ export async function reviseBuyerBlueprintRequirements<
     userId: input.userId,
     blueprint: revised,
     promptVersion: 'business-blueprint.buyer-revise.v1'
+  });
+}
+
+/**
+ * Persist buyer overview/context/offer edits as a new blueprint version.
+ */
+export async function reviseBuyerBlueprintOverview<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    sessionId: string;
+    userId: string;
+    edits: BlueprintOverviewEditInput;
+  }
+) {
+  const latest = await getLatestBlueprintForSession(db, input);
+  if (latest.status !== 'ok') {
+    return latest;
+  }
+  if (latest.session.stage === 'APPROVED_BY_BUYER' || latest.session.stage === 'SUBMITTED_FOR_OPERATIONS_REVIEW') {
+    return { status: 'already_approved' as const };
+  }
+
+  const parsed = businessBlueprintSchema.safeParse(JSON.parse(latest.blueprintJson));
+  if (!parsed.success) {
+    return { status: 'invalid' as const };
+  }
+
+  const revised = applyBlueprintOverviewEdits(parsed.data, input.edits);
+  return storeBuyerBlueprintRevision(db, {
+    sessionId: input.sessionId,
+    userId: input.userId,
+    blueprint: revised,
+    promptVersion: 'business-blueprint.buyer-overview.v1'
   });
 }
 

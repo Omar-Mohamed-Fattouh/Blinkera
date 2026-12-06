@@ -14,8 +14,26 @@ export const paymentStatuses = [
 ] as const;
 export type PaymentStatus = (typeof paymentStatuses)[number];
 
-export const paymentProviderIds = ['sandbox', 'paymob'] as const;
+export const paymentProviderIds = ['sandbox', 'paymob', 'stripe'] as const;
 export type PaymentProviderId = (typeof paymentProviderIds)[number];
+
+/** Platform charges only — never project budget / provider settlement. */
+export const platformPaymentPurposes = [
+  'BUYER_SERVICE_FEE',
+  'PROVIDER_OPPORTUNITY_ACCESS',
+  'PROVIDER_SUBSCRIPTION',
+  'PREMIUM_PLATFORM_SERVICE',
+  'OTHER_APPROVED_PLATFORM_FEE'
+] as const;
+export type PlatformPaymentPurpose = (typeof platformPaymentPurposes)[number];
+
+export const stripeLiveReadinessModes = [
+  'TEST_MODE',
+  'LIVE_NOT_CONFIGURED',
+  'LIVE_READY',
+  'LIVE_DISABLED'
+] as const;
+export type StripeLiveReadinessMode = (typeof stripeLiveReadinessModes)[number];
 
 export const refundStatuses = [
   'requested',
@@ -86,3 +104,21 @@ export const paymobStubCapabilities: PaymentProviderCapabilities = {
     'Do not display Paymob methods as active.'
   ]
 };
+
+export const stripeCapabilitiesBase: Omit<PaymentProviderCapabilities, 'configured'> = {
+  providerId: 'stripe',
+  methods: ['stripe_checkout'],
+  supportsSplit: false,
+  supportsRefunds: true,
+  supportsPayouts: false,
+  notes: [
+    'Stripe collects Blinkera platform fees only — never Buyer↔Provider project funds.',
+    'Stripe Connect / destination charges / provider payouts are out of scope.',
+    'Egypt is not a Stripe-supported live country; live activation requires an eligible legal entity.',
+    'Checkout Session + webhook signature verification are required for fulfillment.'
+  ]
+};
+
+export function stripeCapabilities(configured: boolean): PaymentProviderCapabilities {
+  return { ...stripeCapabilitiesBase, configured };
+}

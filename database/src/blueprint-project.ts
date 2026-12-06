@@ -12,6 +12,7 @@ import {
   aiBlueprintVersions,
   categories,
   projectEvents,
+  projectRequirementDependencies,
   projectRequirements,
   projects
 } from './schema';
@@ -113,7 +114,7 @@ export async function createProjectFromBlueprintSession<
 
   const drafts = blueprintToRequirementDrafts(loaded.blueprint);
   if (drafts.length > 0) {
-    const requirementRows = [];
+    const needIdToRequirementId = new Map<string, string>();
     for (const [index, draft] of drafts.entries()) {
       let categorySlug = draft.categorySlug;
       if (categorySlug) {
@@ -126,20 +127,51 @@ export async function createProjectFromBlueprintSession<
           categorySlug = null;
         }
       }
-      requirementRows.push({
-        projectId: created.project.id,
-        title: draft.title,
-        description: draft.description,
-        categorySlug,
-        priority: draft.priority,
-        origin: draft.origin,
-        confidence: draft.confidence,
-        reason: draft.reason,
-        status: 'suggested' as const,
-        sortOrder: index
-      });
+      const [inserted] = await db
+        .insert(projectRequirements)
+        .values({
+          projectId: created.project.id,
+          title: draft.title,
+          description: draft.description,
+          categorySlug,
+          priority: draft.priority,
+          origin: draft.origin,
+          confidence: draft.confidence,
+          reason: draft.reason,
+          status: 'suggested' as const,
+          requiredness: draft.requiredness,
+          missingInformation: draft.missingInformation,
+          buyerDecision: 'pending',
+          sortOrder: index
+        })
+        .returning({ id: projectRequirements.id });
+      if (inserted) {
+        needIdToRequirementId.set(draft.blueprintNeedId, inserted.id);
+      }
     }
-    await db.insert(projectRequirements).values(requirementRows);
+
+    const dependencyRows: Array<{
+      requirementId: string;
+      dependsOnRequirementId: string;
+      source: 'blueprint';
+    }> = [];
+    for (const draft of drafts) {
+      const requirementId = needIdToRequirementId.get(draft.blueprintNeedId);
+      if (!requirementId) continue;
+      for (const dependsOnNeedId of draft.dependsOnIds) {
+        const dependsOnRequirementId = needIdToRequirementId.get(dependsOnNeedId);
+        if (!dependsOnRequirementId || dependsOnRequirementId === requirementId) continue;
+        dependencyRows.push({
+          requirementId,
+          dependsOnRequirementId,
+          source: 'blueprint'
+        });
+      }
+    }
+    if (dependencyRows.length > 0) {
+      await db.insert(projectRequirementDependencies).values(dependencyRows);
+    }
+
     await db.insert(projectEvents).values({
       projectId: created.project.id,
       actorUserId: input.userId,

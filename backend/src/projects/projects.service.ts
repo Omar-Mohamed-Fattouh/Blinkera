@@ -91,6 +91,11 @@ export class ProjectsService {
         budget: project.budget,
         deadline: project.deadline,
         status: project.status,
+        buyerServiceFeeStatus: project.buyerServiceFeeStatus ?? 'required',
+        buyerServiceFeePaidAt: project.buyerServiceFeePaidAt
+          ? project.buyerServiceFeePaidAt.toISOString()
+          : null,
+        buyerServiceFeeInvoiceId: project.buyerServiceFeeInvoiceId ?? null,
         createdAt: project.createdAt.toISOString(),
         updatedAt: project.updatedAt.toISOString()
       },
@@ -137,6 +142,9 @@ export class ProjectsService {
         confidence: requirement.confidence,
         reason: requirement.reason,
         status: requirement.status,
+        requiredness: requirement.requiredness ?? 'required',
+        missingInformation: requirement.missingInformation ?? '',
+        buyerDecision: requirement.buyerDecision ?? 'pending',
         clarificationQuestion: requirement.clarificationQuestion ?? null,
         clarificationAnswer: requirement.clarificationAnswer ?? null,
         opportunityId: requirement.opportunityId ?? null,

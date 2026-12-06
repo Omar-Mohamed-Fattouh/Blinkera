@@ -2730,7 +2730,10 @@
 }
 
 .pw-header {
-  @apply flex flex-col gap-3 rounded-xl border border-line bg-white px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5;
+  @apply flex flex-col gap-4 rounded-[16px] border border-line bg-white px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-5;
+  background:
+    linear-gradient(135deg, rgb(26 143 116 / 0.06), transparent 42%),
+    #fff;
   box-shadow: var(--shadow-soft);
 }
 
@@ -2743,7 +2746,7 @@
 }
 
 .pw-status {
-  @apply inline-flex w-fit rounded-md px-2 py-0.5 text-[0.72rem] font-semibold;
+  @apply inline-flex h-fit w-fit max-w-full shrink-0 self-start rounded-md px-2 py-0.5 text-[0.72rem] font-semibold leading-snug;
 }
 
 .pw-status.is-ok {
@@ -2763,15 +2766,51 @@
 }
 
 .pw-title {
-  @apply m-0 text-[clamp(1.25rem,2vw,1.65rem)] font-bold leading-tight tracking-[-0.02em] text-ink;
+  @apply m-0 font-display text-[clamp(1.35rem,2.2vw,1.85rem)] font-bold leading-tight tracking-[-0.02em] text-ink;
 }
 
 .pw-lede {
-  @apply m-0 max-w-[62ch] text-[0.84rem] leading-snug text-muted;
+  @apply m-0 max-w-[62ch] text-[0.88rem] leading-relaxed text-muted;
 }
 
 .pw-header-actions {
-  @apply flex flex-wrap items-center gap-2;
+  @apply flex shrink-0 flex-wrap items-center gap-2;
+}
+
+.pw-toolbar-btn {
+  @apply inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3.5 text-[0.84rem] font-semibold text-charcoal no-underline transition-colors hover:border-line-strong hover:bg-paper-deep;
+}
+
+.pw-toolbar-btn.is-primary {
+  @apply border-accent bg-accent text-white hover:border-accent-bright hover:bg-accent-bright;
+}
+
+.pw-toolbar-icon {
+  @apply h-4 w-4 shrink-0;
+}
+
+.pw-next-step {
+  @apply flex flex-col gap-3 rounded-[16px] border border-accent/25 bg-accent-soft/40 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5;
+}
+
+.pw-next-step-copy {
+  @apply flex min-w-0 items-start gap-3;
+}
+
+.pw-next-step-icon {
+  @apply mt-0.5 h-6 w-6 shrink-0 text-accent;
+}
+
+.pw-next-step-kicker {
+  @apply m-0 text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-accent-bright;
+}
+
+.pw-next-step-title {
+  @apply m-0 mt-0.5 text-[1.08rem] font-bold tracking-[-0.02em] text-ink;
+}
+
+.pw-next-step-body {
+  @apply m-0 mt-1 max-w-[48ch] text-[0.86rem] text-ink-soft;
 }
 
 .pw-metrics {
@@ -2779,8 +2818,16 @@
 }
 
 .pw-metric {
-  @apply grid gap-0.5 rounded-xl border border-line bg-white px-3.5 py-2.5;
+  @apply grid gap-1 rounded-[14px] border border-line bg-white px-3.5 py-3;
   box-shadow: var(--shadow-soft);
+}
+
+.pw-metric-top {
+  @apply flex items-center gap-1.5;
+}
+
+.pw-metric-icon {
+  @apply h-4 w-4 text-accent;
 }
 
 .pw-metric-label {
@@ -2788,7 +2835,7 @@
 }
 
 .pw-metric strong {
-  @apply text-[1.15rem] font-bold leading-none text-ink;
+  @apply text-[1.2rem] font-bold leading-none text-ink;
 }
 
 .pw-metric-hint {
@@ -2796,7 +2843,7 @@
 }
 
 .pw-layout {
-  @apply grid gap-3 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-start;
+  @apply grid gap-3 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start;
 }
 
 .pw-main {
@@ -2808,8 +2855,36 @@
 }
 
 .pw-aside-card {
-  @apply grid gap-1.5 rounded-xl border border-line bg-white px-3.5 py-3;
+  @apply grid content-start gap-2 rounded-[14px] border border-line bg-white px-3.5 py-3.5;
   box-shadow: var(--shadow-soft);
+}
+
+.pw-pay {
+  @apply grid gap-3;
+}
+
+.pw-pay-summary .pw-field-row dd strong {
+  @apply text-accent;
+}
+
+.pw-pay-confirm {
+  @apply grid gap-3;
+}
+
+.pw-pay-confirm-row {
+  @apply flex items-start gap-3 rounded-xl border border-line bg-paper-deep/40 px-3.5 py-3 text-[0.9rem];
+}
+
+.pw-pay-confirm-row input {
+  @apply mt-1;
+}
+
+.pw-pay-element {
+  @apply grid gap-3 rounded-xl border border-line bg-white p-4;
+}
+
+.pw-pay-success {
+  @apply grid gap-3 rounded-xl border border-accent/30 bg-accent-soft/40 p-4;
 }
 
 .pw-aside-card.is-warn {
@@ -2828,14 +2903,32 @@
   @apply m-0 text-[1.5rem] font-bold leading-none text-ink;
 }
 
-.pw-aside-actions {
-  @apply grid gap-1.5;
+.pw-action-list {
+  @apply grid gap-1;
 }
 
-.pw-aside-actions .button,
-.pw-aside-actions button,
-.pw-aside-actions a.button {
-  @apply w-full justify-center;
+.pw-action-item {
+  @apply inline-flex w-full items-center gap-2.5 rounded-xl border-0 bg-transparent px-2.5 py-2.5 text-start text-[0.84rem] font-semibold text-charcoal no-underline transition-colors hover:bg-paper-deep;
+}
+
+.pw-action-item.is-primary {
+  @apply bg-accent text-white hover:bg-accent-bright;
+}
+
+.pw-action-item.is-primary .pw-action-icon {
+  @apply text-white;
+}
+
+.pw-action-item.is-danger {
+  @apply text-red-700 hover:bg-red-50;
+}
+
+.pw-action-item.is-danger .pw-action-icon {
+  @apply text-red-600;
+}
+
+.pw-action-icon {
+  @apply h-4 w-4 shrink-0 text-accent;
 }
 
 .pw-aside-dl {
@@ -2847,7 +2940,11 @@
 }
 
 .pw-aside-dl dt {
-  @apply text-[0.75rem] text-muted;
+  @apply inline-flex items-center gap-1.5 text-[0.75rem] text-muted;
+}
+
+.pw-aside-dl-icon {
+  @apply h-3.5 w-3.5 text-accent;
 }
 
 .pw-aside-dl dd {
@@ -2855,7 +2952,7 @@
 }
 
 .pw-tabs {
-  @apply grid gap-0 overflow-hidden rounded-xl border border-line bg-white;
+  @apply grid gap-0 overflow-hidden rounded-[16px] border border-line bg-white;
   box-shadow: var(--shadow-soft);
 }
 
@@ -2865,7 +2962,7 @@
 }
 
 .pw-tab {
-  @apply inline-flex shrink-0 items-center gap-1.5 rounded-t-lg border border-transparent px-3 py-2 text-[0.8rem] font-semibold text-muted transition-colors;
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-t-lg border border-transparent px-3 py-2.5 text-[0.8rem] font-semibold text-muted transition-colors;
 }
 
 .pw-tab:hover {
@@ -2874,6 +2971,14 @@
 
 .pw-tab.is-active {
   @apply border-line border-b-white bg-white text-ink;
+}
+
+.pw-tab-icon {
+  @apply inline-flex;
+}
+
+.pw-tab-svg {
+  @apply h-4 w-4;
 }
 
 .pw-tab-badge {

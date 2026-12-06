@@ -6,7 +6,7 @@ This is the **only** project documentation file. All former markdown docs were m
 
 **Evolution evidence (single pack):** [run-artifacts/EVOLUTION_COMPLETE.md](run-artifacts/EVOLUTION_COMPLETE.md) · [run-artifacts/EVOLUTION_COMPLETE.json](run-artifacts/EVOLUTION_COMPLETE.json)
 
-**Payments (2026-12-06):** Stripe Test Mode platform-fee billing shipped (Checkout + signed webhooks + configurable pricing). No escrow / Connect / project-budget collection. Live Mode gated (`LIVE_NOT_CONFIGURED` — Egypt eligibility blocker). Full report: [docs/PAYMENTS_IMPLEMENTATION_REPORT.md](docs/PAYMENTS_IMPLEMENTATION_REPORT.md).
+**Payments (2026-12-06):** Stripe Test Mode platform-fee billing shipped. **Buyer Submit-to-Ops is gated** on a verified project-linked Blinkera service fee paid via **in-app Payment Element** (PaymentIntent + webhook authority — not Hosted Checkout for this path). Fee = configurable % of project budget (Test seed 2% USD); budget itself is never collected. Org `/billing` Checkout remains for non-project fees. Legacy already-approved projects backfilled as `not_required_legacy` (no retro charge). Live Mode gated (`LIVE_NOT_CONFIGURED` — Egypt eligibility blocker). Full report: [docs/PAYMENTS_IMPLEMENTATION_REPORT.md](docs/PAYMENTS_IMPLEMENTATION_REPORT.md).
 
 **Layout note (2026-12-03):** workspace shared libraries moved from `packages/` → `shared/`. Historical mentions of `packages/auth|config|contracts|domain|worker` mean `shared/...`. Product pillars remain `frontend/`, `backend/`, `ai/`, `database/`.
 

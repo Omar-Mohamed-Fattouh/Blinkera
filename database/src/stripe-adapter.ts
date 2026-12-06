@@ -39,10 +39,10 @@ export function getStripeProviderPort(environment: Readonly<Record<string, strin
       if (!configured) {
         throw new Error('Stripe is not_configured.');
       }
-      if (input.method !== 'stripe_checkout') {
-        throw new Error('Only stripe_checkout is enabled for platform fees.');
+      if (input.method !== 'stripe_checkout' && input.method !== 'stripe_payment_element') {
+        throw new Error('Only stripe_checkout or stripe_payment_element are enabled for platform fees.');
       }
-      // Checkout Session is created in platform-billing with success/cancel URLs.
+      // Checkout Session / PaymentIntent are created in platform-billing.
       return {
         providerReference: `stripe_pending_${crypto.randomUUID()}`,
         status: 'CREATED' as PaymentStatus
@@ -108,6 +108,48 @@ export async function retrieveStripeCheckoutSession(
     return null;
   }
   return stripe.checkout.sessions.retrieve(sessionId);
+}
+
+export async function createStripePaymentIntent(input: {
+  amountMinor: number;
+  currency: string;
+  description: string;
+  customerEmail?: string | null;
+  metadata: Record<string, string>;
+  environment?: Readonly<Record<string, string | undefined>>;
+}): Promise<{ paymentIntentId: string; clientSecret: string } | { error: string }> {
+  const stripe = getStripeClient(input.environment);
+  if (!stripe) {
+    return { error: 'Stripe is not configured for Test Mode (or Live is not approved).' };
+  }
+  try {
+    const intent = await stripe.paymentIntents.create({
+      amount: input.amountMinor,
+      currency: input.currency.toLowerCase(),
+      description: input.description,
+      receipt_email: input.customerEmail || undefined,
+      automatic_payment_methods: { enabled: true },
+      metadata: input.metadata
+    });
+    if (!intent.client_secret) {
+      return { error: 'Stripe PaymentIntent did not return a client_secret.' };
+    }
+    return { paymentIntentId: intent.id, clientSecret: intent.client_secret };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Stripe PaymentIntent create failed.';
+    return { error: message };
+  }
+}
+
+export async function retrieveStripePaymentIntent(
+  paymentIntentId: string,
+  environment: Readonly<Record<string, string | undefined>> = process.env
+) {
+  const stripe = getStripeClient(environment);
+  if (!stripe) {
+    return null;
+  }
+  return stripe.paymentIntents.retrieve(paymentIntentId);
 }
 
 export function constructStripeWebhookEvent(

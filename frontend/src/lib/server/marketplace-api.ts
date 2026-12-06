@@ -2,7 +2,16 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { readMarketplaceApiBaseUrl } from '@blinkera/config/env';
-import { logServerError } from '@/lib/server/logger';
+import { isNetworkFetchFailure, logServerError, logServerFallback } from '@/lib/server/logger';
+
+/** Nest downtime is expected in local BFF-only mode — do not surface as console.error. */
+function logMarketplaceUnreachable(event: string, requestId: string, error: unknown): void {
+  if (isNetworkFetchFailure(error)) {
+    logServerFallback(event, requestId, error);
+    return;
+  }
+  logServerError(event, requestId, error);
+}
 
 const projectRowSchema = z.object({
   id: z.string().uuid(),
@@ -107,7 +116,7 @@ export async function listProjectsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.projects_unreachable', 'projects', error);
+    logMarketplaceUnreachable('marketplace_api.projects_unreachable', 'projects', error);
     return { status: 'unavailable' };
   }
 }
@@ -125,6 +134,9 @@ const projectDetailSchema = z.object({
     budget: z.string(),
     deadline: z.string(),
     status: z.string(),
+    buyerServiceFeeStatus: z.string().optional().default('required'),
+    buyerServiceFeePaidAt: z.string().nullable().optional().default(null),
+    buyerServiceFeeInvoiceId: z.string().uuid().nullable().optional().default(null),
     createdAt: z.string(),
     updatedAt: z.string()
   }),
@@ -192,6 +204,9 @@ export type MarketplaceProjectDetail = {
     budget: string;
     deadline: string;
     status: string;
+    buyerServiceFeeStatus: string;
+    buyerServiceFeePaidAt: Date | null;
+    buyerServiceFeeInvoiceId: string | null;
     createdAt: Date;
     updatedAt: Date;
   };
@@ -306,6 +321,11 @@ export async function getProjectViaMarketplaceApi(input: {
       organizationId: data.organizationId,
       project: {
         ...data.project,
+        buyerServiceFeeStatus: data.project.buyerServiceFeeStatus ?? 'required',
+        buyerServiceFeePaidAt: data.project.buyerServiceFeePaidAt
+          ? new Date(data.project.buyerServiceFeePaidAt)
+          : null,
+        buyerServiceFeeInvoiceId: data.project.buyerServiceFeeInvoiceId ?? null,
         createdAt: new Date(data.project.createdAt),
         updatedAt: new Date(data.project.updatedAt)
       },
@@ -327,7 +347,7 @@ export async function getProjectViaMarketplaceApi(input: {
       requirements: data.requirements
     };
   } catch (error) {
-    logServerError('marketplace_api.project_detail_unreachable', 'projects', error);
+    logMarketplaceUnreachable('marketplace_api.project_detail_unreachable', 'projects', error);
     return { status: 'unavailable' };
   }
 }
@@ -457,7 +477,7 @@ export async function listRecommendationsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.recommendations_unreachable', 'customer', error);
+    logMarketplaceUnreachable('marketplace_api.recommendations_unreachable', 'customer', error);
     return { status: 'unavailable' };
   }
 }
@@ -509,7 +529,7 @@ export async function listOpportunitiesViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.opportunities_unreachable', 'opportunities', error);
+    logMarketplaceUnreachable('marketplace_api.opportunities_unreachable', 'opportunities', error);
     return { status: 'unavailable' };
   }
 }
@@ -617,7 +637,7 @@ export async function getMatchedOpportunityViaMarketplaceApi(input: {
       }
     };
   } catch (error) {
-    logServerError('marketplace_api.opportunity_detail_unreachable', 'opportunities', error);
+    logMarketplaceUnreachable('marketplace_api.opportunity_detail_unreachable', 'opportunities', error);
     return { status: 'unavailable' };
   }
 }
@@ -820,7 +840,7 @@ export async function getOpsOverviewViaMarketplaceApi(input?: {
 
     return parsed.data;
   } catch (error) {
-    logServerError('marketplace_api.ops_overview_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_overview_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -875,7 +895,7 @@ export async function getOpsOpportunityViaMarketplaceApi(
 
     return parsed.data;
   } catch (error) {
-    logServerError('marketplace_api.ops_opportunity_detail_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_opportunity_detail_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -942,7 +962,7 @@ export async function listOpsOpportunitiesViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.ops_opportunities_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_opportunities_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1118,7 +1138,7 @@ export async function getOpsProposalViaMarketplaceApi(
 
     return parsed.data;
   } catch (error) {
-    logServerError('marketplace_api.ops_proposal_detail_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_proposal_detail_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1173,7 +1193,7 @@ export async function getOpsProposalNegotiationViaMarketplaceApi(
 
     return parsed.data;
   } catch (error) {
-    logServerError('marketplace_api.ops_proposal_negotiation_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_proposal_negotiation_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1240,7 +1260,7 @@ export async function listOpsProposalsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.ops_proposals_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_proposals_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1295,7 +1315,7 @@ export async function listProposalsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.proposals_unreachable', 'proposals', error);
+    logMarketplaceUnreachable('marketplace_api.proposals_unreachable', 'proposals', error);
     return { status: 'unavailable' };
   }
 }
@@ -1357,7 +1377,7 @@ export async function evaluateOpsProposalViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_proposal_evaluate_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_proposal_evaluate_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1419,7 +1439,7 @@ export async function openOpsNegotiationViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_negotiation_open_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_negotiation_open_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1480,7 +1500,7 @@ export async function postOpsNegotiationMessageViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_negotiation_post_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_negotiation_post_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1539,7 +1559,7 @@ export async function closeOpsNegotiationViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_negotiation_close_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_negotiation_close_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1602,7 +1622,7 @@ export async function createOpsAgreementDraftViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_agreement_draft_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_agreement_draft_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1661,7 +1681,7 @@ export async function recordOpsAgreementViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_agreement_record_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_agreement_record_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1717,7 +1737,7 @@ export async function shortlistOpsProposalViaMarketplaceApi(input: {
 
     return { status: 'ok', source: 'nest' };
   } catch (error) {
-    logServerError('marketplace_api.ops_proposal_shortlist_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_proposal_shortlist_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1820,7 +1840,7 @@ export async function prepareOpportunityViaMarketplaceApi(input: {
       opportunityId: parsed.data.opportunity.id
     };
   } catch (error) {
-    logServerError('marketplace_api.ops_opportunity_prepare_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_opportunity_prepare_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -1921,7 +1941,7 @@ export async function publishOpportunityViaMarketplaceApi(input: {
       opportunityId: parsed.data.opportunity.id
     };
   } catch (error) {
-    logServerError('marketplace_api.ops_opportunity_publish_unreachable', 'admin', error);
+    logMarketplaceUnreachable('marketplace_api.ops_opportunity_publish_unreachable', 'admin', error);
     return { status: 'unavailable' };
   }
 }
@@ -2018,7 +2038,7 @@ export async function createProjectViaMarketplaceApi(input: {
       projectId: parsed.data.project.id
     };
   } catch (error) {
-    logServerError('marketplace_api.project_create_unreachable', 'projects', error);
+    logMarketplaceUnreachable('marketplace_api.project_create_unreachable', 'projects', error);
     return { status: 'unavailable' };
   }
 }
@@ -2104,7 +2124,7 @@ export async function upsertProposalDraftViaMarketplaceApi(input: {
       proposalId: parsed.data.proposalId
     };
   } catch (error) {
-    logServerError('marketplace_api.proposal_upsert_unreachable', 'proposals', error);
+    logMarketplaceUnreachable('marketplace_api.proposal_upsert_unreachable', 'proposals', error);
     return { status: 'unavailable' };
   }
 }
@@ -2169,7 +2189,7 @@ export async function submitProposalViaMarketplaceApi(input: {
 
     return { status: 'submitted', source: 'nest', proposalId };
   } catch (error) {
-    logServerError('marketplace_api.proposal_submit_unreachable', 'proposals', error);
+    logMarketplaceUnreachable('marketplace_api.proposal_submit_unreachable', 'proposals', error);
     return { status: 'unavailable' };
   }
 }
@@ -2234,7 +2254,7 @@ export async function withdrawProposalViaMarketplaceApi(input: {
 
     return { status: 'withdrawn', source: 'nest', proposalId };
   } catch (error) {
-    logServerError('marketplace_api.proposal_withdraw_unreachable', 'proposals', error);
+    logMarketplaceUnreachable('marketplace_api.proposal_withdraw_unreachable', 'proposals', error);
     return { status: 'unavailable' };
   }
 }
@@ -2516,7 +2536,7 @@ export async function postProviderNegotiationViaMarketplaceApi(input: {
       messageId: payload.messageId
     };
   } catch (error) {
-    logServerError('marketplace_api.provider_negotiation_post_unreachable', 'proposals', error);
+    logMarketplaceUnreachable('marketplace_api.provider_negotiation_post_unreachable', 'proposals', error);
     return { status: 'unavailable' };
   }
 }
@@ -2592,7 +2612,7 @@ export async function listCustomerNegotiationsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.negotiations_unreachable', 'customer', error);
+    logMarketplaceUnreachable('marketplace_api.negotiations_unreachable', 'customer', error);
     return { status: 'unavailable' };
   }
 }
@@ -2737,7 +2757,7 @@ export async function postCustomerNegotiationViaMarketplaceApi(input: {
       messageId: payload.messageId
     };
   } catch (error) {
-    logServerError('marketplace_api.customer_negotiation_post_unreachable', 'customer', error);
+    logMarketplaceUnreachable('marketplace_api.customer_negotiation_post_unreachable', 'customer', error);
     return { status: 'unavailable' };
   }
 }
@@ -2788,7 +2808,7 @@ export async function getCustomerNegotiationViaMarketplaceApi(
 
     return parsed.data;
   } catch (error) {
-    logServerError('marketplace_api.negotiation_detail_unreachable', 'customer', error);
+    logMarketplaceUnreachable('marketplace_api.negotiation_detail_unreachable', 'customer', error);
     return { status: 'unavailable' };
   }
 }
@@ -2837,7 +2857,7 @@ export async function listCustomerAgreementsViaMarketplaceApi(input?: {
       rows: parsed.data.rows
     };
   } catch (error) {
-    logServerError('marketplace_api.agreements_unreachable', 'customer', error);
+    logMarketplaceUnreachable('marketplace_api.agreements_unreachable', 'customer', error);
     return { status: 'unavailable' };
   }
 }
@@ -2905,7 +2925,7 @@ export async function saveProviderProfileViaMarketplaceApi(input: {
       profileCompleteness: payload.profileCompleteness
     };
   } catch (error) {
-    logServerError('marketplace_api.provider_profile_save_unreachable', 'provider', error);
+    logMarketplaceUnreachable('marketplace_api.provider_profile_save_unreachable', 'provider', error);
     return { status: 'unavailable' };
   }
 }
@@ -2987,7 +3007,7 @@ export async function transitionProviderProfileViaMarketplaceApi(input: {
       withdrawnMatchCount: payload.withdrawnMatchCount ?? 0
     };
   } catch (error) {
-    logServerError('marketplace_api.provider_profile_transition_unreachable', 'provider', error);
+    logMarketplaceUnreachable('marketplace_api.provider_profile_transition_unreachable', 'provider', error);
     return { status: 'unavailable' };
   }
 }

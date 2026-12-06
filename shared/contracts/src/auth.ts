@@ -166,7 +166,7 @@ export function safeWorkspacePath(value: string | undefined): string | null {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
   const slug = '[a-z0-9]+(?:-[a-z0-9]+)*';
   const dynamicExact = new RegExp(
-    `^(?:/projects/${uuid}|/projects/${uuid}/edit|/admin/opportunities/${uuid}|/admin/proposals/${uuid}|/messages/${uuid}|/opportunities/${uuid}|/proposals/${uuid}|/negotiations/${uuid}|/agreements/${uuid}|/discover/${uuid}|/discover/${uuid}/blueprint|/support/${uuid}|/finance/policies/${uuid}|/transactions/${uuid}|/disputes/${uuid}|/providers/${slug})$`,
+    `^(?:/projects/${uuid}|/projects/${uuid}/edit|/projects/${uuid}/pay|/admin/opportunities/${uuid}|/admin/proposals/${uuid}|/messages/${uuid}|/opportunities/${uuid}|/proposals/${uuid}|/negotiations/${uuid}|/agreements/${uuid}|/discover/${uuid}|/discover/${uuid}/blueprint|/support/${uuid}|/finance/policies/${uuid}|/transactions/${uuid}|/disputes/${uuid}|/providers/${slug})$`,
     'i'
   );
   if (!search && dynamicExact.test(pathname)) {

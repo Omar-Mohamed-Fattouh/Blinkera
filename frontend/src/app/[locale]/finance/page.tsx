@@ -14,7 +14,11 @@ import {
 import { listCommerceTransactionsForFinance } from '@blinkera/database/commerce-transactions';
 import { listChatUnlockPoliciesForOps } from '@blinkera/database/conversations';
 import { listPaymentIntentsForFinance } from '@blinkera/database/payments';
-import { getFinanceStripeOverview } from '@blinkera/database/platform-billing';
+import {
+  getFinanceStripeOverview,
+  listLegacyUnpaidOpsProjects,
+  listPlatformPricingRulesForAdmin
+} from '@blinkera/database/platform-billing';
 import { listPayoutsForFinance } from '@blinkera/database/payouts';
 import { listReconciliationRecordsForFinance } from '@blinkera/database/reconciliation';
 import { DEMO_PROGRESSIVE_EGP_TIERS, calculateProgressiveCommission } from '@blinkera/domain/commerce';
@@ -37,6 +41,7 @@ import {
   transitionPayoutAction,
   upsertChatUnlockPolicyAction
 } from '@/lib/server/cfm-actions';
+import { upsertBuyerServiceFeeRuleAction } from '@/lib/server/platform-billing-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { requirePlatformFinanceWorkspace } from '@/lib/server/workspace-guard';
 
@@ -70,9 +75,15 @@ export default async function FinanceWorkspacePage({
   const reconciliation = await listReconciliationRecordsForFinance(db, { userId: access.userId, limit: 50 });
   const unlockPolicies = await listChatUnlockPoliciesForOps(db, { userId: access.userId });
   const stripeOverview = await getFinanceStripeOverview(db, { userId: access.userId });
+  const pricingRules = await listPlatformPricingRulesForAdmin(db, { userId: access.userId });
+  const legacyUnpaid = await listLegacyUnpaidOpsProjects(db, { userId: access.userId });
   const stripeMode = resolveStripeOperationalMode();
 
   const sample = calculateProgressiveCommission('500000.00', DEMO_PROGRESSIVE_EGP_TIERS, 'EGP');
+  const activeBuyerFee =
+    pricingRules.status === 'ok'
+      ? pricingRules.rows.find((row) => row.purpose === 'BUYER_SERVICE_FEE' && row.active)
+      : null;
 
   return (
     <DashboardShell
@@ -130,6 +141,123 @@ export default async function FinanceWorkspacePage({
           Open billing
         </Link>
       </p>
+
+      <section className="mt-6 dash-panel">
+        <h2>Buyer service fee pricing</h2>
+        <p className="muted">
+          Configure the percentage-based Blinkera buyer service fee. New versions deactivate prior active
+          rules. Never charge the project budget — only the quoted platform fee.
+        </p>
+        {activeBuyerFee ? (
+          <p>
+            Active: v{activeBuyerFee.version} · {activeBuyerFee.method} ·{' '}
+            {activeBuyerFee.percentageRate
+              ? `${activeBuyerFee.percentageRate}%`
+              : activeBuyerFee.fixedAmount ?? '—'}{' '}
+            · {activeBuyerFee.currency}
+          </p>
+        ) : (
+          <p className="muted">No active buyer service fee rule.</p>
+        )}
+        <form action={upsertBuyerServiceFeeRuleAction} className="journey-form mt-4">
+          <div className="field">
+            <label htmlFor="buyerFeeCurrency">Currency</label>
+            <input id="buyerFeeCurrency" name="currency" defaultValue={activeBuyerFee?.currency ?? 'USD'} maxLength={3} required />
+          </div>
+          <div className="field">
+            <label htmlFor="buyerFeeRate">Percentage rate</label>
+            <input
+              id="buyerFeeRate"
+              name="percentageRate"
+              defaultValue={activeBuyerFee?.percentageRate ?? '2.00'}
+              required
+              placeholder="2.00"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="buyerFeeMin">Minimum fee (optional)</label>
+            <input id="buyerFeeMin" name="minimumFee" defaultValue={activeBuyerFee?.minimumFee ?? ''} placeholder="10.00" />
+          </div>
+          <div className="field">
+            <label htmlFor="buyerFeeMax">Maximum fee (optional)</label>
+            <input id="buyerFeeMax" name="maximumFee" defaultValue={activeBuyerFee?.maximumFee ?? ''} placeholder="5000.00" />
+          </div>
+          <div className="field">
+            <label htmlFor="buyerFeeDesc">Description</label>
+            <input
+              id="buyerFeeDesc"
+              name="description"
+              defaultValue={activeBuyerFee?.description ?? ''}
+              placeholder="Blinkera buyer service fee…"
+            />
+          </div>
+          <button className="primary" type="submit">
+            Activate new pricing version
+          </button>
+        </form>
+        {pricingRules.status === 'ok' && pricingRules.rows.length > 0 ? (
+          <table className="data-table mt-4">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Purpose</th>
+                <th>Method</th>
+                <th>Rate / Fixed</th>
+                <th>Currency</th>
+                <th>Version</th>
+                <th>Active</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pricingRules.rows.slice(0, 20).map((row) => (
+                <tr key={row.id}>
+                  <td>{row.code}</td>
+                  <td>{row.purpose}</td>
+                  <td>{row.method}</td>
+                  <td>{row.percentageRate ?? row.fixedAmount ?? '—'}</td>
+                  <td>{row.currency}</td>
+                  <td>{row.version}</td>
+                  <td>{row.active ? 'yes' : 'no'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </section>
+
+      <section className="mt-6 dash-panel">
+        <h2>Legacy ops submissions (pre-payment gate)</h2>
+        <p className="muted">
+          Projects already submitted to Operations before the buyer service-fee gate. Not charged retroactively.
+          Review manually — do not auto-publish.
+        </p>
+        {legacyUnpaid.status === 'ok' && legacyUnpaid.rows.length > 0 ? (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Status</th>
+                <th>Budget</th>
+                <th>Fee status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {legacyUnpaid.rows.map((row) => (
+                <tr key={row.id}>
+                  <td>
+                    <Link href={`/ops?projectId=${row.id}`}>{row.name}</Link>
+                  </td>
+                  <td>{row.status}</td>
+                  <td>{row.budget || '—'}</td>
+                  <td>{row.buyerServiceFeeStatus}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">No legacy unpaid ops submissions.</p>
+        )}
+      </section>
 
       <section className="mt-6">
         <h2>{t('progressiveTitle')}</h2>

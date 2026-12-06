@@ -1,9 +1,26 @@
+import {
+  ArrowLeftIcon,
+  BanknotesIcon,
+  BeakerIcon,
+  ChartBarIcon,
+  CheckBadgeIcon,
+  ClipboardDocumentListIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  FolderIcon,
+  LightBulbIcon,
+  PencilSquareIcon,
+  SparklesIcon,
+  TicketIcon,
+  TrashIcon
+} from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listAiMemoryItems } from '@blinkera/database/ai-platform';
+import { projectHasVerifiedBuyerServiceFee } from '@blinkera/database/platform-billing';
 import { getProject } from '@blinkera/database/projects';
 import {
   buyerMustUseChangeRequestFlow,
@@ -248,6 +265,9 @@ export default async function ProjectPage({
   }
 
   const view: ProjectView = { ...result, statusLabel, source: resultSource };
+  const feeGateDb = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+  const feeGate = await projectHasVerifiedBuyerServiceFee(feeGateDb, view.project.id);
+  const serviceFeePaid = feeGate.paid;
   const transitions = nextProjectStatuses(view.statusLabel).filter(
     (status) => status !== 'submitted' && status !== 'active' && status !== 'draft'
   );
@@ -732,11 +752,15 @@ export default async function ProjectPage({
       ) : null}
 
       {view.statusLabel === 'awaiting_review' ? (
-        <section className="dash-action-banner">
+        <section className={`dash-action-banner ${serviceFeePaid ? '' : 'is-warn'}`}>
           <div>
             <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-            <h2 className="dash-action-title">{t('approveAnalysis')}</h2>
-            <p className="dash-action-copy">{t('approveHint')}</p>
+            <h2 className="dash-action-title">
+              {serviceFeePaid ? t('approveAnalysis') : t('payServiceFeeCta')}
+            </h2>
+            <p className="dash-action-copy">
+              {serviceFeePaid ? t('approveHint') : t('payServiceFeeHint')}
+            </p>
           </div>
           <div className="dash-action-buttons">
             {canEdit ? (
@@ -744,10 +768,16 @@ export default async function ProjectPage({
                 {t('editBrief')}
               </Link>
             ) : null}
-            <form action={approveAnalysisAction}>
-              <input type="hidden" name="projectId" value={view.project.id} />
-              <button className="primary" type="submit">{t('approveAnalysis')}</button>
-            </form>
+            {serviceFeePaid ? (
+              <form action={approveAnalysisAction}>
+                <input type="hidden" name="projectId" value={view.project.id} />
+                <button className="primary" type="submit">{t('approveAnalysis')}</button>
+              </form>
+            ) : (
+              <Link className="primary" href={`/projects/${view.project.id}/pay`}>
+                {t('payServiceFeeCta')}
+              </Link>
+            )}
           </div>
         </section>
       ) : null}
@@ -855,68 +885,97 @@ export default async function ProjectPage({
           </div>
           <div className="pw-header-actions">
             {canEdit ? (
-              <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
-                {t('editBrief')}
+              <Link className="pw-toolbar-btn" href={`/projects/${view.project.id}/edit`}>
+                <PencilSquareIcon className="pw-toolbar-icon" aria-hidden />
+                <span>{t('editBrief')}</span>
               </Link>
             ) : null}
             {canSubmit ? (
               <form action={submitProjectAnalysisAction}>
                 <input type="hidden" name="projectId" value={view.project.id} />
-                <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                <button className="pw-toolbar-btn is-primary" type="submit">
+                  <SparklesIcon className="pw-toolbar-icon" aria-hidden />
+                  <span>{t('submitAnalysis')}</span>
+                </button>
               </form>
             ) : null}
-            {view.statusLabel === 'awaiting_review' ? (
+            {view.statusLabel === 'awaiting_review' && serviceFeePaid ? (
               <form action={approveAnalysisAction}>
                 <input type="hidden" name="projectId" value={view.project.id} />
-                <button className="primary" type="submit">{t('approveAnalysis')}</button>
+                <button className="pw-toolbar-btn is-primary" type="submit">
+                  <CheckBadgeIcon className="pw-toolbar-icon" aria-hidden />
+                  <span>{t('approveAnalysis')}</span>
+                </button>
               </form>
             ) : null}
-            <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
-              {t('viewRecommendations')}
-            </Link>
+            {view.statusLabel === 'awaiting_review' && !serviceFeePaid ? (
+              <Link className="pw-toolbar-btn is-primary" href={`/projects/${view.project.id}/pay`}>
+                <BanknotesIcon className="pw-toolbar-icon" aria-hidden />
+                <span>{t('payServiceFeeCta')}</span>
+              </Link>
+            ) : null}
           </div>
         </header>
 
         <section className="pw-metrics" aria-label={t('status')}>
           <article className="pw-metric">
-            <span className="pw-metric-label">{t('status')}</span>
+            <div className="pw-metric-top">
+              <CheckBadgeIcon className="pw-metric-icon" aria-hidden />
+              <span className="pw-metric-label">{t('status')}</span>
+            </div>
             <strong>{projectStatusLabel(tLabels, view.statusLabel)}</strong>
             <span className="pw-metric-hint">{t(nextHintKey(view.statusLabel))}</span>
           </article>
           <article className="pw-metric">
-            <span className="pw-metric-label">{t('metricRequirements')}</span>
+            <div className="pw-metric-top">
+              <ClipboardDocumentListIcon className="pw-metric-icon" aria-hidden />
+              <span className="pw-metric-label">{t('metricRequirements')}</span>
+            </div>
             <strong>{requirements.length}</strong>
             <span className="pw-metric-hint">{t('metricRequirementsHint')}</span>
           </article>
           <article className="pw-metric">
-            <span className="pw-metric-label">{t('metricReview')}</span>
+            <div className="pw-metric-top">
+              <ExclamationTriangleIcon className="pw-metric-icon" aria-hidden />
+              <span className="pw-metric-label">{t('metricReview')}</span>
+            </div>
             <strong>{pendingCount}</strong>
             <span className="pw-metric-hint">{t('metricReviewHint')}</span>
           </article>
           <article className="pw-metric">
-            <span className="pw-metric-label">{t('informationCompleteness')}</span>
+            <div className="pw-metric-top">
+              <ChartBarIcon className="pw-metric-icon" aria-hidden />
+              <span className="pw-metric-label">{t('informationCompleteness')}</span>
+            </div>
             <strong>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</strong>
             <span className="pw-metric-hint">{t('completenessDisclaimerShort')}</span>
           </article>
         </section>
 
         {(canEdit || canSubmit) && view.statusLabel === 'draft' ? (
-          <section className="dash-action-banner">
-            <div>
-              <p className="dash-action-kicker">{t('nextStepLabel')}</p>
-              <h2 className="dash-action-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
-              <p className="dash-action-copy">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
+          <section className="pw-next-step">
+            <div className="pw-next-step-copy">
+              <SparklesIcon className="pw-next-step-icon" aria-hidden />
+              <div>
+                <p className="pw-next-step-kicker">{t('nextStepLabel')}</p>
+                <h2 className="pw-next-step-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
+                <p className="pw-next-step-body">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
+              </div>
             </div>
-            <div className="dash-action-buttons">
+            <div className="pw-header-actions">
               {canEdit ? (
-                <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
-                  {t('editBrief')}
+                <Link className="pw-toolbar-btn" href={`/projects/${view.project.id}/edit`}>
+                  <PencilSquareIcon className="pw-toolbar-icon" aria-hidden />
+                  <span>{t('editBrief')}</span>
                 </Link>
               ) : null}
               {canSubmit ? (
                 <form action={submitProjectAnalysisAction}>
                   <input type="hidden" name="projectId" value={view.project.id} />
-                  <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                  <button className="pw-toolbar-btn is-primary" type="submit">
+                    <SparklesIcon className="pw-toolbar-icon" aria-hidden />
+                    <span>{t('submitAnalysis')}</span>
+                  </button>
                 </form>
               ) : null}
             </div>
@@ -929,28 +988,37 @@ export default async function ProjectPage({
               ariaLabel={t('workspaceTabs')}
               initialTab={initialTab}
               tabs={[
-                { id: 'overview', label: t('tabOverview'), panel: overviewPanel },
+                {
+                  id: 'overview',
+                  label: t('tabOverview'),
+                  icon: <LightBulbIcon className="pw-tab-svg" aria-hidden />,
+                  panel: overviewPanel
+                },
                 {
                   id: 'requirements',
                   label: t('tabRequirements'),
+                  icon: <ClipboardDocumentListIcon className="pw-tab-svg" aria-hidden />,
                   badge: requirements.length || undefined,
                   panel: requirementsPanel
                 },
                 {
                   id: 'analysis',
                   label: t('tabAnalysis'),
+                  icon: <BeakerIcon className="pw-tab-svg" aria-hidden />,
                   badge: confirmedItems.length || undefined,
                   panel: analysisPanel
                 },
                 {
                   id: 'review',
                   label: t('tabReview'),
+                  icon: <CheckBadgeIcon className="pw-tab-svg" aria-hidden />,
                   badge: pendingCount || undefined,
                   panel: reviewPanel
                 },
                 {
                   id: 'documents',
                   label: t('tabDocuments'),
+                  icon: <FolderIcon className="pw-tab-svg" aria-hidden />,
                   badge: view.drafts.length || undefined,
                   panel: documentsPanel
                 }
@@ -961,9 +1029,9 @@ export default async function ProjectPage({
           <aside className="pw-aside" aria-label={t('asideTitle')}>
             <section className="pw-aside-card">
               <h2>{t('asideStatus')}</h2>
-              <p className={`pw-status is-${view.statusLabel === 'draft' ? 'warn' : 'ok'}`}>
+              <span className={`pw-status is-${view.statusLabel === 'draft' ? 'warn' : 'ok'}`}>
                 {projectStatusLabel(tLabels, view.statusLabel)}
-              </p>
+              </span>
               <p className="pw-muted">{t(nextHintKey(view.statusLabel))}</p>
             </section>
 
@@ -977,39 +1045,58 @@ export default async function ProjectPage({
 
             <section className="pw-aside-card">
               <h2>{t('asideActions')}</h2>
-              <div className="pw-aside-actions">
+              <div className="pw-action-list">
                 {canSubmit ? (
                   <form action={submitProjectAnalysisAction}>
                     <input type="hidden" name="projectId" value={view.project.id} />
-                    <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                    <button className="pw-action-item is-primary" type="submit">
+                      <SparklesIcon className="pw-action-icon" aria-hidden />
+                      <span>{t('submitAnalysis')}</span>
+                    </button>
                   </form>
                 ) : null}
-                {view.statusLabel === 'awaiting_review' ? (
+                {view.statusLabel === 'awaiting_review' && serviceFeePaid ? (
                   <form action={approveAnalysisAction}>
                     <input type="hidden" name="projectId" value={view.project.id} />
-                    <button className="primary" type="submit">{t('approveAnalysis')}</button>
+                    <button className="pw-action-item is-primary" type="submit">
+                      <CheckBadgeIcon className="pw-action-icon" aria-hidden />
+                      <span>{t('approveAnalysis')}</span>
+                    </button>
                   </form>
                 ) : null}
-                {canEdit ? (
-                  <Link className="button ghost" href={`/projects/${view.project.id}/edit`}>
-                    {t('editBrief')}
+                {view.statusLabel === 'awaiting_review' && !serviceFeePaid ? (
+                  <Link className="pw-action-item is-primary" href={`/projects/${view.project.id}/pay`}>
+                    <BanknotesIcon className="pw-action-icon" aria-hidden />
+                    <span>{t('payServiceFeeCta')}</span>
                   </Link>
                 ) : null}
-                <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
-                  {t('viewRecommendations')}
+                {canEdit ? (
+                  <Link className="pw-action-item" href={`/projects/${view.project.id}/edit`}>
+                    <PencilSquareIcon className="pw-action-icon" aria-hidden />
+                    <span>{t('editBrief')}</span>
+                  </Link>
+                ) : null}
+                <Link className="pw-action-item" href={`/recommendations?projectId=${view.project.id}`}>
+                  <LightBulbIcon className="pw-action-icon" aria-hidden />
+                  <span>{t('viewRecommendations')}</span>
                 </Link>
-                <Link className="button ghost" href={`/support/new?projectId=${view.project.id}`}>
-                  {t('supportTicket')}
+                <Link className="pw-action-item" href={`/support/new?projectId=${view.project.id}`}>
+                  <TicketIcon className="pw-action-icon" aria-hidden />
+                  <span>{t('supportTicket')}</span>
                 </Link>
                 {canDelete ? (
                   <form action={deleteProjectAction}>
                     <input type="hidden" name="projectId" value={view.project.id} />
-                    <button className="ghost pw-danger" type="submit">
-                      {t('deleteProject')}
+                    <button className="pw-action-item is-danger" type="submit">
+                      <TrashIcon className="pw-action-icon" aria-hidden />
+                      <span>{t('deleteProject')}</span>
                     </button>
                   </form>
                 ) : null}
-                <Link className="button ghost" href="/projects">{t('backToProjects')}</Link>
+                <Link className="pw-action-item" href="/projects">
+                  <ArrowLeftIcon className="pw-action-icon" aria-hidden />
+                  <span>{t('backToProjects')}</span>
+                </Link>
               </div>
             </section>
 
@@ -1017,15 +1104,24 @@ export default async function ProjectPage({
               <h2>{t('asideSnapshot')}</h2>
               <dl className="pw-aside-dl">
                 <div>
-                  <dt>{t('metricRequirements')}</dt>
+                  <dt>
+                    <ClipboardDocumentListIcon className="pw-aside-dl-icon" aria-hidden />
+                    {t('metricRequirements')}
+                  </dt>
                   <dd>{requirements.length}</dd>
                 </div>
                 <div>
-                  <dt>{t('completeness')}</dt>
+                  <dt>
+                    <ChartBarIcon className="pw-aside-dl-icon" aria-hidden />
+                    {t('completeness')}
+                  </dt>
                   <dd>{analysis ? `${analysis.analysis.completenessScore}%` : '—'}</dd>
                 </div>
                 <div>
-                  <dt>{t('attachedDrafts')}</dt>
+                  <dt>
+                    <DocumentTextIcon className="pw-aside-dl-icon" aria-hidden />
+                    {t('attachedDrafts')}
+                  </dt>
                   <dd>{view.drafts.length}</dd>
                 </div>
                 {suggestedCategory ? (

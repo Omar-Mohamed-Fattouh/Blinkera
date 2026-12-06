@@ -13,6 +13,7 @@ export type ProjectWorkspaceTab = {
   id: ProjectWorkspaceTabId;
   label: string;
   badge?: number;
+  icon?: ReactNode;
   panel: ReactNode;
 };
 
@@ -52,6 +53,7 @@ export function ProjectWorkspaceTabs({
               className={`pw-tab${selected ? ' is-active' : ''}`}
               onClick={() => setActive(tab.id)}
             >
+              {tab.icon ? <span className="pw-tab-icon" aria-hidden>{tab.icon}</span> : null}
               <span>{tab.label}</span>
               {typeof tab.badge === 'number' && tab.badge > 0 ? (
                 <span className="pw-tab-badge">{tab.badge}</span>

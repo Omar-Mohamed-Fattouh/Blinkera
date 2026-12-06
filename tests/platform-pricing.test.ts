@@ -128,4 +128,10 @@ describe('billing workspace paths', () => {
     expect(safeWorkspacePath('/billing/success')).toBe('/billing/success');
     expect(safeWorkspacePath('/billing/cancel')).toBe('/billing/cancel');
   });
+
+  it('allows project service-fee pay path', () => {
+    expect(
+      safeWorkspacePath('/projects/34b04b54-d3f1-466b-baa5-c39111eccf1f/pay')
+    ).toBe('/projects/34b04b54-d3f1-466b-baa5-c39111eccf1f/pay');
+  });
 });

@@ -267,6 +267,13 @@
       "when": 1796161058956,
       "tag": "0037_platform_stripe_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796162058956,
+      "tag": "0038_buyer_service_fee_gate",
+      "breakpoints": true
     }
   ]
 }

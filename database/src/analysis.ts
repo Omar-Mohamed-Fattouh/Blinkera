@@ -13,6 +13,7 @@ import {
   type ProjectRequirementRequiredness
 } from '@blinkera/domain/requirements';
 import { authorizeOrganizationAction } from './access';
+import { projectHasVerifiedBuyerServiceFee } from './platform-billing';
 import {
   categories,
   projectAnalyses,
@@ -395,6 +396,13 @@ export async function approveProjectAnalysis<
     permission: 'project:update', expectedKind: 'customer' });
   if (!membership) {
     return { status: 'forbidden' as const };
+  }
+
+  // Payment gate: verified Blinkera service fee required before Submit-to-Ops
+  // (except legacy projects backfilled as not_required_legacy).
+  const fee = await projectHasVerifiedBuyerServiceFee(db, input.projectId);
+  if (!fee.paid) {
+    return { status: 'payment_required' as const, reason: fee.reason };
   }
 
   return db.transaction(async (transaction) => {

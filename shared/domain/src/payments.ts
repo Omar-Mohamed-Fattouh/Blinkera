@@ -107,7 +107,7 @@ export const paymobStubCapabilities: PaymentProviderCapabilities = {
 
 export const stripeCapabilitiesBase: Omit<PaymentProviderCapabilities, 'configured'> = {
   providerId: 'stripe',
-  methods: ['stripe_checkout'],
+  methods: ['stripe_checkout', 'stripe_payment_element'],
   supportsSplit: false,
   supportsRefunds: true,
   supportsPayouts: false,
@@ -115,7 +115,8 @@ export const stripeCapabilitiesBase: Omit<PaymentProviderCapabilities, 'configur
     'Stripe collects Blinkera platform fees only — never Buyer↔Provider project funds.',
     'Stripe Connect / destination charges / provider payouts are out of scope.',
     'Egypt is not a Stripe-supported live country; live activation requires an eligible legal entity.',
-    'Checkout Session + webhook signature verification are required for fulfillment.'
+    'Project buyer service fees use in-app Payment Element + PaymentIntent webhooks.',
+    'Org-level /billing may still use Checkout Sessions for non-project fees.'
   ]
 };
 

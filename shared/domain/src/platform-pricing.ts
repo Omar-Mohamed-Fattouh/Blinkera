@@ -5,6 +5,29 @@ import {
 } from './commerce';
 import type { PlatformPaymentPurpose } from './payments';
 
+/**
+ * Extract a decimal-safe major-unit amount from free-text project budget.
+ * Fails closed when no unambiguous amount is present.
+ */
+export function parseProjectBudgetAmount(budgetText: string): string | { error: string } {
+  const trimmed = budgetText.trim();
+  if (!trimmed) {
+    return { error: 'Project budget is required to calculate the Blinkera service fee.' };
+  }
+  const match = trimmed.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
+  if (!match) {
+    return { error: 'Could not parse a numeric budget from the project budget field.' };
+  }
+  const normalized = normalizeMoneyAmount(match[1]);
+  if (!normalized) {
+    return { error: 'Parsed budget amount is not decimal-safe.' };
+  }
+  if (moneyToMinorUnits(normalized) === null || moneyToMinorUnits(normalized)! <= 0) {
+    return { error: 'Project budget must be greater than zero.' };
+  }
+  return normalized;
+}
+
 export const platformPricingMethods = [
   'FIXED_AMOUNT',
   'PERCENTAGE_OF_REFERENCE',

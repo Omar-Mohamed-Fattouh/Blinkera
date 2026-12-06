@@ -261,21 +261,24 @@ export default async function ProjectsPage({
                         <span className={`dash-status is-${tone}`}>
                           {projectStatusLabel(tLabels, project.status)}
                         </span>
-                        <h3 className="dash-feed-title">{project.name}</h3>
+                        <h3 className="dash-feed-title">
+                          <Link href={`/projects/${project.id}`} className="text-link">
+                            {project.name}
+                          </Link>
+                        </h3>
                         <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
                         <p className="dash-feed-meta">{nextActionMessage(project.status, t)}</p>
                       </div>
                       <div className="dash-feed-actions">
+                        <Link href={`/projects/${project.id}`} className="button primary">
+                          {t('openProject')}
+                        </Link>
                         {project.status === 'draft' ? (
                           <form action={submitProjectAnalysisAction}>
                             <input type="hidden" name="projectId" value={project.id} />
-                            <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                            <button className="ghost" type="submit">{t('submitAnalysis')}</button>
                           </form>
-                        ) : (
-                          <Link href={`/projects/${project.id}`} className="button primary">
-                            {t('openProject')}
-                          </Link>
-                        )}
+                        ) : null}
                       </div>
                     </li>
                   );
@@ -294,20 +297,19 @@ export default async function ProjectsPage({
               <h2 className="dash-side-card-title">{focusProject.name}</h2>
               <p className="dash-side-card-copy">{nextActionMessage(focusProject.status, t)}</p>
               <div className="dash-feed-actions mt-2">
+                <Link href={`/projects/${focusProject.id}`} className="button primary">
+                  {t('openProject')}
+                </Link>
                 {focusProject.status === 'draft' ? (
-                  <form action={submitProjectAnalysisAction}>
-                    <input type="hidden" name="projectId" value={focusProject.id} />
-                    <button className="primary" type="submit">{t('submitAnalysis')}</button>
-                  </form>
-                ) : (
-                  <Link href={`/projects/${focusProject.id}`} className="button primary">
-                    {t('openProject')}
-                  </Link>
-                )}
-                {focusProject.status === 'draft' ? (
-                  <Link href={`/projects/${focusProject.id}/edit`} className="button ghost">
-                    {t('editBrief')}
-                  </Link>
+                  <>
+                    <form action={submitProjectAnalysisAction}>
+                      <input type="hidden" name="projectId" value={focusProject.id} />
+                      <button className="ghost" type="submit">{t('submitAnalysis')}</button>
+                    </form>
+                    <Link href={`/projects/${focusProject.id}/edit`} className="button ghost">
+                      {t('editBrief')}
+                    </Link>
+                  </>
                 ) : null}
               </div>
             </section>

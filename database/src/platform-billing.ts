@@ -1,12 +1,18 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { readStripeEnvironment, resolveStripeOperationalMode } from '@blinkera/config/env';
 import { canTransitionPayment, type PlatformPaymentPurpose } from '@blinkera/domain/payments';
 import {
+  parseProjectBudgetAmount,
   quotePlatformPrice,
   type PlatformPricingMethod
 } from '@blinkera/domain/platform-pricing';
+import {
+  buyerServiceFeeAllowsOpsSubmit,
+  isBuyerServiceFeeStatus,
+  type BuyerServiceFeeStatus
+} from '@blinkera/domain/projects';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
 import {
@@ -14,12 +20,15 @@ import {
   paymentWebhookEvents,
   platformInvoiceLines,
   platformInvoices,
-  platformPricingRules
+  platformPricingRules,
+  projects
 } from './schema';
 import {
   constructStripeWebhookEvent,
   createStripeCheckoutSession,
-  retrieveStripeCheckoutSession
+  createStripePaymentIntent,
+  retrieveStripeCheckoutSession,
+  retrieveStripePaymentIntent
 } from './stripe-adapter';
 
 type Database<
@@ -55,6 +64,529 @@ export async function listActivePlatformPricingRules<
     )
     .orderBy(desc(platformPricingRules.version));
   return rows;
+}
+
+export async function listPlatformPricingRulesForAdmin<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: { userId: string }) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+  const rows = await db
+    .select()
+    .from(platformPricingRules)
+    .orderBy(desc(platformPricingRules.purpose), desc(platformPricingRules.version));
+  return { status: 'ok' as const, rows };
+}
+
+/**
+ * Create a new versioned buyer service fee rule and deactivate previous active versions of the same code.
+ */
+export async function upsertBuyerServiceFeePricingRule<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    currency: string;
+    percentageRate: string;
+    minimumFee?: string | null;
+    maximumFee?: string | null;
+    description?: string;
+    code?: string;
+  }
+) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:manage'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+
+  const currency = input.currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return { status: 'invalid' as const, reason: 'Currency must be a 3-letter ISO code.' };
+  }
+  const probe = quotePlatformPrice({
+    purpose: 'BUYER_SERVICE_FEE',
+    method: 'PERCENTAGE_OF_REFERENCE',
+    currency,
+    percentageRate: input.percentageRate,
+    minimumFee: input.minimumFee,
+    maximumFee: input.maximumFee,
+    referenceAmount: '10000.00'
+  });
+  if ('error' in probe) {
+    return { status: 'invalid' as const, reason: probe.error };
+  }
+
+  const code = (input.code ?? 'buyer_service_fee_default').trim() || 'buyer_service_fee_default';
+  const [latest] = await db
+    .select({ version: platformPricingRules.version })
+    .from(platformPricingRules)
+    .where(eq(platformPricingRules.code, code))
+    .orderBy(desc(platformPricingRules.version))
+    .limit(1);
+  const nextVersion = (latest?.version ?? 0) + 1;
+
+  await db
+    .update(platformPricingRules)
+    .set({ active: false, updatedAt: new Date() })
+    .where(
+      and(
+        eq(platformPricingRules.code, code),
+        eq(platformPricingRules.purpose, 'BUYER_SERVICE_FEE'),
+        eq(platformPricingRules.active, true)
+      )
+    );
+
+  const [created] = await db
+    .insert(platformPricingRules)
+    .values({
+      code,
+      purpose: 'BUYER_SERVICE_FEE',
+      method: 'PERCENTAGE_OF_REFERENCE',
+      currency,
+      percentageRate: input.percentageRate.trim(),
+      minimumFee: input.minimumFee?.trim() || null,
+      maximumFee: input.maximumFee?.trim() || null,
+      description:
+        input.description?.trim()
+        || 'Blinkera buyer service fee as a percentage of project budget. Not a project budget charge.',
+      active: true,
+      version: nextVersion,
+      createdByUserId: input.userId,
+      effectiveFrom: new Date()
+    })
+    .returning();
+
+  return { status: 'ok' as const, rule: created };
+}
+
+export async function quoteBuyerServiceFeeForProject<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; organizationId: string; projectId: string }
+) {
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:read',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(
+      and(eq(projects.id, input.projectId), eq(projects.organizationId, input.organizationId))
+    )
+    .limit(1);
+  if (!project) {
+    return { status: 'not_found' as const };
+  }
+
+  const budget = parseProjectBudgetAmount(project.budget);
+  if (typeof budget !== 'string') {
+    return { status: 'invalid' as const, reason: budget.error };
+  }
+
+  const [rule] = await db
+    .select()
+    .from(platformPricingRules)
+    .where(
+      and(
+        eq(platformPricingRules.active, true),
+        eq(platformPricingRules.purpose, 'BUYER_SERVICE_FEE')
+      )
+    )
+    .orderBy(desc(platformPricingRules.version))
+    .limit(1);
+  if (!rule) {
+    return { status: 'invalid' as const, reason: 'No active Blinkera buyer service fee pricing rule.' };
+  }
+
+  const quote = quotePlatformPrice({
+    purpose: 'BUYER_SERVICE_FEE',
+    method: rule.method as PlatformPricingMethod,
+    currency: rule.currency,
+    fixedAmount: rule.fixedAmount,
+    percentageRate: rule.percentageRate,
+    minimumFee: rule.minimumFee,
+    maximumFee: rule.maximumFee,
+    referenceAmount: budget
+  });
+  if ('error' in quote) {
+    return { status: 'invalid' as const, reason: quote.error };
+  }
+
+  const feeStatus = isBuyerServiceFeeStatus(project.buyerServiceFeeStatus)
+    ? project.buyerServiceFeeStatus
+    : 'required';
+
+  return {
+    status: 'ok' as const,
+    project: {
+      id: project.id,
+      name: project.name,
+      budgetText: project.budget,
+      budgetAmount: budget,
+      status: project.status,
+      buyerServiceFeeStatus: feeStatus as BuyerServiceFeeStatus,
+      buyerServiceFeePaidAt: project.buyerServiceFeePaidAt
+    },
+    rule: {
+      id: rule.id,
+      code: rule.code,
+      version: rule.version,
+      method: rule.method,
+      currency: rule.currency,
+      percentageRate: rule.percentageRate,
+      fixedAmount: rule.fixedAmount,
+      minimumFee: rule.minimumFee,
+      maximumFee: rule.maximumFee,
+      description: rule.description
+    },
+    quote,
+    taxTotal: '0.00',
+    totalDue: quote.amount,
+    allowsOpsSubmit: buyerServiceFeeAllowsOpsSubmit(feeStatus)
+  };
+}
+
+export async function projectHasVerifiedBuyerServiceFee<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, projectId: string) {
+  const [project] = await db
+    .select({
+      id: projects.id,
+      budget: projects.budget,
+      buyerServiceFeeStatus: projects.buyerServiceFeeStatus,
+      buyerServiceFeeInvoiceId: projects.buyerServiceFeeInvoiceId
+    })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  if (!project) {
+    return { paid: false as const, reason: 'not_found' as const };
+  }
+  if (project.buyerServiceFeeStatus === 'not_required_legacy') {
+    return { paid: true as const, reason: 'legacy' as const };
+  }
+  if (project.buyerServiceFeeStatus !== 'paid' || !project.buyerServiceFeeInvoiceId) {
+    return { paid: false as const, reason: 'unpaid' as const };
+  }
+
+  const [invoice] = await db
+    .select()
+    .from(platformInvoices)
+    .where(
+      and(
+        eq(platformInvoices.id, project.buyerServiceFeeInvoiceId),
+        eq(platformInvoices.projectId, projectId),
+        eq(platformInvoices.purpose, 'BUYER_SERVICE_FEE'),
+        eq(platformInvoices.status, 'paid')
+      )
+    )
+    .limit(1);
+  if (!invoice) {
+    return { paid: false as const, reason: 'invoice_missing' as const };
+  }
+
+  const [intent] = await db
+    .select()
+    .from(paymentIntents)
+    .where(
+      and(
+        eq(paymentIntents.platformInvoiceId, invoice.id),
+        eq(paymentIntents.projectId, projectId),
+        eq(paymentIntents.status, 'SUCCEEDED')
+      )
+    )
+    .limit(1);
+  if (!intent) {
+    return { paid: false as const, reason: 'intent_unpaid' as const };
+  }
+
+  const currentBudget = parseProjectBudgetAmount(project.budget);
+  if (typeof currentBudget === 'string' && invoice.referenceAmount && invoice.referenceAmount !== currentBudget) {
+    return { paid: false as const, reason: 'budget_changed' as const };
+  }
+
+  return { paid: true as const, reason: 'verified' as const, invoice, intent };
+}
+
+export async function createBuyerServiceFeePaymentIntent<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: {
+    userId: string;
+    organizationId: string;
+    projectId: string;
+    customerEmail?: string | null;
+    confirmed: boolean;
+  }
+) {
+  if (!input.confirmed) {
+    return { status: 'invalid' as const, reason: 'Buyer must confirm the fee breakdown before payment.' };
+  }
+
+  const mode = resolveStripeOperationalMode();
+  if (mode === 'disabled') {
+    return {
+      status: 'invalid' as const,
+      reason: 'Stripe Test Mode is not configured. Add STRIPE_SECRET_KEY=sk_test_… locally.'
+    };
+  }
+
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'project:update',
+    expectedKind: 'customer'
+  });
+  if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+
+  const quoted = await quoteBuyerServiceFeeForProject(db, input);
+  if (quoted.status !== 'ok') {
+    return quoted;
+  }
+  if (quoted.allowsOpsSubmit && quoted.project.buyerServiceFeeStatus === 'paid') {
+    return { status: 'invalid' as const, reason: 'Buyer service fee is already paid for this project.' };
+  }
+
+  // Void open unpaid project invoices when budget/rule snapshot would differ.
+  const openInvoices = await db
+    .select()
+    .from(platformInvoices)
+    .where(
+      and(
+        eq(platformInvoices.projectId, input.projectId),
+        eq(platformInvoices.purpose, 'BUYER_SERVICE_FEE'),
+        inArray(platformInvoices.status, ['draft', 'issued'])
+      )
+    );
+  for (const open of openInvoices) {
+    const stale =
+      open.referenceAmount !== quoted.project.budgetAmount
+      || open.pricingRuleId !== quoted.rule.id
+      || open.total !== quoted.totalDue;
+    if (stale) {
+      await db
+        .update(platformInvoices)
+        .set({ status: 'void', updatedAt: new Date() })
+        .where(eq(platformInvoices.id, open.id));
+      await db
+        .update(paymentIntents)
+        .set({
+          status: 'CANCELLED',
+          failureReason: 'Superseded by new fee quote',
+          updatedAt: new Date()
+        })
+        .where(
+          and(
+            eq(paymentIntents.platformInvoiceId, open.id),
+            inArray(paymentIntents.status, ['CREATED', 'PENDING', 'REQUIRES_ACTION', 'PROCESSING'])
+          )
+        );
+    } else {
+      // Reuse existing pending Stripe PaymentIntent if still open.
+      const [existingIntent] = await db
+        .select()
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.platformInvoiceId, open.id),
+            eq(paymentIntents.method, 'stripe_payment_element'),
+            inArray(paymentIntents.status, ['CREATED', 'PENDING', 'REQUIRES_ACTION'])
+          )
+        )
+        .orderBy(desc(paymentIntents.createdAt))
+        .limit(1);
+      if (existingIntent?.providerReference) {
+        const stripePi = await retrieveStripePaymentIntent(existingIntent.providerReference);
+        if (stripePi?.client_secret && (stripePi.status === 'requires_payment_method' || stripePi.status === 'requires_confirmation' || stripePi.status === 'requires_action')) {
+          return {
+            status: 'ok' as const,
+            clientSecret: stripePi.client_secret,
+            payment: existingIntent,
+            invoice: open,
+            quote: quoted.quote,
+            publishableKey: readStripeEnvironment().STRIPE_PUBLISHABLE_KEY ?? null
+          };
+        }
+      }
+    }
+  }
+
+  const invoiceNo = invoiceNumber();
+  const [invoice] = await db
+    .insert(platformInvoices)
+    .values({
+      invoiceNumber: invoiceNo,
+      organizationId: input.organizationId,
+      payerUserId: input.userId,
+      projectId: input.projectId,
+      purpose: 'BUYER_SERVICE_FEE',
+      status: 'issued',
+      currency: quoted.quote.currency,
+      subtotal: quoted.quote.amount,
+      taxTotal: quoted.taxTotal,
+      total: quoted.totalDue,
+      referenceAmount: quoted.project.budgetAmount,
+      pricingRuleId: quoted.rule.id,
+      pricingSnapshotJson: JSON.stringify({
+        ...quoted.quote.snapshot,
+        projectId: input.projectId,
+        projectName: quoted.project.name,
+        budgetText: quoted.project.budgetText,
+        pricingRuleVersion: quoted.rule.version
+      }),
+      description:
+        quoted.rule.description
+        || 'Blinkera service fee for analysis, planning, requirements structuring, and qualified provider discovery.',
+      issuedAt: new Date(),
+      dueAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    })
+    .returning();
+
+  await db.insert(platformInvoiceLines).values({
+    invoiceId: invoice.id,
+    description: invoice.description,
+    quantity: 1,
+    unitAmount: quoted.quote.amount,
+    lineTotal: quoted.quote.amount
+  });
+
+  const reference = publicPaymentReference();
+  const [intent] = await db
+    .insert(paymentIntents)
+    .values({
+      platformInvoiceId: invoice.id,
+      projectId: input.projectId,
+      payerOrganizationId: input.organizationId,
+      purpose: 'BUYER_SERVICE_FEE',
+      publicReference: reference,
+      providerId: 'stripe',
+      amount: quoted.quote.amount,
+      currency: quoted.quote.currency,
+      method: 'stripe_payment_element',
+      status: 'CREATED',
+      pricingSnapshotJson: invoice.pricingSnapshotJson,
+      createdByUserId: input.userId
+    })
+    .returning();
+
+  const stripePi = await createStripePaymentIntent({
+    amountMinor: quoted.quote.amountMinor,
+    currency: quoted.quote.currency,
+    description: invoice.description,
+    customerEmail: input.customerEmail,
+    metadata: {
+      blinkera_payment_intent_id: intent.id,
+      blinkera_invoice_id: invoice.id,
+      blinkera_public_reference: reference,
+      blinkera_purpose: 'BUYER_SERVICE_FEE',
+      blinkera_organization_id: input.organizationId,
+      blinkera_project_id: input.projectId
+    }
+  });
+
+  if ('error' in stripePi) {
+    await db
+      .update(paymentIntents)
+      .set({ status: 'FAILED', failureReason: stripePi.error, updatedAt: new Date() })
+      .where(eq(paymentIntents.id, intent.id));
+    await db
+      .update(projects)
+      .set({ buyerServiceFeeStatus: 'failed', updatedAt: new Date() })
+      .where(eq(projects.id, input.projectId));
+    return { status: 'invalid' as const, reason: stripePi.error };
+  }
+
+  const [updated] = await db
+    .update(paymentIntents)
+    .set({
+      providerReference: stripePi.paymentIntentId,
+      status: 'PENDING',
+      updatedAt: new Date()
+    })
+    .where(eq(paymentIntents.id, intent.id))
+    .returning();
+
+  await db
+    .update(projects)
+    .set({
+      buyerServiceFeeStatus: 'pending',
+      buyerServiceFeeInvoiceId: invoice.id,
+      updatedAt: new Date()
+    })
+    .where(eq(projects.id, input.projectId));
+
+  return {
+    status: 'ok' as const,
+    clientSecret: stripePi.clientSecret,
+    payment: updated,
+    invoice,
+    quote: quoted.quote,
+    publishableKey: readStripeEnvironment().STRIPE_PUBLISHABLE_KEY ?? null
+  };
+}
+
+export async function listLegacyUnpaidOpsProjects<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: { userId: string }) {
+  const staff = await authorizePlatformAction(db, {
+    userId: input.userId,
+    permission: 'commerce:read'
+  });
+  if (!staff) {
+    return { status: 'forbidden' as const };
+  }
+  const rows = await db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      organizationId: projects.organizationId,
+      status: projects.status,
+      budget: projects.budget,
+      buyerServiceFeeStatus: projects.buyerServiceFeeStatus,
+      updatedAt: projects.updatedAt
+    })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.buyerServiceFeeStatus, 'not_required_legacy'),
+        inArray(projects.status, ['approved', 'active', 'completed'])
+      )
+    )
+    .orderBy(desc(projects.updatedAt))
+    .limit(100);
+  return { status: 'ok' as const, rows };
 }
 
 export async function createPlatformFeeCheckout<
@@ -371,16 +903,71 @@ async function markPlatformPaymentSucceeded<
       .where(eq(platformInvoices.id, intent.platformInvoiceId));
   }
 
+  // Unlock Submit-to-Ops when this is a project-linked buyer service fee.
+  if (intent.projectId && intent.purpose === 'BUYER_SERVICE_FEE' && intent.platformInvoiceId) {
+    await db
+      .update(projects)
+      .set({
+        buyerServiceFeeStatus: 'paid',
+        buyerServiceFeePaidAt: new Date(),
+        buyerServiceFeeInvoiceId: intent.platformInvoiceId,
+        updatedAt: new Date()
+      })
+      .where(eq(projects.id, intent.projectId));
+  }
+
   // Platform fee receipts are authoritative on payment_intents + platform_invoices.
   // Agreement-scoped financial_ledger_entries remain for deal commission records only.
 
+  const href = intent.projectId ? `/projects/${intent.projectId}` : '/billing';
   await createOrganizationNotifications(db, {
     organizationId: intent.payerOrganizationId,
     kind: 'payment_updated',
     title: 'Platform payment received',
     body: `Blinkera received your platform fee (${intent.amount} ${intent.currency}). This is not a project budget payment.`,
-    href: '/billing'
+    href
   }).catch(() => undefined);
+
+  return { status: 'ok' as const, intent: updated, duplicate: false };
+}
+
+async function markPlatformPaymentFailed<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  intentId: string,
+  reason: string
+) {
+  const [intent] = await db
+    .select()
+    .from(paymentIntents)
+    .where(eq(paymentIntents.id, intentId))
+    .limit(1);
+  if (!intent) {
+    return { status: 'not_found' as const };
+  }
+  if (intent.status === 'SUCCEEDED' || intent.status === 'FAILED' || intent.status === 'CANCELLED') {
+    return { status: 'ok' as const, intent, duplicate: true };
+  }
+
+  const [updated] = await db
+    .update(paymentIntents)
+    .set({
+      status: 'FAILED',
+      failureReason: reason,
+      updatedAt: new Date()
+    })
+    .where(eq(paymentIntents.id, intent.id))
+    .returning();
+
+  if (intent.projectId && intent.purpose === 'BUYER_SERVICE_FEE') {
+    await db
+      .update(projects)
+      .set({ buyerServiceFeeStatus: 'failed', updatedAt: new Date() })
+      .where(eq(projects.id, intent.projectId));
+  }
 
   return { status: 'ok' as const, intent: updated, duplicate: false };
 }
@@ -483,15 +1070,64 @@ export async function processStripeWebhookEvent<
     const intentId = session.metadata?.blinkera_payment_intent_id ?? session.client_reference_id;
     if (intentId) {
       paymentIntentId = intentId;
-      await db
-        .update(paymentIntents)
-        .set({
-          status: 'FAILED',
-          failureReason: 'Stripe async payment failed',
-          updatedAt: new Date()
-        })
-        .where(eq(paymentIntents.id, intentId));
+      await markPlatformPaymentFailed(db, intentId, 'Stripe async payment failed');
       outcome = 'failed';
+    }
+  } else if (event.type === 'payment_intent.succeeded') {
+    const pi = event.data.object as {
+      id: string;
+      metadata?: Record<string, string>;
+      status?: string;
+    };
+    const intentId = pi.metadata?.blinkera_payment_intent_id ?? null;
+    if (intentId) {
+      paymentIntentId = intentId;
+      const latest = await retrieveStripePaymentIntent(pi.id);
+      if (latest?.status === 'succeeded' || pi.status === 'succeeded') {
+        const result = await markPlatformPaymentSucceeded(db, intentId, pi.id);
+        outcome = result.status === 'ok' ? (result.duplicate ? 'already_succeeded' : 'succeeded') : result.status;
+      } else {
+        outcome = 'not_paid_yet';
+      }
+    } else {
+      // Fallback: look up by Stripe PI id stored as provider_reference.
+      const [byProvider] = await db
+        .select({ id: paymentIntents.id })
+        .from(paymentIntents)
+        .where(eq(paymentIntents.providerReference, pi.id))
+        .limit(1);
+      if (byProvider) {
+        paymentIntentId = byProvider.id;
+        const result = await markPlatformPaymentSucceeded(db, byProvider.id, pi.id);
+        outcome = result.status === 'ok' ? (result.duplicate ? 'already_succeeded' : 'succeeded') : result.status;
+      }
+    }
+  } else if (
+    event.type === 'payment_intent.payment_failed'
+    || event.type === 'payment_intent.canceled'
+  ) {
+    const pi = event.data.object as {
+      id: string;
+      metadata?: Record<string, string>;
+      last_payment_error?: { message?: string } | null;
+    };
+    const intentId = pi.metadata?.blinkera_payment_intent_id
+      ?? (
+        await db
+          .select({ id: paymentIntents.id })
+          .from(paymentIntents)
+          .where(eq(paymentIntents.providerReference, pi.id))
+          .limit(1)
+      )[0]?.id
+      ?? null;
+    if (intentId) {
+      paymentIntentId = intentId;
+      const reason =
+        event.type === 'payment_intent.canceled'
+          ? 'Stripe PaymentIntent canceled'
+          : pi.last_payment_error?.message || 'Stripe PaymentIntent payment failed';
+      await markPlatformPaymentFailed(db, intentId, reason);
+      outcome = event.type === 'payment_intent.canceled' ? 'canceled' : 'failed';
     }
   }
 

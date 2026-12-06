@@ -12,6 +12,25 @@ export const projectStatuses = [
 
 export type ProjectStatus = (typeof projectStatuses)[number];
 
+/** Separate from project.status — entitlement for Submit-to-Ops after Blinkera service fee. */
+export const buyerServiceFeeStatuses = [
+  'not_required_legacy',
+  'required',
+  'pending',
+  'paid',
+  'failed',
+  'refunded'
+] as const;
+export type BuyerServiceFeeStatus = (typeof buyerServiceFeeStatuses)[number];
+
+export function isBuyerServiceFeeStatus(value: string): value is BuyerServiceFeeStatus {
+  return (buyerServiceFeeStatuses as readonly string[]).includes(value);
+}
+
+export function buyerServiceFeeAllowsOpsSubmit(status: BuyerServiceFeeStatus | string | null | undefined): boolean {
+  return status === 'paid' || status === 'not_required_legacy';
+}
+
 const projectTransitions: Record<ProjectStatus, readonly ProjectStatus[]> = {
   draft: ['submitted', 'cancelled'],
   submitted: ['under_analysis', 'cancelled'],

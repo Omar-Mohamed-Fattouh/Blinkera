@@ -491,11 +491,19 @@ export const projects = pgTable('projects', {
   budget: varchar('budget', { length: 1000 }).notNull().default(''),
   deadline: varchar('deadline', { length: 1000 }).notNull().default(''),
   status: varchar('status', { length: 32 }).notNull().default('draft'),
+  buyerServiceFeeStatus: varchar('buyer_service_fee_status', { length: 32 }).notNull().default('required'),
+  buyerServiceFeePaidAt: timestamp('buyer_service_fee_paid_at', { withTimezone: true }),
+  buyerServiceFeeInvoiceId: uuid('buyer_service_fee_invoice_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('projects_organization_created_idx').on(table.organizationId, table.createdAt),
-  check('projects_status_check', sql`${table.status} in (${projectStatusSql})`)
+  index('projects_buyer_service_fee_status_idx').on(table.buyerServiceFeeStatus),
+  check('projects_status_check', sql`${table.status} in (${projectStatusSql})`),
+  check(
+    'projects_buyer_service_fee_status_check',
+    sql`${table.buyerServiceFeeStatus} in ('not_required_legacy', 'required', 'pending', 'paid', 'failed', 'refunded')`
+  )
 ]);
 
 export const projectEvents = pgTable('project_events', {
@@ -1316,12 +1324,14 @@ export const platformInvoices = pgTable('platform_invoices', {
   invoiceNumber: varchar('invoice_number', { length: 40 }).notNull(),
   organizationId: text('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
   payerUserId: text('payer_user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
   purpose: varchar('purpose', { length: 64 }).notNull(),
   status: varchar('status', { length: 32 }).notNull().default('draft'),
   currency: varchar('currency', { length: 3 }).notNull(),
   subtotal: varchar('subtotal', { length: 32 }).notNull(),
   taxTotal: varchar('tax_total', { length: 32 }).notNull().default('0.00'),
   total: varchar('total', { length: 32 }).notNull(),
+  referenceAmount: varchar('reference_amount', { length: 32 }),
   pricingRuleId: uuid('pricing_rule_id').references(() => platformPricingRules.id, { onDelete: 'set null' }),
   pricingSnapshotJson: text('pricing_snapshot_json').notNull(),
   description: varchar('description', { length: 1000 }).notNull().default(''),
@@ -1333,6 +1343,7 @@ export const platformInvoices = pgTable('platform_invoices', {
 }, (table) => [
   unique('platform_invoices_number_unique').on(table.invoiceNumber),
   index('platform_invoices_org_status_idx').on(table.organizationId, table.status),
+  index('platform_invoices_project_idx').on(table.projectId),
   check('platform_invoices_purpose_check', sql`${table.purpose} in (${platformPaymentPurposeSql})`),
   check('platform_invoices_status_check', sql`${table.status} in ('draft', 'issued', 'paid', 'void', 'refunded', 'partially_refunded')`)
 ]);
@@ -1354,6 +1365,7 @@ export const paymentIntents = pgTable('payment_intents', {
   commerceTransactionId: uuid('commerce_transaction_id').references(() => commerceTransactions.id, { onDelete: 'restrict' }),
   milestoneId: uuid('milestone_id').references(() => transactionMilestones.id, { onDelete: 'restrict' }),
   platformInvoiceId: uuid('platform_invoice_id').references(() => platformInvoices.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
   payerOrganizationId: text('payer_organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
   purpose: varchar('purpose', { length: 64 }),
   publicReference: varchar('public_reference', { length: 40 }),
@@ -1373,6 +1385,7 @@ export const paymentIntents = pgTable('payment_intents', {
 }, (table) => [
   index('payment_intents_tx_status_idx').on(table.commerceTransactionId, table.status),
   index('payment_intents_invoice_idx').on(table.platformInvoiceId),
+  index('payment_intents_project_idx').on(table.projectId),
   index('payment_intents_checkout_session_idx').on(table.checkoutSessionId),
   unique('payment_intents_public_reference_unique').on(table.publicReference),
   check('payment_intents_status_check', sql`${table.status} in (${paymentStatusSql})`),

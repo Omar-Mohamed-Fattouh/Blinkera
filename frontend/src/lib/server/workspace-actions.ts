@@ -416,6 +416,11 @@ export async function approveAnalysisAction(formData: FormData) {
     if (result.status === 'not_found') {
       await redirectWithMessage(path, 'error', 'flash.analysisApproveMissing');
     }
+    if (result.status === 'payment_required') {
+      await redirectLocalized(
+        `${path}/pay?error=${encodeURIComponent('Pay the Blinkera service fee before sending this project to Operations.')}`
+      );
+    }
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.analysisApproveInvalid');
     }

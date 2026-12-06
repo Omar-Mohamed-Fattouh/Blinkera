@@ -98,13 +98,33 @@ describe('ProjectsService', () => {
         budget: 'EGP 100000',
         deadline: 'Q2',
         status: 'draft',
+        buyerServiceFeeStatus: 'required',
+        buyerServiceFeePaidAt: null,
+        buyerServiceFeeInvoiceId: null,
         createdAt,
         updatedAt
       },
       drafts: [],
       unassignedDrafts: [{ id: 'draft-1', customerObjective: 'Unassigned brief' }],
       latestAnalysis: null,
-      requirements: []
+      requirements: [{
+        id: 'req-1',
+        title: 'Clothing Design',
+        description: 'Design package',
+        categorySlug: 'apparel-design',
+        priority: 'must',
+        origin: 'ai',
+        confidence: 80,
+        reason: 'Core to brief',
+        status: 'suggested',
+        requiredness: 'required',
+        missingInformation: '',
+        buyerDecision: 'confirmed',
+        clarificationQuestion: null,
+        clarificationAnswer: null,
+        opportunityId: null,
+        opportunityStatus: null
+      }]
     });
 
     await expect(service.getForActiveOrganization({
@@ -124,13 +144,33 @@ describe('ProjectsService', () => {
         budget: 'EGP 100000',
         deadline: 'Q2',
         status: 'draft',
+        buyerServiceFeeStatus: 'required',
+        buyerServiceFeePaidAt: null,
+        buyerServiceFeeInvoiceId: null,
         createdAt: createdAt.toISOString(),
         updatedAt: updatedAt.toISOString()
       },
       drafts: [],
       unassignedDrafts: [{ id: 'draft-1', customerObjective: 'Unassigned brief' }],
       latestAnalysis: null,
-      requirements: []
+      requirements: [{
+        id: 'req-1',
+        title: 'Clothing Design',
+        description: 'Design package',
+        categorySlug: 'apparel-design',
+        priority: 'must',
+        origin: 'ai',
+        confidence: 80,
+        reason: 'Core to brief',
+        status: 'suggested',
+        requiredness: 'required',
+        missingInformation: '',
+        buyerDecision: 'confirmed',
+        clarificationQuestion: null,
+        clarificationAnswer: null,
+        opportunityId: null,
+        opportunityStatus: null
+      }]
     });
   });
 

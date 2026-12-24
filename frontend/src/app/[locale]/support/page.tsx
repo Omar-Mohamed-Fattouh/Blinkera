@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { listSupportTicketsForOrganization, listTicketCategories } from '@blinkera/database/support-tickets';
+import { listSupportTicketsForOrganization } from '@blinkera/database/support-tickets';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { Link } from '@/i18n/navigation';
@@ -28,11 +28,8 @@ export default async function SupportCenterPage({
     await redirectLocalized('/login?next=%2Fsupport');
     throw new Error('Unauthenticated');
   }
+  // Without a company yet the page still renders, with no tickets to show.
   const active = await readActiveOrganization();
-  if (active.status !== 'ready') {
-    await redirectLocalized('/account');
-    throw new Error('No org');
-  }
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/account');
@@ -40,11 +37,29 @@ export default async function SupportCenterPage({
   }
 
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-  const tickets = await listSupportTicketsForOrganization(db, {
-    userId: access.userId,
-    organizationId: active.organizationId
-  });
-  const categories = await listTicketCategories(db);
+  const tickets = active.status === 'ready'
+    ? await listSupportTicketsForOrganization(db, {
+        userId: access.userId,
+        organizationId: active.organizationId
+      })
+    : { status: 'ok' as const, rows: [] };
+
+  const statusKeys: Record<string, string> = {
+    OPEN: 'statusOpen',
+    ASSIGNED: 'statusAssigned',
+    IN_PROGRESS: 'statusInProgress',
+    WAITING_FOR_CUSTOMER: 'statusWaitingForCustomer',
+    ESCALATED: 'statusEscalated',
+    RESOLVED: 'statusResolved',
+    CLOSED: 'statusClosed',
+    REOPENED: 'statusReopened'
+  };
+  const priorityKeys: Record<string, string> = {
+    LOW: 'priorityLow',
+    NORMAL: 'priorityNormal',
+    HIGH: 'priorityHigh',
+    URGENT: 'priorityUrgent'
+  };
 
   return (
     <DashboardShell
@@ -64,17 +79,22 @@ export default async function SupportCenterPage({
         <p className="muted">{t('emptyTickets')}</p>
       ) : (
         <ul className="stack-list">
-          {tickets.rows.map((ticket) => (
-            <li key={ticket.id}>
-              <Link href={`/support/${ticket.id}`} className="text-link">
-                {ticket.title}
-              </Link>
-              <span className="muted"> — {ticket.status} · {ticket.priority}</span>
-            </li>
-          ))}
+          {tickets.rows.map((ticket) => {
+            const sKey = statusKeys[ticket.status];
+            const pKey = priorityKeys[ticket.priority];
+            const statusText = sKey && t.has(sKey) ? t(sKey) : ticket.status;
+            const priorityText = pKey && t.has(pKey) ? t(pKey) : ticket.priority;
+            return (
+              <li key={ticket.id}>
+                <Link href={`/support/${ticket.id}`} className="text-link">
+                  {ticket.title}
+                </Link>
+                <span className="muted"> — {statusText} · {priorityText}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
-      <p className="muted mt-6">{categories.length} categories configured.</p>
     </DashboardShell>
   );
 }

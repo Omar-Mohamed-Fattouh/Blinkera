@@ -1,11 +1,10 @@
 'use client';
 
-import { BellIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { BellIcon } from '@heroicons/react/24/outline';
 import { Link } from '@/i18n/navigation';
 import { AccountMenu } from '@/components/AccountMenu';
 
 export function DashTopbarTools({
-  searchLabel,
   notificationsLabel,
   unreadNotificationCount,
   organizationName,
@@ -13,7 +12,6 @@ export function DashTopbarTools({
   userEmail,
   userImage
 }: {
-  searchLabel: string;
   notificationsLabel: string;
   unreadNotificationCount: number;
   organizationName?: string | null;
@@ -23,21 +21,6 @@ export function DashTopbarTools({
 }) {
   return (
     <div className="dash-topbar-tools">
-      <label className="dash-topbar-search">
-        <MagnifyingGlassIcon className="dash-topbar-search-icon" aria-hidden />
-        <span className="sr-only">{searchLabel}</span>
-        <input
-          type="search"
-          name="dash-search"
-          placeholder={searchLabel}
-          autoComplete="off"
-          readOnly
-          tabIndex={-1}
-        />
-        <kbd className="dash-topbar-search-kbd" aria-hidden>
-          ⌘K
-        </kbd>
-      </label>
       <Link
         href="/notifications"
         className="dash-topbar-icon-btn"

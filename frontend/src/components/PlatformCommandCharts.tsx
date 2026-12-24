@@ -42,8 +42,8 @@ export function PlatformCommandCharts({
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={funnel} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                <YAxis width={36} allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Bar dataKey="value" fill="#0f766e" radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -66,7 +66,7 @@ export function PlatformCommandCharts({
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  outerRadius={90}
+                  outerRadius="72%"
                   label
                 >
                   {organizationMix.map((entry, index) => (

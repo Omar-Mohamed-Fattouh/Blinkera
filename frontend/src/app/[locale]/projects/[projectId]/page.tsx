@@ -19,9 +19,14 @@ import { notFound, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
+import { getDiscoverySessionByProjectId } from '@blinkera/database/ai-discovery';
 import { listAiMemoryItems } from '@blinkera/database/ai-platform';
-import { projectHasVerifiedBuyerServiceFee } from '@blinkera/database/platform-billing';
+import {
+  projectHasVerifiedBuyerServiceFee,
+  reconcileBuyerServiceFeeFromStripe
+} from '@blinkera/database/platform-billing';
 import { getProject } from '@blinkera/database/projects';
+import { generateBusinessInsights } from '@blinkera/domain/discovery-intelligence';
 import {
   buyerMustUseChangeRequestFlow,
   canDeleteProject,
@@ -46,6 +51,10 @@ import {
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ExpandableText } from '@/components/project-workspace/ExpandableText';
+import {
+  ProjectBriefSnapshot,
+  type ProjectBriefSnapshotLabels
+} from '@/components/project-workspace/ProjectBriefSnapshot';
 import {
   previewLine,
   shortProjectId,
@@ -174,6 +183,7 @@ export default async function ProjectPage({
   setRequestLocale(locale);
   const t = await getTranslations('Projects');
   const tLabels = await getTranslations('MarketplaceLabels');
+  const tDiscovery = await getTranslations('ConversationalDiscovery');
   const query = await searchParams;
   if (!z.uuid().safeParse(projectId).success) {
     notFound();
@@ -266,8 +276,24 @@ export default async function ProjectPage({
 
   const view: ProjectView = { ...result, statusLabel, source: resultSource };
   const feeGateDb = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-  const feeGate = await projectHasVerifiedBuyerServiceFee(feeGateDb, view.project.id);
+  // Webhooks may not reach local/dev servers; reconcile a pending fee directly with Stripe.
+  await reconcileBuyerServiceFeeFromStripe(feeGateDb, view.project.id);
+  const [feeGate, linkedDiscoveryResult] = await Promise.all([
+    projectHasVerifiedBuyerServiceFee(feeGateDb, view.project.id),
+    getDiscoverySessionByProjectId(feeGateDb, {
+      projectId: view.project.id,
+      userId: access.userId
+    })
+  ]);
   const serviceFeePaid = feeGate.paid;
+  const linkedDiscovery = linkedDiscoveryResult.status === 'ok' ? linkedDiscoveryResult : null;
+  const discoveryInsights = linkedDiscovery
+    ? generateBusinessInsights(linkedDiscovery.brief, linkedDiscovery.metrics, locale)
+    : [];
+  const discoveryCriteria = linkedDiscovery
+    ? linkedDiscovery.brief.dynamicAttributes.filter((attr) => !attr.notApplicable)
+    : [];
+  const isAr = locale === 'ar';
   const transitions = nextProjectStatuses(view.statusLabel).filter(
     (status) => status !== 'submitted' && status !== 'active' && status !== 'draft'
   );
@@ -353,6 +379,51 @@ export default async function ProjectPage({
           ? 'requirements'
           : 'overview';
 
+  const briefSnapshotLabels: ProjectBriefSnapshotLabels | null = linkedDiscovery
+    ? {
+        title: t('briefSnapshotTitle'),
+        readOnlyNote: t('briefSnapshotNote'),
+        filledCount: t('briefSnapshotFilled'),
+        emptyField: tDiscovery('emptyField'),
+        sections: {
+          overview: tDiscovery('sections.overview'),
+          productOrService: tDiscovery('sections.productOrService'),
+          budgetAndResources: tDiscovery('sections.budgetAndResources'),
+          executionRequirements: tDiscovery('sections.executionRequirements'),
+          timeline: tDiscovery('sections.timeline'),
+          additionalInfo: tDiscovery('sections.additionalInfo')
+        },
+        fields: {
+          objective: tDiscovery('fields.objective'),
+          businessType: tDiscovery('fields.businessType'),
+          industry: tDiscovery('fields.industry'),
+          targetMarket: tDiscovery('fields.targetMarket'),
+          location: tDiscovery('fields.location'),
+          description: tDiscovery('fields.description'),
+          categories: tDiscovery('fields.categories'),
+          technicalSpecs: tDiscovery('fields.technicalSpecs'),
+          qualityExpectations: tDiscovery('fields.qualityExpectations'),
+          customization: tDiscovery('fields.customization'),
+          estimatedBudget: tDiscovery('fields.estimatedBudget'),
+          availableResources: tDiscovery('fields.availableResources'),
+          budgetAllocation: tDiscovery('fields.budgetAllocation'),
+          financialConstraints: tDiscovery('fields.financialConstraints'),
+          requiredServices: tDiscovery('fields.requiredServices'),
+          requiredSuppliers: tDiscovery('fields.requiredSuppliers'),
+          productionRequirements: tDiscovery('fields.productionRequirements'),
+          operationalRequirements: tDiscovery('fields.operationalRequirements'),
+          dependencies: tDiscovery('fields.dependencies'),
+          expectedLaunchDate: tDiscovery('fields.expectedLaunchDate'),
+          deliveryDates: tDiscovery('fields.deliveryDates'),
+          milestones: tDiscovery('fields.milestones'),
+          preferences: tDiscovery('fields.preferences'),
+          constraints: tDiscovery('fields.constraints'),
+          risks: tDiscovery('fields.risks'),
+          unresolvedDecisions: tDiscovery('fields.unresolvedDecisions')
+        }
+      }
+    : null;
+
   const overviewPanel = (
     <div className="pw-stack">
       <section className="pw-block">
@@ -395,6 +466,86 @@ export default async function ProjectPage({
             </div>
           ) : null}
         </section>
+      ) : null}
+
+      {linkedDiscovery?.brief.consultantState?.consultantAdvice ? (
+        <section className="rounded-2xl border border-[#cfe7d8] bg-[#f7fbf9] px-5 py-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#154d2e]">
+            <SparklesIcon className="h-4 w-4" aria-hidden />
+            <span>{isAr ? 'ملخص نصيحة المستشار' : 'Consultant note'}</span>
+          </div>
+          <p className="m-0 mt-1.5 text-sm leading-relaxed text-slate-700" dir="auto">
+            {linkedDiscovery.brief.consultantState.consultantAdvice}
+          </p>
+        </section>
+      ) : null}
+
+      {discoveryCriteria.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="m-0 text-sm font-semibold text-slate-900">
+              {isAr ? 'المعايير الخاصة بمشروعك' : 'Project-specific criteria'}
+            </h2>
+            <span className="text-xs text-slate-400">
+              {discoveryCriteria.length} {isAr ? 'معيار' : 'items'}
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 border-y border-slate-100">
+            {discoveryCriteria.map((attr) => (
+              <div key={attr.key} className="py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-slate-800" dir="auto">{attr.label}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                    {attr.status}
+                  </span>
+                </div>
+                <p className="m-0 mt-1 text-sm text-slate-600" dir="auto">
+                  {attr.value.trim() || (
+                    <span className="italic text-slate-400">{isAr ? 'غير محدد بعد' : 'Not provided yet'}</span>
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {discoveryInsights.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="m-0 text-sm font-semibold text-slate-900">
+            {isAr ? 'ملاحظات ذكاء الأعمال' : 'Business intelligence & insights'} ({discoveryInsights.length})
+          </h2>
+          <div className="space-y-2.5">
+            {discoveryInsights.map((ins) => (
+              <div key={ins.id} className="rounded-2xl border border-slate-200/80 bg-white p-4">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      ins.severity === 'critical'
+                        ? 'bg-rose-500'
+                        : ins.severity === 'high'
+                          ? 'bg-amber-500'
+                          : 'bg-sky-500'
+                    }`}
+                  />
+                  <span className="text-xs font-semibold text-slate-900" dir="auto">{ins.title}</span>
+                </div>
+                <p className="m-0 mt-1 text-xs leading-relaxed text-slate-600" dir="auto">
+                  {ins.explanation}
+                </p>
+                {ins.recommendedAction ? (
+                  <p className="m-0 mt-2 text-xs text-[#154d2e]" dir="auto">
+                    {ins.recommendedAction}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {linkedDiscovery && briefSnapshotLabels ? (
+        <ProjectBriefSnapshot brief={linkedDiscovery.brief} labels={briefSnapshotLabels} />
       ) : null}
 
       <section className="pw-block is-soft">
@@ -440,7 +591,10 @@ export default async function ProjectPage({
           <h2>{t('projectPackHeading')}</h2>
           <p className="pw-muted">{t('projectPackCopy')}</p>
         </div>
-        <Link className="button ghost" href={`/recommendations?projectId=${view.project.id}`}>
+        <Link
+          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 no-underline transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+          href={`/recommendations?projectId=${view.project.id}`}
+        >
           {t('openRecommendations')}
         </Link>
       </div>
@@ -867,6 +1021,11 @@ export default async function ProjectPage({
           </p>
         ) : null}
 
+        <Link className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 no-underline transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900" href="/projects">
+          <ArrowLeftIcon className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden />
+          <span>{t('backToProjects')}</span>
+        </Link>
+
         <header className="pw-header">
           <div className="pw-header-main">
             <div className="pw-header-kicker">
@@ -884,6 +1043,18 @@ export default async function ProjectPage({
             <p className="pw-lede">{t('detailLedeSimple')}</p>
           </div>
           <div className="pw-header-actions">
+            {linkedDiscovery ? (
+              <Link className="pw-toolbar-btn" href={`/discover/${linkedDiscovery.session.id}`}>
+                <SparklesIcon className="pw-toolbar-icon" aria-hidden />
+                <span>{isAr ? 'فتح الشات' : 'AI Chat'}</span>
+              </Link>
+            ) : null}
+            {linkedDiscovery?.hasBlueprint ? (
+              <Link className="pw-toolbar-btn" href={`/discover/${linkedDiscovery.session.id}/blueprint`}>
+                <DocumentTextIcon className="pw-toolbar-icon" aria-hidden />
+                <span>{isAr ? 'الـ Blueprint' : 'Blueprint'}</span>
+              </Link>
+            ) : null}
             {canEdit ? (
               <Link className="pw-toolbar-btn" href={`/projects/${view.project.id}/edit`}>
                 <PencilSquareIcon className="pw-toolbar-icon" aria-hidden />
@@ -951,36 +1122,6 @@ export default async function ProjectPage({
             <span className="pw-metric-hint">{t('completenessDisclaimerShort')}</span>
           </article>
         </section>
-
-        {(canEdit || canSubmit) && view.statusLabel === 'draft' ? (
-          <section className="pw-next-step">
-            <div className="pw-next-step-copy">
-              <SparklesIcon className="pw-next-step-icon" aria-hidden />
-              <div>
-                <p className="pw-next-step-kicker">{t('nextStepLabel')}</p>
-                <h2 className="pw-next-step-title">{canSubmit ? t('submitTitle') : t('editBannerTitle')}</h2>
-                <p className="pw-next-step-body">{canSubmit ? t('submitHintSimple') : t('editBannerCopy')}</p>
-              </div>
-            </div>
-            <div className="pw-header-actions">
-              {canEdit ? (
-                <Link className="pw-toolbar-btn" href={`/projects/${view.project.id}/edit`}>
-                  <PencilSquareIcon className="pw-toolbar-icon" aria-hidden />
-                  <span>{t('editBrief')}</span>
-                </Link>
-              ) : null}
-              {canSubmit ? (
-                <form action={submitProjectAnalysisAction}>
-                  <input type="hidden" name="projectId" value={view.project.id} />
-                  <button className="pw-toolbar-btn is-primary" type="submit">
-                    <SparklesIcon className="pw-toolbar-icon" aria-hidden />
-                    <span>{t('submitAnalysis')}</span>
-                  </button>
-                </form>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
 
         <div className="pw-layout">
           <div className="pw-main">

@@ -1,21 +1,22 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { listUserNotifications } from '@blinkera/database/notifications';
+import {
+  ensureUserOnboardingNotifications,
+  listUserNotifications,
+  type NotificationViewCounts
+} from '@blinkera/database/notifications';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
-import { Link } from '@/i18n/navigation';
-import { notificationBody, notificationTitle } from '@/lib/i18n/notification-copy';
 import {
-  markAllNotificationsReadAction,
-  markNotificationReadAction
-} from '@/lib/server/notification-actions';
-import { resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
+  NotificationsCenter,
+  type SerializedNotification
+} from '@/components/notifications/NotificationsCenter';
+import { notificationBody, notificationTitle } from '@/lib/i18n/notification-copy';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
-import { listUserOrganizations } from '@blinkera/database/access';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -44,87 +45,67 @@ export default async function NotificationsPage({
     throw new Error('Account unavailable.');
   }
 
-  let rows: Awaited<ReturnType<typeof listUserNotifications>>['rows'] = [];
-  let unreadCount = 0;
+  let initialRows: SerializedNotification[] = [];
+  let initialCounts: NotificationViewCounts = {
+    inbox: 0,
+    unread: 0,
+    saved: 0,
+    snoozed: 0,
+    archived: 0
+  };
   let unavailable = false;
+
   try {
+    const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    if (!identity.organizationId) {
+      await ensureUserOnboardingNotifications(db, { userId: access.userId, locale }).catch(() => undefined);
+    }
     const result = await listUserNotifications(
-      getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-      { userId: access.userId, limit: 50 }
+      db,
+      { userId: access.userId, limit: 100, view: 'inbox' }
     );
-    rows = result.rows;
-    unreadCount = result.unreadCount;
+    initialCounts = result.counts;
+    initialRows = result.rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      title: notificationTitle(t, row.kind, row.title),
+      body: notificationBody(t, row.kind, row.body),
+      href: row.href,
+      priority: row.priority,
+      actorName: row.actorName,
+      actorAvatarUrl: row.actorAvatarUrl,
+      readAt: row.readAt ? row.readAt.toISOString() : null,
+      archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+      snoozedUntil: row.snoozedUntil ? row.snoozedUntil.toISOString() : null,
+      pinnedAt: row.pinnedAt ? row.pinnedAt.toISOString() : null,
+      groupKey: row.groupKey,
+      metadata: row.metadata,
+      createdAt: row.createdAt.toISOString()
+    }));
   } catch (error) {
     logServerError('notifications.list_failed', 'account', error);
     unavailable = true;
   }
 
-  let shellArea: 'hub' | 'ops' | 'customer' | 'provider' = 'hub';
-  let staffMode: 'ops' | 'ceo' | 'finance' | 'support' | undefined;
-  try {
-    const orgs = await listUserOrganizations(
-      getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-      { userId: access.userId }
-    );
-    const platform = orgs.find((org) => org.kind === 'platform');
-    if (platform) {
-      shellArea = 'ops';
-      staffMode = resolvePlatformStaffNavMode(platform.role);
-    } else if (orgs.some((org) => org.kind === 'provider')) {
-      shellArea = 'provider';
-    } else if (orgs.some((org) => org.kind === 'customer')) {
-      shellArea = 'customer';
-    }
-  } catch {
-    shellArea = 'hub';
-  }
-
   return (
     <DashboardShell
-      area={shellArea}
-      staffMode={staffMode}
+      area={identity.workspaceArea}
+      staffMode={identity.staffMode}
       title={t('title')}
       lede={t('lede')}
       userName={identity.userName}
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {unavailable ? <p className="error auth-alert" role="alert">{t('unavailable')}</p> : null}
-      {rows.length === 0 ? (
-        <section className="dash-panel">
-          <p className="m-0 text-muted">{t('empty')}</p>
-        </section>
-      ) : (
-        <section className="dash-panel">
-          {unreadCount > 0 ? (
-            <form action={markAllNotificationsReadAction} className="mb-3">
-              <button className="ghost" type="submit">{t('markAllRead')}</button>
-            </form>
-          ) : null}
-          <ul className="dash-member-list">
-            {rows.map((notification) => (
-              <li key={notification.id}>
-                <strong>{notificationTitle(t, notification.kind, notification.title)}</strong>
-                <span>{notification.readAt ? t('read') : t('unread')}</span>
-                <div className="mt-1">
-                  {notificationBody(t, notification.kind, notification.body)}
-                </div>
-                <div className="actions mt-2">
-                  <Link href={notification.href} className="button ghost">{t('open')}</Link>
-                  {!notification.readAt ? (
-                    <form action={markNotificationReadAction}>
-                      <input type="hidden" name="notificationId" value={notification.id} />
-                      <button className="ghost" type="submit">{t('markRead')}</button>
-                    </form>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <NotificationsCenter
+        initialRows={initialRows}
+        initialCounts={initialCounts}
+        locale={locale}
+        unavailable={unavailable}
+      />
     </DashboardShell>
   );
 }

@@ -1,13 +1,19 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  FolderPlusIcon,
+  PlusIcon,
+  SparklesIcon,
+  StarIcon
+} from '@heroicons/react/24/outline';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listProjects } from '@blinkera/database/projects';
 import { listCustomerRecommendations } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashJourneyRail, type DashJourneyStep } from '@/components/DashJourneyRail';
-import { DashStatCard } from '@/components/DashStatCard';
 import { DashboardShell } from '@/components/DashboardShell';
-import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import { projectStatusLabel } from '@/lib/i18n/marketplace-labels';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -19,6 +25,8 @@ import {
 } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { submitProjectAnalysisAction } from '@/lib/server/workspace-actions';
+
+class NoCompanyYet extends Error {}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -103,15 +111,13 @@ export default async function ProjectsPage({
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
-  if (access.status !== 'ready') {
-    return <WorkspaceNotice title={t('title')} status={access.status} area="customer" />;
-  }
-
   let projects: Array<{ id: string; name: string; objective: string; status: string }> = [];
   let recommendationCount = 0;
   let unavailable = false;
-  let projectsSource: 'nest' | 'bff' | null = null;
   try {
+    if (access.status !== 'ready') {
+      throw new NoCompanyYet();
+    }
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
     const [apiProjects, nestRecommendations] = await Promise.all([
       listProjectsViaMarketplaceApi({ limit: 50 }),
@@ -120,7 +126,6 @@ export default async function ProjectsPage({
 
     if (apiProjects.status === 'ok') {
       projects = apiProjects.rows;
-      projectsSource = 'nest';
     } else if (apiProjects.status === 'forbidden') {
       unavailable = true;
     } else {
@@ -132,7 +137,6 @@ export default async function ProjectsPage({
       });
       if (result.status === 'ok') {
         projects = result.rows;
-        projectsSource = 'bff';
       } else {
         unavailable = true;
       }
@@ -151,8 +155,12 @@ export default async function ProjectsPage({
       }
     }
   } catch (error) {
-    logServerError('project.list_failed', 'projects', error);
-    unavailable = true;
+    if (error instanceof NoCompanyYet) {
+      projects = [];
+    } else {
+      logServerError('project.list_failed', 'projects', error);
+      unavailable = true;
+    }
   }
 
   const attention = projects.filter((project) =>
@@ -173,6 +181,7 @@ export default async function ProjectsPage({
     throw new Error('Unauthenticated.');
   }
 
+  const isAr = locale === 'ar';
   const journeySteps = journeyStepsForProjects(projects, t);
 
   return (
@@ -180,118 +189,203 @@ export default async function ProjectsPage({
       area="customer"
       title={t('title')}
       lede={t('lede')}
+      hero={false}
+      pageHead={false}
       userName={identity.userName}
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
     >
-      <FormMessage error={query.error} notice={query.notice} />
-      {unavailable ? <p className="error auth-alert" role="alert">{t('listUnavailable')}</p> : null}
-      {projectsSource === 'nest' ? (
-        <p className="muted" role="status">{t('loadedViaApi')}</p>
-      ) : projectsSource === 'bff' ? (
-        <p className="muted" role="status">{t('loadedViaBff')}</p>
-      ) : null}
-      {recommendationCount > 0 ? (
-        <p className="auth-notice" role="status">
-          {t('recsReady', { count: recommendationCount })}{' '}
-          <Link href="/recommendations" className="text-link">{t('viewRecs')}</Link>
-        </p>
-      ) : null}
+      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-6 py-2">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-100 pb-5">
+          <div>
+            <h1 className="m-0 text-[1.65rem] font-semibold tracking-[-0.025em] text-slate-900">
+              {t('title')}
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">{t('lede')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/projects/new"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              <PlusIcon className="h-4 w-4 text-slate-500" />
+              <span>{t('createLink')}</span>
+            </Link>
+            <Link
+              href="/discover"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#18442e] px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#123523]"
+            >
+              <SparklesIcon className="h-4 w-4" />
+              <span>{isAr ? 'ابدأ مع AI Discovery' : 'Start with AI Discovery'}</span>
+            </Link>
+          </div>
+        </header>
 
-      <section className="dash-metrics">
-        <DashStatCard label={t('metricActive')} value={activeCount} />
-        <DashStatCard label={t('metricAttention')} value={attention.length} />
-        <DashStatCard label={t('metricRecs')} value={recommendationCount} />
-        <div className="dash-metric-card flex items-center justify-center">
-          <Link href="/projects/new" className="button primary w-full justify-center">
-            {t('createLink')}
-          </Link>
-        </div>
-      </section>
+        <FormMessage error={query.error} notice={query.notice} />
+        {unavailable ? <p className="error auth-alert" role="alert">{t('listUnavailable')}</p> : null}
+        {recommendationCount > 0 ? (
+          <p className="auth-notice" role="status">
+            {t('recsReady', { count: recommendationCount })}{' '}
+            <Link href="/recommendations" className="text-link">{t('viewRecs')}</Link>
+          </p>
+        ) : null}
 
-      <div className="dash-layout-split">
-        <div className="dash-layout-main">
-          {draftNeedingSubmit ? (
-            <section className="dash-next-strip">
-              <div>
-                <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
-                <h2 className="dash-next-strip-title">{t('submitTitle')}</h2>
-                <p className="dash-next-strip-copy">
-                  {draftNeedingSubmit.name} — {t('submitHintSimple')}
-                </p>
-              </div>
-              <div className="dash-feed-actions">
-                <form action={submitProjectAnalysisAction}>
-                  <input type="hidden" name="projectId" value={draftNeedingSubmit.id} />
-                  <button className="primary" type="submit">{t('submitAnalysis')}</button>
-                </form>
-              </div>
-            </section>
-          ) : null}
+        <section className="grid gap-3.5 sm:grid-cols-3">
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div>
+              <p className="text-xs font-medium text-slate-500">{t('metricActive')}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{activeCount}</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <CheckCircleIcon className="h-5 w-5" />
+            </span>
+          </div>
 
-          {projects.length === 0 ? (
-            <section className="dash-next-strip">
-              <div>
-                <p className="dash-next-strip-kicker">{t('journeyKicker')}</p>
-                <h2 className="dash-next-strip-title">{t('empty')}</h2>
-                <p className="dash-next-strip-copy">{t('emptyNext')}</p>
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div>
+              <p className="text-xs font-medium text-slate-500">{t('metricAttention')}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{attention.length}</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <ClockIcon className="h-5 w-5" />
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div>
+              <p className="text-xs font-medium text-slate-500">{t('metricRecs')}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{recommendationCount}</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+              <StarIcon className="h-5 w-5" />
+            </span>
+          </div>
+        </section>
+
+        {projects.length === 0 ? (
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+            <div className="flex flex-col items-center px-6 py-12 text-center">
+              <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eff7f2] text-[#18442e] ring-1 ring-[#cfe7d8]">
+                <FolderPlusIcon className="h-6 w-6" />
+              </span>
+              <h2 className="m-0 text-lg font-semibold text-slate-900">{t('empty')}</h2>
+              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">
+                {t('emptyNext')}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/discover"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#18442e] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#123523]"
+                >
+                  <SparklesIcon className="h-4 w-4" />
+                  <span>{isAr ? 'ابدأ محادثة مع AI Discovery' : 'Start with AI Discovery'}</span>
+                </Link>
+                <Link
+                  href="/projects/new"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                >
+                  <PlusIcon className="h-4 w-4 text-slate-500" />
+                  <span>{t('createLink')}</span>
+                </Link>
               </div>
-              <div className="dash-feed-actions">
-                <Link href="/projects/new" className="button primary">{t('createLink')}</Link>
-              </div>
-            </section>
-          ) : (
-            <section className="dash-section">
-              <div className="dash-section-head">
-                <h2>{t('title')}</h2>
-                <p>{t('listHint')}</p>
-              </div>
-              <ul className="dash-feed">
-                {projects.map((project) => {
-                  const tone =
-                    project.status === 'draft' || project.status === 'awaiting_review'
-                      ? 'warn'
-                      : project.status === 'approved' || project.status === 'active'
-                        ? 'ok'
-                        : 'neutral';
-                  return (
-                    <li key={project.id} className="dash-feed-item">
-                      <div>
-                        <span className={`dash-status is-${tone}`}>
-                          {projectStatusLabel(tLabels, project.status)}
-                        </span>
-                        <h3 className="dash-feed-title">
-                          <Link href={`/projects/${project.id}`} className="text-link">
-                            {project.name}
+            </div>
+
+            <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+              <p className="mb-3 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                {t('journeyKicker')}
+              </p>
+              <ol className="flex flex-wrap items-center justify-center gap-2">
+                {journeySteps.map((step, idx) => (
+                  <li key={step.id} className="flex items-center gap-2">
+                    <span
+                      className={
+                        step.state === 'current'
+                          ? 'inline-flex items-center gap-1.5 rounded-full bg-[#eff7f2] px-3 py-1 text-xs font-semibold text-[#154d2e] ring-1 ring-[#cfe7d8]'
+                          : 'inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200/80'
+                      }
+                    >
+                      <span className="text-[10px] opacity-60">{idx + 1}</span>
+                      <span>{step.label}</span>
+                    </span>
+                    {idx < journeySteps.length - 1 ? (
+                      <span className="text-slate-300" aria-hidden="true">→</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        ) : (
+          <div className={focusProject ? 'dash-layout-split' : 'dash-layout-main'}>
+            <div className="dash-layout-main">
+              {draftNeedingSubmit ? (
+                <section className="dash-next-strip">
+                  <div>
+                    <p className="dash-next-strip-kicker">{t('nextStepLabel')}</p>
+                    <h2 className="dash-next-strip-title">{t('submitTitle')}</h2>
+                    <p className="dash-next-strip-copy">
+                      {draftNeedingSubmit.name} — {t('submitHintSimple')}
+                    </p>
+                  </div>
+                  <div className="dash-feed-actions">
+                    <form action={submitProjectAnalysisAction}>
+                      <input type="hidden" name="projectId" value={draftNeedingSubmit.id} />
+                      <button className="primary" type="submit">{t('submitAnalysis')}</button>
+                    </form>
+                  </div>
+                </section>
+              ) : null}
+
+              <section className="dash-section">
+                <div className="dash-section-head">
+                  <h2>{t('title')}</h2>
+                  <p>{t('listHint')}</p>
+                </div>
+                <ul className="dash-feed">
+                  {projects.map((project) => {
+                    const tone =
+                      project.status === 'draft' || project.status === 'awaiting_review'
+                        ? 'warn'
+                        : project.status === 'approved' || project.status === 'active'
+                          ? 'ok'
+                          : 'neutral';
+                    return (
+                      <li key={project.id} className="dash-feed-item">
+                        <div>
+                          <span className={`dash-status is-${tone}`}>
+                            {projectStatusLabel(tLabels, project.status)}
+                          </span>
+                          <h3 className="dash-feed-title">
+                            <Link href={`/projects/${project.id}`} className="text-link">
+                              {project.name}
+                            </Link>
+                          </h3>
+                          <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
+                          <p className="dash-feed-meta">{nextActionMessage(project.status, t)}</p>
+                        </div>
+                        <div className="dash-feed-actions">
+                          <Link href={`/projects/${project.id}`} className="button primary">
+                            {t('openProject')}
                           </Link>
-                        </h3>
-                        <p className="dash-feed-meta line-clamp-2">{project.objective}</p>
-                        <p className="dash-feed-meta">{nextActionMessage(project.status, t)}</p>
-                      </div>
-                      <div className="dash-feed-actions">
-                        <Link href={`/projects/${project.id}`} className="button primary">
-                          {t('openProject')}
-                        </Link>
-                        {project.status === 'draft' ? (
-                          <form action={submitProjectAnalysisAction}>
-                            <input type="hidden" name="projectId" value={project.id} />
-                            <button className="ghost" type="submit">{t('submitAnalysis')}</button>
-                          </form>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+                          {project.status === 'draft' ? (
+                            <form action={submitProjectAnalysisAction}>
+                              <input type="hidden" name="projectId" value={project.id} />
+                              <button className="ghost" type="submit">{t('submitAnalysis')}</button>
+                            </form>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
 
-          <DashJourneyRail title={t('railTitle')} steps={journeySteps} />
-        </div>
+              <DashJourneyRail title={t('railTitle')} steps={journeySteps} />
+            </div>
 
-        <aside className="dash-layout-aside">
-          {focusProject ? (
+        {focusProject ? (
+          <aside className="dash-layout-aside">
             <section className="dash-side-card">
               <p className="dash-side-card-kicker">{t('nextStepLabel')}</p>
               <h2 className="dash-side-card-title">{focusProject.name}</h2>
@@ -313,17 +407,10 @@ export default async function ProjectsPage({
                 ) : null}
               </div>
             </section>
-          ) : (
-            <section className="dash-side-card">
-              <p className="dash-side-card-kicker">{t('journeyKicker')}</p>
-              <h2 className="dash-side-card-title">{t('empty')}</h2>
-              <p className="dash-side-card-copy">{t('emptyNext')}</p>
-              <div className="dash-feed-actions mt-2">
-                <Link href="/projects/new" className="button primary">{t('createLink')}</Link>
-              </div>
-            </section>
-          )}
-        </aside>
+          </aside>
+        ) : null}
+          </div>
+        )}
       </div>
     </DashboardShell>
   );

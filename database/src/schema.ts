@@ -276,12 +276,27 @@ export const notifications = pgTable('notifications', {
   title: varchar('title', { length: 160 }).notNull(),
   body: varchar('body', { length: 500 }).notNull(),
   href: varchar('href', { length: 500 }).notNull(),
+  priority: varchar('priority', { length: 16 }).notNull().default('normal'),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
   readAt: timestamp('read_at', { withTimezone: true }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  snoozedUntil: timestamp('snoozed_until', { withTimezone: true }),
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  groupKey: varchar('group_key', { length: 120 }),
+  metadataJson: text('metadata_json'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('notifications_recipient_created_idx').on(table.recipientUserId, table.createdAt),
   index('notifications_recipient_unread_idx').on(table.recipientUserId, table.readAt),
-  check('notifications_kind_check', sql`${table.kind} in (${notificationKindSql})`)
+  index('notifications_recipient_state_idx').on(
+    table.recipientUserId,
+    table.deletedAt,
+    table.archivedAt,
+    table.snoozedUntil
+  ),
+  check('notifications_kind_check', sql`${table.kind} in (${notificationKindSql})`),
+  check('notifications_priority_check', sql`${table.priority} in ('urgent','high','normal','low')`)
 ]);
 
 /** Guided Business Discovery sessions (AI Intelligence Engine 2.0). */
@@ -294,6 +309,8 @@ export const aiDiscoverySessions = pgTable('ai_discovery_sessions', {
   stage: varchar('stage', { length: 64 }).notNull().default('EARLY_IDEA'),
   completenessScore: integer('completeness_score').notNull().default(0),
   answersJson: text('answers_json').notNull().default('[]'),
+  briefJson: text('brief_json'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
   adapter: varchar('adapter', { length: 32 }).notNull().default('deterministic_dev'),
   promptVersion: varchar('prompt_version', { length: 80 }).notNull().default('business-discovery.turn.v1'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -394,6 +411,21 @@ export const aiDiscoveryDocuments = pgTable('ai_discovery_documents', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('ai_discovery_documents_session_idx').on(table.sessionId, table.createdAt)
+]);
+
+export const aiDiscoveryMessages = pgTable('ai_discovery_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id').notNull().references(() => aiDiscoverySessions.id, { onDelete: 'cascade' }),
+  role: varchar('role', { length: 16 }).notNull(),
+  content: text('content').notNull(),
+  metadataJson: text('metadata_json').notNull().default('{}'),
+  attachmentId: uuid('attachment_id').references(() => aiDiscoveryDocuments.id, { onDelete: 'set null' }),
+  adapter: varchar('adapter', { length: 32 }),
+  promptVersion: varchar('prompt_version', { length: 80 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  index('ai_discovery_messages_session_idx').on(table.sessionId, table.createdAt),
+  check('ai_discovery_messages_role_check', sql`${table.role} in ('user', 'assistant', 'system')`)
 ]);
 
 export const aiRuns = pgTable('ai_runs', {
@@ -1091,10 +1123,62 @@ export const conversationMessages = pgTable('conversation_messages', {
   visibility: varchar('visibility', { length: 32 }).notNull().default('customer_visible'),
   body: varchar('body', { length: 4000 }).notNull(),
   isSystemEvent: boolean('is_system_event').notNull().default(false),
+  replyToMessageId: uuid('reply_to_message_id'),
+  forwardedFromMessageId: uuid('forwarded_from_message_id'),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+  pinnedByUserId: text('pinned_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  durationMs: integer('duration_ms'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('conversation_messages_conversation_created_idx').on(table.conversationId, table.createdAt),
+  index('conversation_messages_pinned_idx').on(table.conversationId, table.pinnedAt),
   check('conversation_messages_visibility_check', sql`${table.visibility} in (${messageVisibilitySql})`)
+]);
+
+export const messageReactions = pgTable('message_reactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  messageId: uuid('message_id').notNull().references(() => conversationMessages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  emoji: varchar('emoji', { length: 16 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('message_reactions_unique').on(table.messageId, table.userId, table.emoji),
+  index('message_reactions_message_idx').on(table.messageId)
+]);
+
+export const messageStars = pgTable('message_stars', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  messageId: uuid('message_id').notNull().references(() => conversationMessages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('message_stars_unique').on(table.messageId, table.userId),
+  index('message_stars_user_idx').on(table.userId)
+]);
+
+export const conversationUserStates = pgTable('conversation_user_states', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+  mutedUntil: timestamp('muted_until', { withTimezone: true }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  markedUnread: boolean('marked_unread').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+  unique('conversation_user_states_unique').on(table.conversationId, table.userId),
+  index('conversation_user_states_user_idx').on(table.userId)
+]);
+
+export const userPresence = pgTable('user_presence', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  typingConversationId: uuid('typing_conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+  typingUntil: timestamp('typing_until', { withTimezone: true })
+}, (table) => [
+  index('user_presence_typing_idx').on(table.typingConversationId, table.typingUntil)
 ]);
 
 export const messageAttachments = pgTable('message_attachments', {
@@ -1542,6 +1626,12 @@ export const notificationPreferences = pgTable('notification_preferences', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
   inAppEnabled: boolean('in_app_enabled').notNull().default(true),
   emailEnabled: boolean('email_enabled').notNull().default(false),
+  matrixJson: text('matrix_json'),
+  quietHoursEnabled: boolean('quiet_hours_enabled').notNull().default(false),
+  quietHoursStart: varchar('quiet_hours_start', { length: 5 }).notNull().default('22:00'),
+  quietHoursEnd: varchar('quiet_hours_end', { length: 5 }).notNull().default('08:00'),
+  soundEnabled: boolean('sound_enabled').notNull().default(true),
+  browserPushEnabled: boolean('browser_push_enabled').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
 

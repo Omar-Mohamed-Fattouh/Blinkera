@@ -12,6 +12,7 @@
     "./pricing": "./src/pricing.ts",
     "./prompt-registry": "./src/prompt-registry.ts",
     "./discovery": "./src/discovery.ts",
+    "./conversational-discovery": "./src/conversational-discovery.ts",
     "./blueprint": "./src/blueprint.ts",
     "./orchestrator": "./src/orchestrator.ts",
     "./ops-review": "./src/ops-review.ts",

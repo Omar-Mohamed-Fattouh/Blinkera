@@ -37,12 +37,18 @@ export async function GET(
   const store = createLocalAttachmentStore();
   const object = await store.get(result.attachment.storageKey);
   if (object.status === 'ok') {
-    return new NextResponse(Buffer.from(object.object.bytes), {
+    const contentType = object.object.mimeType || result.attachment.mimeType;
+    const isInlineMedia = contentType.startsWith('image/') || contentType.startsWith('audio/');
+    const disposition = isInlineMedia ? 'inline' : 'attachment';
+    const bytes = Buffer.from(object.object.bytes);
+    return new NextResponse(bytes, {
       status: 200,
       headers: {
-        'Content-Type': object.object.mimeType || result.attachment.mimeType,
-        'Content-Disposition': `attachment; filename="${result.attachment.fileName.replace(/"/g, '')}"`,
-        'Cache-Control': 'private, no-store',
+        'Content-Type': contentType,
+        'Content-Length': String(bytes.byteLength),
+        'Accept-Ranges': 'bytes',
+        'Content-Disposition': `${disposition}; filename="${result.attachment.fileName.replace(/"/g, '')}"`,
+        'Cache-Control': 'private, max-age=300',
         'X-Blinkera-Attachment-Store': store.mode
       }
     });

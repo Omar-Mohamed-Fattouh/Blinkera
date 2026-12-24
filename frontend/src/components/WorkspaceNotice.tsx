@@ -17,7 +17,8 @@ export async function WorkspaceNotice({
   const t = await getTranslations('Notices');
   const tCommon = await getTranslations('Common');
   const tHub = await getTranslations('Hub');
-  const message = {
+  const isBuyerOnboarding = status === 'no_organization' && area !== 'provider';
+  const message = isBuyerOnboarding ? t('noBuyerOrganization') : {
     unconfigured: t('unconfigured'),
     unavailable: t('unavailable'),
     unverified: t('unverified'),
@@ -34,7 +35,7 @@ export async function WorkspaceNotice({
     <div className="dash-action-buttons">
       <Link
         className="button primary"
-        href={area === 'provider' ? '/organizations/new?kind=provider' : '/organizations/new?kind=customer'}
+        href={area === 'provider' ? '/organizations/new?kind=provider' : '/projects/new'}
       >
         {area === 'provider' ? tHub('startAsProvider') : tHub('startAsBuyer')}
       </Link>
@@ -72,6 +73,25 @@ export async function WorkspaceNotice({
         </div>
         {action}
       </section>
+      {status === 'no_organization' && area !== 'provider' ? (
+        <section className="dash-action-banner" aria-label={t('onboardingKicker')}>
+          <div>
+            <p className="dash-action-kicker">{t('onboardingKicker')}</p>
+            <ol className="journey-steps">
+              <li>
+                <strong>{t('onboardingStep1Title')}</strong> — {t('onboardingStep1Body')}
+              </li>
+              <li>
+                <strong>{t('onboardingStep2Title')}</strong> — {t('onboardingStep2Body')}
+              </li>
+              <li>
+                <strong>{t('onboardingStep3Title')}</strong> — {t('onboardingStep3Body')}
+              </li>
+            </ol>
+            <p className="dash-action-copy">{t('onboardingNote')}</p>
+          </div>
+        </section>
+      ) : null}
     </DashboardShell>
   );
 }

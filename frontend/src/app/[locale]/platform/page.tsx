@@ -6,8 +6,27 @@ import { getDatabase } from '@blinkera/database';
 import { listUserOrganizations } from '@blinkera/database/access';
 import { getCeoIntelligenceSnapshot } from '@blinkera/database/ceo-intelligence';
 import { isPlatformOpsRole, resolvePlatformStaffNavMode } from '@blinkera/domain/authorization';
+import {
+  BanknotesIcon,
+  BriefcaseIcon,
+  BuildingOffice2Icon,
+  ChartBarIcon,
+  CheckBadgeIcon,
+  DocumentCheckIcon,
+  InboxStackIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  Squares2X2Icon
+} from '@heroicons/react/24/outline';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import {
+  ExecutiveCard,
+  ExecutiveHero,
+  ExecutiveKpiCard,
+  ExecutiveNavTile,
+  StatusPill
+} from '@/components/executive/ExecutiveUi';
 import { FormField } from '@/components/FormField';
 import { PasswordField } from '@/components/PasswordField';
 import { PlatformCommandCharts } from '@/components/PlatformCommandCharts';
@@ -158,13 +177,46 @@ export default async function PlatformPage({
   ];
 
   const desks = [
-    { href: '/admin', title: t('deskOps'), body: t('deskOpsBody') },
-    { href: '/finance', title: t('deskFinance'), body: t('deskFinanceBody') },
-    { href: '/ops/inbox', title: t('deskSupport'), body: t('deskSupportBody') },
-    { href: '/blinkera-ceo', title: t('deskCeo'), body: t('deskCeoBody') },
-    { href: '/admin/commerce', title: t('deskCommerce'), body: t('deskCommerceBody') },
-    { href: '/admin/platform', title: t('deskDirectory'), body: t('deskDirectoryBody') }
-  ] as const;
+    {
+      href: '/admin',
+      title: t('deskOps'),
+      body: t('deskOpsBody'),
+      icon: <Squares2X2Icon className="h-5 w-5" />,
+      stat: metrics?.projects ?? 0
+    },
+    {
+      href: '/finance',
+      title: t('deskFinance'),
+      body: t('deskFinanceBody'),
+      icon: <BanknotesIcon className="h-5 w-5" />,
+      stat: metrics?.recordedAgreements ?? 0
+    },
+    {
+      href: '/ops/inbox',
+      title: t('deskSupport'),
+      body: t('deskSupportBody'),
+      icon: <InboxStackIcon className="h-5 w-5" />
+    },
+    {
+      href: '/blinkera-ceo',
+      title: t('deskCeo'),
+      body: t('deskCeoBody'),
+      icon: <ChartBarIcon className="h-5 w-5" />
+    },
+    {
+      href: '/admin/commerce',
+      title: t('deskCommerce'),
+      body: t('deskCommerceBody'),
+      icon: <ShieldCheckIcon className="h-5 w-5" />
+    },
+    {
+      href: '/admin/platform',
+      title: t('deskDirectory'),
+      body: t('deskDirectoryBody'),
+      icon: <BuildingOffice2Icon className="h-5 w-5" />,
+      stat: (metrics?.customerOrganizations ?? 0) + (metrics?.providerOrganizations ?? 0)
+    }
+  ];
 
   return (
     <DashboardShell
@@ -176,51 +228,104 @@ export default async function PlatformPage({
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
+      pageHead={false}
     >
       <FormMessage error={query.error} notice={query.notice} />
 
-      <section className="platform-owner-banner">
-        <p className="platform-owner-name">{identity.userName}</p>
-        <p className="muted">{identity.userEmail}</p>
-        <p className="notice">{t('ownerScope')}</p>
-      </section>
-
-      <section className="platform-metric-strip" aria-label={t('metricsLabel')}>
-        <article>
-          <strong>{metrics?.projects ?? 0}</strong>
-          <span>{t('chartProjects')}</span>
-        </article>
-        <article>
-          <strong>{metrics?.publishedOpportunities ?? 0}</strong>
-          <span>{t('chartPublished')}</span>
-        </article>
-        <article>
-          <strong>{metrics?.proposals ?? 0}</strong>
-          <span>{t('chartProposals')}</span>
-        </article>
-        <article>
-          <strong>{metrics?.recordedAgreements ?? 0}</strong>
-          <span>{t('chartAgreements')}</span>
-        </article>
-      </section>
-
-      <PlatformCommandCharts
-        funnel={funnel}
-        organizationMix={organizationMix}
-        emptyLabel={t('chartsEmpty')}
+      <ExecutiveHero
+        eyebrow={identity.organizationName ?? 'Blinkera Platform'}
+        title={t('title')}
+        subtitle={t('lede')}
+        meta={
+          <>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-medium text-emerald-50">
+              {identity.userName} · {identity.userEmail}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/25 px-3 py-1 text-xs font-semibold text-emerald-100">
+              {t('ownerScope')}
+            </span>
+          </>
+        }
+        actions={
+          <>
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-[13px] font-semibold text-[#18442e] no-underline shadow-xs hover:bg-emerald-50 transition"
+            >
+              {t('deskOps')}
+            </Link>
+            <Link
+              href="/blinkera-ceo"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              {t('deskCeo')}
+            </Link>
+          </>
+        }
       />
 
-      <section className="platform-desk-grid" aria-labelledby="platform-desks-title">
-        <h2 id="platform-desks-title">{t('desksTitle')}</h2>
-        <div className="platform-desk-cards">
+      {/* Executive KPI Grid */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" aria-label={t('metricsLabel')}>
+        <ExecutiveKpiCard
+          label={t('chartProjects')}
+          value={metrics?.projects ?? 0}
+          icon={<BriefcaseIcon className="h-4.5 w-4.5" />}
+          tone="emerald"
+          href="/admin"
+        />
+        <ExecutiveKpiCard
+          label={t('chartPublished')}
+          value={metrics?.publishedOpportunities ?? 0}
+          icon={<SparklesIcon className="h-4.5 w-4.5" />}
+          tone="sky"
+          href="/admin/opportunities"
+        />
+        <ExecutiveKpiCard
+          label={t('chartProposals')}
+          value={metrics?.proposals ?? 0}
+          icon={<DocumentCheckIcon className="h-4.5 w-4.5" />}
+          tone="indigo"
+          href="/admin/proposals"
+        />
+        <ExecutiveKpiCard
+          label={t('chartAgreements')}
+          value={metrics?.recordedAgreements ?? 0}
+          icon={<CheckBadgeIcon className="h-4.5 w-4.5" />}
+          tone="emerald"
+          href="/finance"
+        />
+      </section>
+
+      {/* Analytics Charts */}
+      <div className="mb-6">
+        <PlatformCommandCharts
+          funnel={funnel}
+          organizationMix={organizationMix}
+          emptyLabel={t('chartsEmpty')}
+        />
+      </div>
+
+      {/* Command Desks Grid */}
+      <ExecutiveCard
+        title={t('desksTitle')}
+        badge={desks.length}
+        icon={<Squares2X2Icon className="h-5 w-5" />}
+        action={<StatusPill label="Live Workspace" tone="emerald" />}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {desks.map((desk) => (
-            <Link key={desk.href} href={desk.href} className="platform-desk-card">
-              <strong>{desk.title}</strong>
-              <span>{desk.body}</span>
-            </Link>
+            <ExecutiveNavTile
+              key={desk.href}
+              href={desk.href}
+              title={desk.title}
+              description={desk.body}
+              icon={desk.icon}
+              stat={desk.stat}
+            />
           ))}
         </div>
-      </section>
+      </ExecutiveCard>
     </DashboardShell>
   );
 }

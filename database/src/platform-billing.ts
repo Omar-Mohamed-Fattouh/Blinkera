@@ -333,6 +333,51 @@ export async function projectHasVerifiedBuyerServiceFee<
   return { paid: true as const, reason: 'verified' as const, invoice, intent };
 }
 
+/**
+ * Reconciles a pending buyer service fee payment with Stripe on the server.
+ * The Stripe webhook is the primary path, but it cannot reach localhost and can be delayed or
+ * misconfigured. This asks Stripe directly (the browser is never trusted) and, only when Stripe
+ * reports `succeeded`, applies the same idempotent success transition the webhook uses.
+ */
+export async function reconcileBuyerServiceFeeFromStripe<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, projectId: string) {
+  const [pending] = await db
+    .select()
+    .from(paymentIntents)
+    .where(
+      and(
+        eq(paymentIntents.projectId, projectId),
+        eq(paymentIntents.purpose, 'BUYER_SERVICE_FEE'),
+        eq(paymentIntents.status, 'PENDING'),
+        eq(paymentIntents.providerId, 'stripe')
+      )
+    )
+    .orderBy(desc(paymentIntents.createdAt))
+    .limit(1);
+  if (!pending || !pending.providerReference?.startsWith('pi_')) {
+    return { status: 'nothing_pending' as const };
+  }
+
+  try {
+    const remote = await retrieveStripePaymentIntent(pending.providerReference);
+    if (!remote || remote.status !== 'succeeded') {
+      return { status: 'not_succeeded' as const, remoteStatus: remote?.status ?? null };
+    }
+    const result = await markPlatformPaymentSucceeded(db, pending.id, pending.providerReference);
+    return {
+      status: result.status,
+      duplicate: 'duplicate' in result ? result.duplicate : false
+    };
+  } catch (error) {
+    // Surface the failure to logs; the caller keeps showing the honest unpaid state.
+    console.error('[buyer-fee-reconcile] Stripe reconciliation failed', error);
+    return { status: 'error' as const };
+  }
+}
+
 export async function createBuyerServiceFeePaymentIntent<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,

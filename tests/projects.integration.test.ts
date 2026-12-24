@@ -115,6 +115,8 @@ describe('organization projects and provider profiles', () => {
     expect(submitted.analysis.adapter).toBe('deterministic_dev');
     expect(submitted.items.length).toBeGreaterThan(0);
 
+    // Fixture: pre-gate legacy project so approval is not blocked (fee gate covered by buyer-service-fee-gate.test.ts).
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
     const approved = await approveProjectAnalysis(db, {
       userId: 'user-owner',
       organizationId: 'org-a',

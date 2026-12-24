@@ -26,7 +26,47 @@ function sleep(ms: number): Promise<void> {
 }
 
 function isRetryableGeminiError(message: string): boolean {
-  return /429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|timeout|ECONNRESET|ETIMEDOUT/i.test(message);
+  return /429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|abort|ECONNRESET|ETIMEDOUT/i.test(message);
+}
+
+function isModelFailoverGeminiError(message: string): boolean {
+  return /404|NOT_FOUND/i.test(message) || isRetryableGeminiError(message);
+}
+
+function candidateGeminiModels(env: AiEnvironment): string[] {
+  return Array.from(new Set([env.model, ...(env.geminiFallbackModels ?? [])].filter(Boolean)));
+}
+
+/**
+ * Short in-memory cooldown for Gemini models that just returned 503/504/404.
+ * Avoids re-waiting 10-15s on an overloaded primary model on every single chat turn,
+ * while still probing the primary model again after the cooldown expires.
+ */
+const MODEL_COOLDOWN_MS = 3 * 60 * 1000;
+const modelCooldownUntil = new Map<string, number>();
+
+function orderGeminiModelsByHealth(models: string[]): string[] {
+  if (models.length <= 1) return models;
+  const now = Date.now();
+  const healthy: string[] = [];
+  const cooling: string[] = [];
+  for (const model of models) {
+    const until = modelCooldownUntil.get(model) ?? 0;
+    if (until > now) {
+      cooling.push(model);
+    } else {
+      healthy.push(model);
+    }
+  }
+  return [...healthy, ...cooling];
+}
+
+function markModelCoolingDown(model: string): void {
+  modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+function clearModelCooldown(model: string): void {
+  modelCooldownUntil.delete(model);
 }
 
 function createClient(env: AiEnvironment): GoogleGenAI {
@@ -36,7 +76,8 @@ function createClient(env: AiEnvironment): GoogleGenAI {
   return new GoogleGenAI({
     apiKey: env.geminiApiKey,
     httpOptions: {
-      timeout: env.timeoutMs
+      // Google GenAI rejects server deadlines below 10s with HTTP 400.
+      timeout: Math.max(env.timeoutMs, 10_000)
     }
   });
 }
@@ -55,43 +96,57 @@ export async function geminiGenerateJson(input: {
     throw new Error('GEMINI_API_KEY is not configured.');
   }
 
-  const model = input.env.model;
+  const models = orderGeminiModelsByHealth(candidateGeminiModels(input.env));
   const client = createClient(input.env);
   const started = Date.now();
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= input.env.maxRetries; attempt += 1) {
-    try {
-      const response = await client.models.generateContent({
-        model,
-        contents: input.user,
-        config: {
-          temperature: input.temperature ?? 0,
-          responseMimeType: 'application/json',
-          systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
+  for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+    const model = models[modelIndex]!;
+    // Try primary model with configured retries (capped at 1 when fallbacks exist to avoid multi-minute stalls);
+    // try fallback models once each.
+    const maxAttemptsForModel = modelIndex === 0
+      ? (models.length > 1 ? Math.min(input.env.maxRetries, 1) : input.env.maxRetries)
+      : 0;
+
+    for (let attempt = 0; attempt <= maxAttemptsForModel; attempt += 1) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: input.user,
+          config: {
+            temperature: input.temperature ?? 0,
+            responseMimeType: 'application/json',
+            systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
+          }
+        });
+
+        const content = response.text?.trim();
+        if (!content) {
+          throw new Error('Gemini returned empty content.');
         }
-      });
 
-      const content = response.text?.trim();
-      if (!content) {
-        throw new Error('Gemini returned empty content.');
+        clearModelCooldown(model);
+        return {
+          provider: 'gemini',
+          model,
+          content,
+          inputTokens: response.usageMetadata?.promptTokenCount ?? null,
+          outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+          latencyMs: Date.now() - started
+        };
+      } catch (error) {
+        lastError = error;
+        const message = sanitizeAiErrorMessage(error);
+        if (attempt >= maxAttemptsForModel || !isRetryableGeminiError(message)) {
+          if (!isModelFailoverGeminiError(message)) {
+            throw new Error(`Gemini generateContent failed: ${message}`);
+          }
+          markModelCoolingDown(model);
+          break;
+        }
+        await sleep(1_000 * (2 ** attempt));
       }
-
-      return {
-        provider: 'gemini',
-        model,
-        content,
-        inputTokens: response.usageMetadata?.promptTokenCount ?? null,
-        outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
-        latencyMs: Date.now() - started
-      };
-    } catch (error) {
-      lastError = error;
-      const message = sanitizeAiErrorMessage(error);
-      if (attempt >= input.env.maxRetries || !isRetryableGeminiError(message)) {
-        break;
-      }
-      await sleep(1_000 * (2 ** attempt));
     }
   }
 
@@ -115,7 +170,7 @@ export async function geminiGenerateChatJson(input: {
     throw new Error('Gemini chat requires at least one message.');
   }
 
-  const model = input.env.model;
+  const models = orderGeminiModelsByHealth(candidateGeminiModels(input.env));
   const client = createClient(input.env);
   const started = Date.now();
   const history = input.messages.slice(0, -1).map((message) => ({
@@ -125,37 +180,49 @@ export async function geminiGenerateChatJson(input: {
   const latest = input.messages[input.messages.length - 1]!;
 
   let lastError: unknown;
-  for (let attempt = 0; attempt <= input.env.maxRetries; attempt += 1) {
-    try {
-      const chat = client.chats.create({
-        model,
-        config: {
-          temperature: input.temperature ?? 0,
-          responseMimeType: 'application/json',
-          systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
-        },
-        history
-      });
-      const response = await chat.sendMessage({ message: latest.text });
-      const content = response.text?.trim();
-      if (!content) {
-        throw new Error('Gemini chat returned empty content.');
+  for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+    const model = models[modelIndex]!;
+    const maxAttemptsForModel = modelIndex === 0
+      ? (models.length > 1 ? Math.min(input.env.maxRetries, 1) : input.env.maxRetries)
+      : 0;
+
+    for (let attempt = 0; attempt <= maxAttemptsForModel; attempt += 1) {
+      try {
+        const chat = client.chats.create({
+          model,
+          config: {
+            temperature: input.temperature ?? 0,
+            responseMimeType: 'application/json',
+            systemInstruction: `${input.system} Respond with valid JSON only. No markdown fences.`
+          },
+          history
+        });
+        const response = await chat.sendMessage({ message: latest.text });
+        const content = response.text?.trim();
+        if (!content) {
+          throw new Error('Gemini chat returned empty content.');
+        }
+        clearModelCooldown(model);
+        return {
+          provider: 'gemini',
+          model,
+          content,
+          inputTokens: response.usageMetadata?.promptTokenCount ?? null,
+          outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+          latencyMs: Date.now() - started
+        };
+      } catch (error) {
+        lastError = error;
+        const message = sanitizeAiErrorMessage(error);
+        if (attempt >= maxAttemptsForModel || !isRetryableGeminiError(message)) {
+          if (!isModelFailoverGeminiError(message)) {
+            throw new Error(`Gemini chat failed: ${message}`);
+          }
+          markModelCoolingDown(model);
+          break;
+        }
+        await sleep(1_000 * (2 ** attempt));
       }
-      return {
-        provider: 'gemini',
-        model,
-        content,
-        inputTokens: response.usageMetadata?.promptTokenCount ?? null,
-        outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
-        latencyMs: Date.now() - started
-      };
-    } catch (error) {
-      lastError = error;
-      const message = sanitizeAiErrorMessage(error);
-      if (attempt >= input.env.maxRetries || !isRetryableGeminiError(message)) {
-        break;
-      }
-      await sleep(1_000 * (2 ** attempt));
     }
   }
 

@@ -34,6 +34,14 @@ export async function SiteHeader({
   const resolvedImage = userImage ?? identity?.userImage ?? null;
   const resolvedOrg = activeOrganizationName ?? identity?.organizationName ?? null;
   const resolvedUnread = unreadNotificationCount || identity?.unreadNotificationCount || 0;
+  const resolvedWorkspaceArea = identity?.workspaceArea ?? 'hub';
+  const resolvedStaffMode = identity?.staffMode ?? 'ops';
+  const companyProfileHref =
+    resolvedWorkspaceArea === 'customer'
+      ? '/account/company-profile'
+      : resolvedWorkspaceArea === 'provider'
+        ? '/provider'
+        : null;
 
   const labels: Record<string, string> = {
     howItWorks: tNav('howItWorks'),
@@ -60,6 +68,7 @@ export async function SiteHeader({
     opportunities: tNav('opportunities'),
     myProposals: tNav('myProposals'),
     companyProfile: tNav('companyProfile'),
+    platformHome: tNav('platformHome'),
     operationsHome: tNav('operationsHome'),
     adminOpportunities: tNav('adminOpportunities'),
     adminProposals: tNav('adminProposals'),
@@ -101,6 +110,9 @@ export async function SiteHeader({
         <WorkspaceNav
           area={area}
           signedIn={resolvedSignedIn}
+          signedInArea={resolvedWorkspaceArea}
+          signedInStaffMode={resolvedStaffMode}
+          companyProfileHref={companyProfileHref}
           activeOrganizationName={resolvedOrg}
           userName={resolvedName}
           userEmail={resolvedEmail}

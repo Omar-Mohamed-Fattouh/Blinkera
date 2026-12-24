@@ -4713,6 +4713,11 @@ Single source of truth for the conversation-first discovery journey. Status valu
 
 | Area | Location | Status |
 |------|----------|--------|
+| Conversational discovery domain + Live Brief 2.0 + Stage-Aware Readiness & Dynamic Criteria (`upsertDynamicCriteria`, `consultantState`, `intentionalCorrection`) | `shared/domain/src/conversational-discovery.ts` | VERIFIED |
+| Business Insights Engine (10 categories), Question Context ("Why does this matter?"), & Prompt-Injection Defense | `shared/domain/src/discovery-intelligence.ts` | VERIFIED |
+| Next-Gen AI Business Consultant (`business-discovery.chat.v3`) + Gemini failover & 3m health cooldown | `ai/src/conversational-discovery.ts`, `ai/src/prompt-registry.ts`, `ai/src/providers/gemini.ts` | VERIFIED |
+| Chat message persistence, `brief_json`, `project_id`, safe draft deletion, optimistic concurrency lock (`expectedUpdatedAt`) & latest-message editing (`0039_conversational_discovery`) | `database/src/ai-discovery.ts`, `database/drizzle/0039_conversational_discovery.sql` | VERIFIED |
+| Full-bleed Seamless Chat-First `/discover` (`DiscoveryChatHome`: in-place chat via `POST /api/discover/start`, History Drawer, Attachments, Live Brief & Dynamic Criteria Drawer) + Hybrid Workspace | `frontend/src/components/discovery/DiscoveryChatHome.tsx`, `frontend/src/app/api/discover/start/route.ts`, `frontend/src/components/discovery/ConversationalDiscoveryWorkspace.tsx`, `frontend/src/app/api/discover/[sessionId]/*` | VERIFIED |
 | Discovery domain + question bank | `shared/domain/src/business-discovery.ts` | VERIFIED |
 | Blueprint schema + deps graph (JSON) | `shared/domain/src/business-blueprint.ts` | VERIFIED |
 | Discovery turns AI | `ai/src/discovery.ts` | VERIFIED (adaptive + provenance + honesty) |

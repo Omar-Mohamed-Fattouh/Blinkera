@@ -9,11 +9,13 @@ export function DashboardSidebarChrome({
   brand,
   items,
   topbarTools,
+  sidebarFooter,
   children
 }: {
   brand: React.ReactNode;
   items: DashboardNavItem[];
-  topbarTools: React.ReactNode;
+  topbarTools?: React.ReactNode;
+  sidebarFooter?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useTranslations('Common');
@@ -69,10 +71,13 @@ export function DashboardSidebarChrome({
           </div>
         </div>
         <DashboardNav items={items} onNavigate={() => setOpen(false)} />
+        {sidebarFooter ? (
+          <div className="dash-sidebar-footer">{sidebarFooter}</div>
+        ) : null}
       </aside>
 
       <div className="dash-main">
-        <header className="dash-topbar is-slim">
+        <header className={topbarTools ? 'dash-topbar is-slim' : 'dash-topbar is-slim lg:hidden'}>
           <button
             type="button"
             className="dash-sidebar-open"
@@ -83,6 +88,7 @@ export function DashboardSidebarChrome({
           >
             <Bars3Icon className="dash-sidebar-open-icon" aria-hidden />
           </button>
+          <div className="lg:hidden min-w-0">{brand}</div>
           {topbarTools}
         </header>
         {children}

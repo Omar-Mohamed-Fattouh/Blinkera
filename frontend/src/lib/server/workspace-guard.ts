@@ -41,6 +41,58 @@ export async function requireCustomerWorkspace(path: string): Promise<{
   return requireWorkspaceKind('customer', path);
 }
 
+/**
+ * Buyer AI Discovery is available to customers AND brand-new verified users who have not created
+ * a company yet, but MUST reject Platform Ops and Provider-only users so roles never cross.
+ */
+export async function requireBuyerDiscoveryAccess(path: string): Promise<{
+  userId: string;
+  organizationId: string | null;
+}> {
+  const verified = await readVerifiedAccount();
+  if (verified.status === 'anonymous') {
+    await redirectLocalized(`/login?next=${encodeURIComponent(path)}`);
+    throw new Error('Unauthenticated.');
+  }
+  if (verified.status === 'unverified') {
+    await redirectLocalized('/account');
+    throw new Error('Unverified.');
+  }
+  if (verified.status !== 'ready') {
+    await redirectLocalized('/account');
+    throw new Error('Workspace unavailable.');
+  }
+
+  const memberships = await loadMemberships(verified.userId);
+  if (memberships.length === 0) {
+    return { userId: verified.userId, organizationId: null };
+  }
+
+  const customerOrgs = memberships.filter((org) => org.kind === 'customer');
+  if (customerOrgs.length > 0) {
+    const active = await readActiveOrganization();
+    if (active.status === 'ready' && customerOrgs.some((org) => org.id === active.organizationId)) {
+      return { userId: verified.userId, organizationId: active.organizationId };
+    }
+    await activateOrganization(customerOrgs[0]!.id);
+    return { userId: verified.userId, organizationId: customerOrgs[0]!.id };
+  }
+
+  const fallback = memberships[0]!;
+  const flash =
+    fallback.kind === 'platform'
+      ? 'flash.opsWorkspaceOnly'
+      : 'flash.customerWorkspaceRequired';
+  await redirectWithMessage(workspaceHomeForKind(fallback.kind), 'error', flash);
+  throw new Error('Buyer workspace required.');
+}
+
+/** Server-side API guard matching `requireBuyerDiscoveryAccess` (no redirects). */
+export async function isBuyerDiscoveryAllowed(userId: string): Promise<boolean> {
+  const memberships = await loadMemberships(userId);
+  return memberships.length === 0 || memberships.some((org) => org.kind === 'customer');
+}
+
 export async function requireProviderWorkspace(path: string): Promise<{
   userId: string;
   organizationId: string;

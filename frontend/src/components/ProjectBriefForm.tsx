@@ -22,7 +22,8 @@ export async function ProjectBriefForm({
   cancelLabel,
   projectId,
   discoverySessionId,
-  defaults
+  defaults,
+  requireCompanyName = false
 }: {
   action: (formData: FormData) => void | Promise<void>;
   submitLabel: string;
@@ -31,6 +32,8 @@ export async function ProjectBriefForm({
   projectId?: string;
   discoverySessionId?: string;
   defaults?: ProjectBriefDefaults;
+  /** Shown to buyers who do not have a company workspace yet. */
+  requireCompanyName?: boolean;
 }) {
   const t = await getTranslations('Projects');
 
@@ -38,6 +41,28 @@ export async function ProjectBriefForm({
     <form action={action} className="journey-form">
       {projectId ? <input type="hidden" name="projectId" value={projectId} /> : null}
       {discoverySessionId ? <input type="hidden" name="discoverySessionId" value={discoverySessionId} /> : null}
+
+      {requireCompanyName ? (
+        <FormSection
+          kicker={t('companySectionKicker')}
+          title={t('companySectionTitle')}
+          copy={t('companySectionCopy')}
+        >
+          <FormField
+            id="company-name"
+            label={t('companyNameLabel')}
+            required
+            hint={t('companyNameHint')}
+            inputProps={{
+              name: 'companyName',
+              minLength: 2,
+              maxLength: 120,
+              placeholder: t('companyNamePlaceholder'),
+              autoComplete: 'organization'
+            }}
+          />
+        </FormSection>
+      ) : null}
 
       <FormSection
         kicker={t('sectionBasicsKicker')}

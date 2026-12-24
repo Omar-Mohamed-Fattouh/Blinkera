@@ -1,3 +1,13 @@
+import {
+  BuildingOffice2Icon,
+  CameraIcon,
+  Cog6ToothIcon,
+  DocumentTextIcon,
+  KeyIcon,
+  LightBulbIcon,
+  MapPinIcon,
+  UserCircleIcon
+} from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -6,11 +16,15 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { FormField } from '@/components/FormField';
 import { ProfilePhotoField } from '@/components/ProfilePhotoField';
+import {
+  ExecutiveCard,
+  ExecutiveHero
+} from '@/components/executive/ExecutiveUi';
 import { Link } from '@/i18n/navigation';
 import { saveUserProfileAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
-import { readVerifiedAccount } from '@/lib/server/organization-session';
+import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
 import { userInitials } from '@/lib/user-initials';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +54,7 @@ export default async function PersonalProfilePage({
     await redirectLocalized('/login');
     throw new Error('No identity');
   }
+  const activeOrg = await readActiveOrganization();
 
   const bundle = await getUserProfileBundle(
     getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
@@ -67,16 +82,42 @@ export default async function PersonalProfilePage({
       userImage={avatarSrc ?? identity.userImage}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
+      pageHead={false}
     >
       <FormMessage error={query.error} notice={query.notice} />
 
-      <div className="profile-page-layout">
-        <form action={saveUserProfileAction} className="profile-page-form" encType="multipart/form-data">
-          <section className="profile-card">
-            <header className="profile-card-head">
-              <h2 className="profile-card-title">{t('photoTitle')}</h2>
-              <p className="profile-card-copy">{t('photoCopy')}</p>
-            </header>
+      <ExecutiveHero
+        eyebrow="Personal Account"
+        title={t('title')}
+        subtitle={t('lede')}
+        actions={
+          <>
+            <Link
+              href="/account/preferences"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              <Cog6ToothIcon className="h-4 w-4" />
+              <span>Settings</span>
+            </Link>
+            <Link
+              href="/account/password"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              <KeyIcon className="h-4 w-4" />
+              <span>Security</span>
+            </Link>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <form action={saveUserProfileAction} className="xl:col-span-8 space-y-6">
+          <ExecutiveCard
+            title={t('photoTitle')}
+            subtitle={t('photoCopy')}
+            icon={<CameraIcon className="h-5 w-5" />}
+          >
             <ProfilePhotoField
               initialSrc={avatarSrc}
               initials={initials}
@@ -86,41 +127,44 @@ export default async function PersonalProfilePage({
               hint={t('photoHint')}
               pendingHint={t('photoPendingHint')}
             />
-          </section>
+          </ExecutiveCard>
 
-          <section className="profile-card">
-            <header className="profile-card-head">
-              <h2 className="profile-card-title">{t('identityTitle')}</h2>
-              <p className="profile-card-copy">{t('identityCopy')}</p>
-            </header>
-            <div className="profile-fields">
-              <FormField
-                id="name"
-                label={t('name')}
-                required
-                inputProps={{
-                  name: 'name',
-                  required: true,
-                  minLength: 2,
-                  maxLength: 120,
-                  defaultValue: bundle.account.name,
-                  autoComplete: 'name',
-                  placeholder: t('namePlaceholder')
-                }}
-              />
-              <FormField
-                id="email"
-                label={t('email')}
-                hint={t('emailHint')}
-                inputProps={{
-                  name: 'email',
-                  type: 'email',
-                  defaultValue: bundle.account.email,
-                  readOnly: true,
-                  disabled: true
-                }}
-              />
-              <div className="profile-address-grid">
+          <ExecutiveCard
+            title={t('identityTitle')}
+            subtitle={t('identityCopy')}
+            icon={<UserCircleIcon className="h-5 w-5" />}
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormField
+                  id="name"
+                  label={t('name')}
+                  required
+                  inputProps={{
+                    name: 'name',
+                    required: true,
+                    minLength: 2,
+                    maxLength: 120,
+                    defaultValue: bundle.account.name,
+                    autoComplete: 'name',
+                    placeholder: t('namePlaceholder')
+                  }}
+                />
+                <FormField
+                  id="email"
+                  label={t('email')}
+                  hint={t('emailHint')}
+                  inputProps={{
+                    name: 'email',
+                    type: 'email',
+                    defaultValue: bundle.account.email,
+                    readOnly: true,
+                    disabled: true
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
                   id="phone"
                   label={t('phone')}
@@ -147,6 +191,7 @@ export default async function PersonalProfilePage({
                   }}
                 />
               </div>
+
               <FormField
                 id="jobTitle"
                 label={t('jobTitle')}
@@ -160,14 +205,36 @@ export default async function PersonalProfilePage({
                 }}
               />
             </div>
-          </section>
+          </ExecutiveCard>
 
-          <section className="profile-card">
-            <header className="profile-card-head">
-              <h2 className="profile-card-title">{t('addressTitle')}</h2>
-              <p className="profile-card-copy">{t('addressCopy')}</p>
-            </header>
-            <div className="profile-fields">
+          {activeOrg.status === 'ready' && identity.organizationKind !== 'platform' ? (
+            <ExecutiveCard
+              title={t('workspaceTitle')}
+              subtitle={t('workspaceCopy')}
+              icon={<BuildingOffice2Icon className="h-5 w-5" />}
+            >
+              <FormField
+                id="workspaceName"
+                label={t('workspaceName')}
+                hint={t('workspaceNameHint')}
+                inputProps={{
+                  name: 'workspaceName',
+                  minLength: 2,
+                  maxLength: 120,
+                  defaultValue: identity.organizationName ?? '',
+                  autoComplete: 'organization',
+                  placeholder: t('workspaceNamePlaceholder')
+                }}
+              />
+            </ExecutiveCard>
+          ) : null}
+
+          <ExecutiveCard
+            title={t('addressTitle')}
+            subtitle={t('addressCopy')}
+            icon={<MapPinIcon className="h-5 w-5" />}
+          >
+            <div className="space-y-4">
               <FormField
                 id="addressLine1"
                 label={t('addressLine1')}
@@ -191,7 +258,7 @@ export default async function PersonalProfilePage({
                   placeholder: t('addressLine2Placeholder')
                 }}
               />
-              <div className="profile-address-grid">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
                   id="city"
                   label={t('city')}
@@ -215,7 +282,7 @@ export default async function PersonalProfilePage({
                   }}
                 />
               </div>
-              <div className="profile-address-grid">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
                   id="postalCode"
                   label={t('postalCode')}
@@ -240,13 +307,13 @@ export default async function PersonalProfilePage({
                 />
               </div>
             </div>
-          </section>
+          </ExecutiveCard>
 
-          <section className="profile-card">
-            <header className="profile-card-head">
-              <h2 className="profile-card-title">{t('aboutTitle')}</h2>
-              <p className="profile-card-copy">{t('aboutCopy')}</p>
-            </header>
+          <ExecutiveCard
+            title={t('aboutTitle')}
+            subtitle={t('aboutCopy')}
+            icon={<DocumentTextIcon className="h-5 w-5" />}
+          >
             <FormField
               id="bio"
               as="textarea"
@@ -254,43 +321,53 @@ export default async function PersonalProfilePage({
               optionalLabel={t('optional')}
               inputProps={{
                 name: 'bio',
-                rows: 3,
+                rows: 4,
                 maxLength: 2000,
                 defaultValue: profile?.bio ?? '',
                 placeholder: t('bioPlaceholder')
               }}
             />
-          </section>
+          </ExecutiveCard>
 
-          <div className="profile-save-bar">
-            <p className="profile-save-hint">{t('saveHint')}</p>
-            <div className="profile-save-actions">
-              <Link className="button ghost" href="/account">
+          <div className="sticky bottom-4 z-10 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-5 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] flex flex-wrap items-center justify-between gap-3">
+            <p className="m-0 text-xs text-slate-500">{t('saveHint')}</p>
+            <div className="flex items-center gap-2.5">
+              <Link className="button ghost !py-2 !px-4 !text-xs !rounded-xl" href="/account">
                 {tCommon('cancel')}
               </Link>
-              <button className="primary" type="submit">
+              <button className="primary !py-2 !px-5 !text-xs !rounded-xl" type="submit">
                 {t('save')}
               </button>
             </div>
           </div>
         </form>
 
-        <aside className="profile-page-aside">
-          <section className="profile-side-note">
-            <h2 className="profile-side-title">{t('tipsTitle')}</h2>
-            <ul className="profile-side-list">
+        <aside className="xl:col-span-4 space-y-5">
+          <ExecutiveCard
+            title={t('tipsTitle')}
+            icon={<LightBulbIcon className="h-5 w-5" />}
+          >
+            <ul className="m-0 ps-4 space-y-2 text-xs text-slate-600 leading-relaxed">
               <li>{t('tip1')}</li>
               <li>{t('tip2')}</li>
               <li>{t('tip3')}</li>
             </ul>
-          </section>
-          <section className="profile-side-note">
-            <h2 className="profile-side-title">{t('companyTitle')}</h2>
-            <p className="profile-side-copy">{t('companyCopy')}</p>
-            <Link href="/account/company-profile" className="button ghost profile-side-cta">
-              {t('companyCta')}
-            </Link>
-          </section>
+          </ExecutiveCard>
+
+          {identity.workspaceArea === 'customer' || identity.workspaceArea === 'provider' ? (
+            <ExecutiveCard
+              title={t('companyTitle')}
+              subtitle={t('companyCopy')}
+              icon={<BuildingOffice2Icon className="h-5 w-5" />}
+            >
+              <Link
+                href={identity.workspaceArea === 'provider' ? '/provider' : '/account/company-profile'}
+                className="button primary w-full text-center"
+              >
+                {t('companyCta')}
+              </Link>
+            </ExecutiveCard>
+          ) : null}
         </aside>
       </div>
     </DashboardShell>

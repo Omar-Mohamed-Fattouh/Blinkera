@@ -7,13 +7,14 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ClarificationRow } from '@/components/project-workspace/ClarificationRow';
 import { previewLine } from '@/components/project-workspace/analysis-display';
-import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import { answerRequirementClarificationAction } from '@/lib/server/clarification-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+
+class NoCompanyYet extends Error {}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -40,10 +41,6 @@ export default async function ClarificationsPage({
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
-  if (access.status !== 'ready') {
-    return <WorkspaceNotice title={t('title')} status={access.status} area="customer" />;
-  }
-
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');
@@ -72,7 +69,11 @@ export default async function ClarificationsPage({
     }>;
   }> = [];
 
+  // Without a company yet there are no clarifications; the page still renders empty.
   try {
+    if (access.status !== 'ready') {
+      throw new NoCompanyYet();
+    }
     const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
     const result = await listOpenClarificationsForCustomer(database, {
       userId: access.userId,
@@ -86,8 +87,12 @@ export default async function ClarificationsPage({
       rows = result.rows;
     }
   } catch (error) {
-    logServerError('clarifications.list_failed', 'customer', error);
-    unavailable = true;
+    if (error instanceof NoCompanyYet) {
+      rows = [];
+    } else {
+      logServerError('clarifications.list_failed', 'customer', error);
+      unavailable = true;
+    }
   }
 
   const pendingCount = rows.length;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const DEFAULT_OPENAI_MODEL = 'gpt-4.1-mini';
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const DEFAULT_GEMINI_FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest'] as const;
 
 const aiEnvironmentSchema = z.object({
   BLINKERA_AI_PROVIDER: z
@@ -11,6 +12,7 @@ const aiEnvironmentSchema = z.object({
   OPENAI_API_KEY: z.string().min(1).optional(),
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).optional(),
+  GEMINI_FALLBACK_MODELS: z.string().optional(),
   BLINKERA_NLP_URL: z.string().url().optional(),
   BLINKERA_AI_TIMEOUT_MS: z.coerce.number().int().positive().max(120_000).optional(),
   BLINKERA_AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).optional()
@@ -23,11 +25,26 @@ export type AiEnvironment = {
   openaiConfigured: boolean;
   geminiApiKey: string | null;
   geminiConfigured: boolean;
+  geminiFallbackModels: string[];
   nlpServiceUrl: string | null;
   nlpConfigured: boolean;
   timeoutMs: number;
   maxRetries: number;
 };
+
+function parseGeminiFallbackModels(raw: string | undefined, primaryModel: string): string[] {
+  if (raw !== undefined) {
+    return Array.from(
+      new Set(
+        raw
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0 && item !== primaryModel)
+      )
+    );
+  }
+  return DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== primaryModel);
+}
 
 /**
  * Reads AI configuration without throwing when the live provider is unavailable.
@@ -50,6 +67,7 @@ export function readAiEnvironment(
     OPENAI_API_KEY: environment.OPENAI_API_KEY || undefined,
     GEMINI_API_KEY: environment.GEMINI_API_KEY || undefined,
     GEMINI_MODEL: geminiModel || undefined,
+    GEMINI_FALLBACK_MODELS: environment.GEMINI_FALLBACK_MODELS,
     BLINKERA_NLP_URL: environment.BLINKERA_NLP_URL || undefined,
     BLINKERA_AI_TIMEOUT_MS: environment.BLINKERA_AI_TIMEOUT_MS || undefined,
     BLINKERA_AI_MAX_RETRIES: environment.BLINKERA_AI_MAX_RETRIES || undefined
@@ -63,6 +81,7 @@ export function readAiEnvironment(
       openaiConfigured: false,
       geminiApiKey: null,
       geminiConfigured: false,
+      geminiFallbackModels: [],
       nlpServiceUrl: null,
       nlpConfigured: false,
       timeoutMs: 45_000,
@@ -82,6 +101,7 @@ export function readAiEnvironment(
     openaiConfigured: Boolean(parsed.data.OPENAI_API_KEY),
     geminiApiKey: parsed.data.GEMINI_API_KEY ?? null,
     geminiConfigured: Boolean(parsed.data.GEMINI_API_KEY),
+    geminiFallbackModels: parseGeminiFallbackModels(parsed.data.GEMINI_FALLBACK_MODELS, model),
     nlpServiceUrl,
     nlpConfigured: Boolean(nlpServiceUrl),
     timeoutMs: parsed.data.BLINKERA_AI_TIMEOUT_MS ?? 45_000,

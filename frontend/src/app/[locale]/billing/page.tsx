@@ -41,27 +41,32 @@ export default async function BillingPage({
     throw new Error('Unauthenticated');
   }
   const active = await readActiveOrganization();
-  if (active.status !== 'ready') {
-    await redirectLocalized('/account');
-    throw new Error('No org');
-  }
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/account');
     throw new Error('No identity');
   }
+  if (identity.organizationKind === 'platform') {
+    await redirectLocalized('/finance');
+    throw new Error('Platform staff use /finance.');
+  }
 
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
   const mode = resolveStripeOperationalMode();
   const rules = await listActivePlatformPricingRules(db);
-  const invoices = await listPlatformInvoicesForOrganization(db, {
-    userId: access.userId,
-    organizationId: active.organizationId
-  });
-  const payments = await listPlatformPaymentsForOrganization(db, {
-    userId: access.userId,
-    organizationId: active.organizationId
-  });
+  // No company yet means no invoices or payments; the page still shows the fee rules.
+  const invoices = active.status === 'ready'
+    ? await listPlatformInvoicesForOrganization(db, {
+        userId: access.userId,
+        organizationId: active.organizationId
+      })
+    : { status: 'ok' as const, rows: [] };
+  const payments = active.status === 'ready'
+    ? await listPlatformPaymentsForOrganization(db, {
+        userId: access.userId,
+        organizationId: active.organizationId
+      })
+    : { status: 'ok' as const, rows: [] };
 
   const buyerRule = rules.find((rule) => rule.purpose === 'BUYER_SERVICE_FEE');
   const providerRule = rules.find((rule) => rule.purpose === 'PROVIDER_OPPORTUNITY_ACCESS');
@@ -136,7 +141,7 @@ export default async function BillingPage({
           <form action={startPlatformCheckoutAction}>
             <input type="hidden" name="purpose" value="BUYER_SERVICE_FEE" />
             {buyerRule ? <input type="hidden" name="pricingRuleId" value={buyerRule.id} /> : null}
-            <button className="primary" type="submit" disabled={mode === 'disabled' || !buyerRule}>
+            <button className="primary" type="submit" disabled={mode === 'disabled' || !buyerRule || active.status !== 'ready'}>
               {t('payWithStripe')}
             </button>
           </form>
@@ -156,7 +161,7 @@ export default async function BillingPage({
           <form action={startPlatformCheckoutAction}>
             <input type="hidden" name="purpose" value="PROVIDER_OPPORTUNITY_ACCESS" />
             {providerRule ? <input type="hidden" name="pricingRuleId" value={providerRule.id} /> : null}
-            <button className="primary" type="submit" disabled={mode === 'disabled' || !providerRule}>
+            <button className="primary" type="submit" disabled={mode === 'disabled' || !providerRule || active.status !== 'ready'}>
               {t('payWithStripe')}
             </button>
           </form>

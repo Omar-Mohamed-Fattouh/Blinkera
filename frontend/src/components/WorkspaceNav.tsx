@@ -6,7 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { AccountMenu } from '@/components/AccountMenu';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import {
-  marketingSignedInNav,
+  marketingSignedInNavForRole,
   workspaceLabels,
   workspaceNav,
   type WorkspaceArea
@@ -15,6 +15,9 @@ import {
 export function WorkspaceNav({
   area,
   signedIn,
+  signedInArea = 'hub',
+  signedInStaffMode = 'ops',
+  companyProfileHref = null,
   activeOrganizationName,
   userName,
   userEmail,
@@ -24,6 +27,9 @@ export function WorkspaceNav({
 }: {
   area: WorkspaceArea;
   signedIn: boolean;
+  signedInArea?: 'customer' | 'provider' | 'ops' | 'hub';
+  signedInStaffMode?: 'ops' | 'ceo' | 'finance' | 'support';
+  companyProfileHref?: string | null;
   activeOrganizationName?: string | null;
   userName?: string | null;
   userEmail?: string | null;
@@ -42,7 +48,7 @@ export function WorkspaceNav({
       : !signedIn
         ? (area === 'marketing' || area === 'auth' ? workspaceNav.marketing : [])
         : area === 'marketing'
-          ? marketingSignedInNav
+          ? marketingSignedInNavForRole(signedInArea, signedInStaffMode)
           : area === 'auth'
             ? []
             : workspaceNav[area];
@@ -81,6 +87,7 @@ export function WorkspaceNav({
       userName={userName}
       userEmail={userEmail}
       userImage={userImage}
+      companyProfileHref={companyProfileHref}
       onNavigate={() => setOpen(false)}
     />
   ) : (
@@ -139,6 +146,7 @@ export function WorkspaceNav({
               userName={userName}
               userEmail={userEmail}
               userImage={userImage}
+              companyProfileHref={companyProfileHref}
             />
           ) : (
             signedOutTools

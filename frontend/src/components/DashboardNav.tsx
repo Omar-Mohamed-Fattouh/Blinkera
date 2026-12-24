@@ -52,6 +52,17 @@ export function DashboardNav({
     () => ''
   );
 
+  const activeHref = (() => {
+    if (!activePath) return null;
+    let best: string | null = null;
+    for (const item of items) {
+      if (isSection(item)) continue;
+      if (!isActive(activePath, item)) continue;
+      if (best === null || item.href.length > best.length) best = item.href;
+    }
+    return best;
+  })();
+
   return (
     <div className="dash-nav-wrap">
       <nav className="dash-nav is-open" aria-label={t('dashboardNav')}>
@@ -64,7 +75,7 @@ export function DashboardNav({
             );
           }
 
-          const active = Boolean(activePath) && isActive(activePath, item);
+          const active = activeHref !== null && item.href === activeHref;
           return (
             <Link
               key={item.href}

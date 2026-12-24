@@ -1,3 +1,10 @@
+import {
+  BellAlertIcon,
+  BellSlashIcon,
+  GlobeAltIcon,
+  KeyIcon,
+  UserCircleIcon
+} from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -5,6 +12,12 @@ import { getNotificationPreferences } from '@blinkera/database/notification-pref
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import {
+  ExecutiveCard,
+  ExecutiveHero,
+  StatusPill
+} from '@/components/executive/ExecutiveUi';
+import { Link } from '@/i18n/navigation';
 import { saveNotificationPreferencesAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
@@ -48,41 +61,144 @@ export default async function NotificationPreferencesPage({
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
+      pageHead={false}
     >
       <FormMessage error={query.error} notice={query.notice} />
 
-      <section className="dash-panel language-settings-panel">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="m-0 text-[1.05rem] text-ink">{t('languageSectionTitle')}</h2>
-            <p className="muted m-0 mt-1 max-w-[48ch]">{t('languageSectionLede')}</p>
-          </div>
-          <LanguageSwitcher variant="settings" />
-        </div>
-      </section>
+      <ExecutiveHero
+        eyebrow="Workspace Preferences"
+        title={t('preferencesTitle')}
+        subtitle={t('preferencesLede')}
+        actions={
+          <>
+            <Link
+              href="/account/profile"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              <UserCircleIcon className="h-4 w-4" />
+              <span>My profile</span>
+            </Link>
+            <Link
+              href="/account/password"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              <KeyIcon className="h-4 w-4" />
+              <span>Security</span>
+            </Link>
+          </>
+        }
+      />
 
-      <form action={saveNotificationPreferencesAction} className="journey-form dash-panel">
-        <label>
-          <input
-            type="checkbox"
-            name="inAppEnabled"
-            value="1"
-            defaultChecked={prefs.preferences.inAppEnabled}
-          />{' '}
-          {t('inAppNotifications')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            name="emailEnabled"
-            value="1"
-            defaultChecked={prefs.preferences.emailEnabled}
-          />{' '}
-          {t('emailNotifications')}
-        </label>
-        <p className="muted">{t('emailHonesty')}</p>
-        <button type="submit" className="primary">{t('savePreferences')}</button>
-      </form>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-8 space-y-6">
+          <ExecutiveCard
+            title={t('languageSectionTitle')}
+            subtitle={t('languageSectionLede')}
+            icon={<GlobeAltIcon className="h-5 w-5" />}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3.5">
+              <div>
+                <div className="text-sm font-semibold text-slate-900">Display Language & Direction</div>
+                <div className="text-xs text-slate-500">
+                  Instantly switches interface labels and RTL/LTR layout across your workspace.
+                </div>
+              </div>
+              <LanguageSwitcher variant="settings" />
+            </div>
+          </ExecutiveCard>
+
+          <ExecutiveCard
+            title="Notification Delivery Channels"
+            subtitle="Control global delivery channels across proposals, agreements, billing, and security alerts."
+            icon={<BellAlertIcon className="h-5 w-5" />}
+          >
+            <form action={saveNotificationPreferencesAction} className="space-y-4">
+              <label className="flex items-start gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 cursor-pointer hover:border-[#18442e]/40 transition">
+                <input
+                  type="checkbox"
+                  name="inAppEnabled"
+                  value="1"
+                  defaultChecked={prefs.preferences.inAppEnabled}
+                  className="mt-0.5 h-4 w-4 accent-[#18442e]"
+                />
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900">{t('inAppNotifications')}</span>
+                    <StatusPill
+                      label={prefs.preferences.inAppEnabled ? 'Enabled' : 'Paused'}
+                      tone={prefs.preferences.inAppEnabled ? 'emerald' : 'slate'}
+                    />
+                  </div>
+                  <p className="mt-0.5 mb-0 text-xs text-slate-500">
+                    Real-time notification center updates, topbar bell badge, and live desktop toast alerts.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 cursor-pointer hover:border-[#18442e]/40 transition">
+                <input
+                  type="checkbox"
+                  name="emailEnabled"
+                  value="1"
+                  defaultChecked={prefs.preferences.emailEnabled}
+                  className="mt-0.5 h-4 w-4 accent-[#18442e]"
+                />
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900">{t('emailNotifications')}</span>
+                    <StatusPill
+                      label={prefs.preferences.emailEnabled ? 'Enabled' : 'Paused'}
+                      tone={prefs.preferences.emailEnabled ? 'emerald' : 'slate'}
+                    />
+                  </div>
+                  <p className="mt-0.5 mb-0 text-xs text-slate-500">{t('emailHonesty')}</p>
+                </div>
+              </label>
+
+              <div className="pt-2 flex justify-end">
+                <button type="submit" className="primary !px-6">
+                  {t('savePreferences')}
+                </button>
+              </div>
+            </form>
+          </ExecutiveCard>
+        </div>
+
+        <aside className="xl:col-span-4 space-y-5">
+          <ExecutiveCard
+            title="Granular Alert Matrix & Quiet Hours"
+            subtitle="Configure per-category rules, sound alerts, browser push, and Do Not Disturb schedules."
+            icon={<BellSlashIcon className="h-5 w-5" />}
+          >
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-200/75 bg-slate-50/60 p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Quiet Hours</span>
+                  <StatusPill
+                    label={
+                      prefs.preferences.quietHoursEnabled
+                        ? `${prefs.preferences.quietHoursStart} – ${prefs.preferences.quietHoursEnd}`
+                        : 'Off'
+                    }
+                    tone={prefs.preferences.quietHoursEnabled ? 'indigo' : 'slate'}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Sound Chime</span>
+                  <StatusPill
+                    label={prefs.preferences.soundEnabled ? 'On' : 'Muted'}
+                    tone={prefs.preferences.soundEnabled ? 'emerald' : 'slate'}
+                  />
+                </div>
+              </div>
+              <Link href="/notifications" className="button primary w-full text-center">
+                Open Notification Center
+              </Link>
+            </div>
+          </ExecutiveCard>
+        </aside>
+      </div>
     </DashboardShell>
   );
 }

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -154,6 +155,8 @@ describe('cross-tenant IDOR authorization', () => {
       organizationId: 'org-customer-a',
       projectId: created.project.id
     })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: pre-gate legacy project so approval is not blocked (fee gate covered by buyer-service-fee-gate.test.ts).
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
     await expect(approveProjectAnalysis(db, {
       userId: 'user-customer-a',
       organizationId: 'org-customer-a',

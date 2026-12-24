@@ -50,6 +50,7 @@ function AccountMenuBody({
   meta,
   userImage,
   initials,
+  companyProfileHref,
   hideLanguage = false,
   onNavigate
 }: {
@@ -57,6 +58,7 @@ function AccountMenuBody({
   meta?: string | null;
   userImage?: string | null;
   initials: string;
+  companyProfileHref?: string | null;
   hideLanguage?: boolean;
   onNavigate?: () => void;
 }) {
@@ -83,10 +85,12 @@ function AccountMenuBody({
           <UserCircleIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navProfile')}</span>
         </Link>
-        <Link href="/organizations/new" role="menuitem" className="account-menu-item" onClick={onNavigate}>
-          <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
-          <span>{tHub('navCreateCompany')}</span>
-        </Link>
+        {companyProfileHref ? (
+          <Link href={companyProfileHref} role="menuitem" className="account-menu-item" onClick={onNavigate}>
+            <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
+            <span>{tHub('navCompanyProfile')}</span>
+          </Link>
+        ) : null}
         <Link href="/account/preferences" role="menuitem" className="account-menu-item" onClick={onNavigate}>
           <Cog6ToothIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navSettings')}</span>
@@ -119,18 +123,24 @@ export function AccountMenu({
   userName,
   userEmail,
   userImage,
+  companyProfileHref = '/account/company-profile',
   variant = 'avatar',
   hideLanguage = false,
+  profileIncomplete = false,
   onNavigate
 }: {
   organizationName?: string | null;
   userName?: string | null;
   userEmail?: string | null;
   userImage?: string | null;
+  /** Destination for the Company profile link, or `null` to hide it (e.g. Platform Ops). */
+  companyProfileHref?: string | null;
   /** `avatar` topbar; `rail` sidebar footer; `inline` single mobile menu section (no nested popover). */
   variant?: 'avatar' | 'rail' | 'inline';
   /** When language is already shown outside this menu (e.g. drawer segment). */
   hideLanguage?: boolean;
+  /** Shows a subtle indicator dot when the user has not completed their profile/setup yet. */
+  profileIncomplete?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useTranslations('Common');
@@ -176,6 +186,7 @@ export function AccountMenu({
       meta={meta}
       userImage={userImage}
       initials={initials}
+      companyProfileHref={companyProfileHref}
       hideLanguage={hideLanguage}
       onNavigate={closeAll}
     />
@@ -199,12 +210,25 @@ export function AccountMenu({
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
-        <AccountAvatar userImage={userImage} initials={initials} />
+        <span className="relative inline-flex shrink-0">
+          <AccountAvatar userImage={userImage} initials={initials} />
+          {profileIncomplete ? (
+            <span
+              className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+              title="Complete your profile"
+              aria-label="Complete your profile"
+            />
+          ) : null}
+        </span>
         {isRail ? (
           <>
             <span className="account-menu-rail-copy">
               <span className="account-menu-rail-name">{displayName}</span>
-              {meta ? <span className="account-menu-rail-meta">{meta}</span> : null}
+              {profileIncomplete ? (
+                <span className="text-[11px] font-medium text-amber-600">Complete your profile</span>
+              ) : meta ? (
+                <span className="account-menu-rail-meta">{meta}</span>
+              ) : null}
             </span>
             <ChevronUpIcon className={`account-menu-rail-chevron${open ? ' is-open' : ''}`} aria-hidden />
           </>

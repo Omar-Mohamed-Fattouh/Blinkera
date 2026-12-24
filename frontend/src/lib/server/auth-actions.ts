@@ -24,6 +24,7 @@ import {
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { authorizeOrganizationAction, listUserOrganizations } from '@blinkera/database/access';
+import { ensureWelcomeConversationForOrganization } from '@blinkera/database/conversations';
 import {
   removeOrganizationMember,
   transferOrganizationOwnership
@@ -499,6 +500,22 @@ export async function createOrganizationAction(formData: FormData) {
     headers: requestHeaders
   });
   await clearSignupIntent();
+
+  // Send the platform's localized welcome message to the new organization's inbox.
+  try {
+    const currentSession = await getAuth().api.getSession({ headers: requestHeaders });
+    if (currentSession?.user?.id) {
+      const { getLocale } = await import('next-intl/server');
+      const locale = await getLocale().catch(() => 'en');
+      await ensureWelcomeConversationForOrganization(database, {
+        userId: currentSession.user.id,
+        organizationId: organizationId!,
+        locale
+      });
+    }
+  } catch {
+    // Non-blocking: inbox also ensures the welcome thread on first visit.
+  }
 
   const nextPath = requestedNext
     ?? (parsed.data.kind === 'customer'

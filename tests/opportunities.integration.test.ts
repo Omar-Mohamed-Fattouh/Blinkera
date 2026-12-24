@@ -86,6 +86,9 @@ describe('opportunity prepare, publish, and provider matching', () => {
       organizationId: 'org-customer',
       projectId: created.project.id
     })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: this flow is not about billing. Mark the project as a pre-gate legacy project
+    // so approval is not blocked. The buyer fee gate itself is covered by buyer-service-fee-gate.test.ts.
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
     await expect(approveProjectAnalysis(db, {
       userId: 'user-customer',
       organizationId: 'org-customer',
@@ -219,6 +222,9 @@ describe('opportunity prepare, publish, and provider matching', () => {
       organizationId: 'org-customer',
       projectId: created.project.id
     })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: this flow is not about billing. Mark the project as a pre-gate legacy project
+    // so approval is not blocked. The buyer fee gate itself is covered by buyer-service-fee-gate.test.ts.
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
     await expect(approveProjectAnalysis(db, {
       userId: 'user-customer',
       organizationId: 'org-customer',

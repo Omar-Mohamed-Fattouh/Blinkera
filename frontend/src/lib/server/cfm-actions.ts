@@ -1,8 +1,10 @@
 'use server';
 
+import { and, eq } from 'drizzle-orm';
 import { buildLocalAttachmentStorageKey } from '@blinkera/domain/attachment-storage';
 import { parseDatabaseEnvironment, sandboxPaymentConfirmEnabled } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
+import { member, organization } from '@blinkera/database/schema';
 import {
   addMessageAttachment,
   approveBuyerProviderChatUnlock,
@@ -13,6 +15,7 @@ import {
   postConversationMessage,
   reportConversationMessage,
   setShortlistClarification,
+  startOrganizationOpsConversation,
   syncBuyerProviderUnlockFromState,
   upsertActiveChatUnlockPolicy
 } from '@blinkera/database/conversations';
@@ -279,26 +282,83 @@ export async function archiveConversationAction(formData: FormData) {
   await redirectWithMessage(`/ops/inbox`, 'notice', 'flash.conversationArchived');
 }
 
+export async function startDirectOpsConversationAction(formData: FormData) {
+  const access = await requireUser();
+  const active = await readActiveOrganization();
+  if (active.status !== 'ready') {
+    await redirectWithMessage('/messages', 'error', 'flash.organizationRequired');
+    return;
+  }
+  const result = await startOrganizationOpsConversation(db(), {
+    userId: access.userId,
+    organizationId: active.organizationId,
+    subject: String(formData.get('subject') ?? ''),
+    initialMessage: String(formData.get('body') ?? ''),
+    projectId: String(formData.get('projectId') ?? '') || null
+  });
+  if (result.status !== 'ok') {
+    await redirectWithMessage('/messages', 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(`/messages/${result.conversation.id}`, 'notice', 'flash.messageSent');
+}
+
 export async function createOpsConversationAction(formData: FormData) {
   const access = await requirePlatformSupportWorkspace('/ops/inbox');
-  const type = String(formData.get('type') ?? 'PROJECT_BUYER_OPERATIONS') as
-    | 'PROJECT_BUYER_OPERATIONS'
-    | 'PROJECT_PROVIDER_OPERATIONS'
-    | 'INTERNAL_OPERATIONS';
+  const rawType = String(formData.get('type') ?? '').trim();
+  const type =
+    rawType === 'PROJECT_BUYER_OPERATIONS'
+    || rawType === 'PROJECT_PROVIDER_OPERATIONS'
+    || rawType === 'INTERNAL_OPERATIONS'
+      ? rawType
+      : undefined;
+  const returnPath = String(formData.get('returnPath') ?? '/ops/inbox') === '/messages'
+    ? '/messages'
+    : '/ops/inbox';
   const result = await createScopedOpsConversation(db(), {
     userId: access.userId,
     type,
     organizationId: String(formData.get('organizationId') ?? ''),
     subject: String(formData.get('subject') ?? 'Operations conversation'),
+    initialMessage: String(formData.get('body') ?? '') || null,
     projectId: String(formData.get('projectId') ?? '') || null,
     opportunityId: String(formData.get('opportunityId') ?? '') || null,
     proposalId: String(formData.get('proposalId') ?? '') || null
   });
   if (result.status !== 'ok') {
-    await redirectWithMessage('/ops/inbox', 'error', 'flash.actionFailed');
+    await redirectWithMessage(returnPath, 'error', 'flash.actionFailed');
     return;
   }
   await redirectWithMessage(`/messages/${result.conversation.id}`, 'notice', 'flash.messageSent');
+}
+
+async function renameActiveOrganizationIfAllowed(input: {
+  userId: string;
+  organizationId: string;
+  rawName: string;
+}): Promise<void> {
+  const nextName = input.rawName.trim();
+  if (nextName.length < 2 || nextName.length > 120) {
+    return;
+  }
+  const database = db();
+  const [membership] = await database
+    .select({ role: member.role })
+    .from(member)
+    .where(
+      and(
+        eq(member.organizationId, input.organizationId),
+        eq(member.userId, input.userId)
+      )
+    )
+    .limit(1);
+  if (!membership || (membership.role !== 'owner' && membership.role !== 'admin')) {
+    return;
+  }
+  await database
+    .update(organization)
+    .set({ name: nextName })
+    .where(eq(organization.id, input.organizationId));
 }
 
 export async function saveBuyerProfileAction(formData: FormData) {
@@ -308,10 +368,20 @@ export async function saveBuyerProfileAction(formData: FormData) {
     await redirectWithMessage('/account', 'error', 'flash.organizationRequired');
     return;
   }
+  const [orgRow] = await db()
+    .select({ kind: organization.kind })
+    .from(organization)
+    .where(eq(organization.id, active.organizationId))
+    .limit(1);
+  if (orgRow?.kind !== 'customer') {
+    await redirectWithMessage('/account', 'error', 'flash.customerWorkspaceRequired');
+    return;
+  }
+  const displayName = String(formData.get('displayName') ?? '');
   const result = await upsertBuyerProfile(db(), {
     userId: access.userId,
     organizationId: active.organizationId,
-    displayName: String(formData.get('displayName') ?? ''),
+    displayName,
     industry: String(formData.get('industry') ?? ''),
     location: String(formData.get('location') ?? ''),
     businessDescription: String(formData.get('businessDescription') ?? '')
@@ -320,6 +390,11 @@ export async function saveBuyerProfileAction(formData: FormData) {
     await redirectWithMessage('/account/company-profile', 'error', 'flash.actionFailed');
     return;
   }
+  await renameActiveOrganizationIfAllowed({
+    userId: access.userId,
+    organizationId: active.organizationId,
+    rawName: displayName
+  });
   await redirectWithMessage('/account/company-profile', 'notice', 'flash.profileSaved');
 }
 
@@ -413,6 +488,19 @@ export async function saveUserProfileAction(formData: FormData) {
     await redirectWithMessage('/account/profile', 'error', 'flash.actionFailed');
     return;
   }
+
+  const workspaceName = formData.get('workspaceName');
+  if (typeof workspaceName === 'string' && workspaceName.trim().length >= 2) {
+    const active = await readActiveOrganization();
+    if (active.status === 'ready') {
+      await renameActiveOrganizationIfAllowed({
+        userId: access.userId,
+        organizationId: active.organizationId,
+        rawName: workspaceName
+      });
+    }
+  }
+
   await redirectWithMessage('/account/profile', 'notice', 'flash.profileSaved');
 }
 

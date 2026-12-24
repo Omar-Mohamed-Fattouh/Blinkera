@@ -1,6 +1,11 @@
 import { generateBusinessBlueprint, type GenerateBlueprintResult } from './blueprint';
 import { assistBuyerProject, type BuyerAssistantInput, type BuyerAssistantResult } from './buyer-assistant';
 import { interpretCeoMetrics, type CeoInsightsResult, type CeoMetricsInput } from './ceo-insights';
+import {
+  runConversationalDiscoveryTurn,
+  type ConversationalDiscoveryResult,
+  type RunConversationalDiscoveryInput
+} from './conversational-discovery';
 import { runDiscoveryTurn, type DiscoveryTurnResult, type RunDiscoveryTurnInput } from './discovery';
 import { embedText, type EmbeddingResult } from './embeddings';
 import { extractDocumentText, type DocumentExtractionResult } from './multimodal';
@@ -16,6 +21,7 @@ import type { AiUsageRecorder } from './usage';
 
 export type AiWorkflow =
   | 'business_discovery_turn'
+  | 'business_discovery_chat'
   | 'business_blueprint_generate'
   | 'project_analysis'
   | 'ops_review_package'
@@ -43,6 +49,11 @@ export async function runAiWorkflow(
   input: RunDiscoveryTurnInput,
   options?: OrchestratorOptions
 ): Promise<DiscoveryTurnResult>;
+export async function runAiWorkflow(
+  workflow: 'business_discovery_chat',
+  input: RunConversationalDiscoveryInput,
+  options?: OrchestratorOptions
+): Promise<ConversationalDiscoveryResult>;
 export async function runAiWorkflow(
   workflow: 'business_blueprint_generate',
   input: { idea: string; answers: DiscoveryAnswer[] },
@@ -106,6 +117,7 @@ export async function runAiWorkflow(
   options: OrchestratorOptions = {}
 ): Promise<
   | DiscoveryTurnResult
+  | ConversationalDiscoveryResult
   | GenerateBlueprintResult
   | ProjectAnalysisResult
   | OpsReviewPackage
@@ -120,6 +132,8 @@ export async function runAiWorkflow(
   switch (workflow) {
     case 'business_discovery_turn':
       return runDiscoveryTurn(input as RunDiscoveryTurnInput, options);
+    case 'business_discovery_chat':
+      return runConversationalDiscoveryTurn(input as RunConversationalDiscoveryInput, options);
     case 'business_blueprint_generate':
       return generateBusinessBlueprint(input as { idea: string; answers: DiscoveryAnswer[] }, options);
     case 'project_analysis':

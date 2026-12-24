@@ -48,4 +48,21 @@ describe('Gemini config (mocked / offline)', () => {
     expect(redacted).not.toContain('sk-test-placeholder');
     expect(redacted).toContain('REDACTED');
   });
+
+  it('populates default Gemini fallback models excluding primary and supports GEMINI_FALLBACK_MODELS override', () => {
+    const defaults = readAiEnvironment({
+      BLINKERA_AI_PROVIDER: 'gemini',
+      GEMINI_API_KEY: 'test-key',
+      GEMINI_MODEL: 'gemini-3.8-flash'
+    });
+    expect(defaults.geminiFallbackModels).toEqual(['gemini-3.1-flash-lite', 'gemini-flash-lite-latest']);
+
+    const custom = readAiEnvironment({
+      BLINKERA_AI_PROVIDER: 'gemini',
+      GEMINI_API_KEY: 'test-key',
+      GEMINI_MODEL: 'gemini-3.1-flash-lite',
+      GEMINI_FALLBACK_MODELS: 'gemini-3.1-flash-lite, gemini-flash-lite-latest'
+    });
+    expect(custom.geminiFallbackModels).toEqual(['gemini-flash-lite-latest']);
+  });
 });

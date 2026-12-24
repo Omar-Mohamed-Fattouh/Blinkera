@@ -18,6 +18,8 @@
     "./providers": "./src/providers.ts",
     "./provider-types": "./src/provider-types.ts",
     "./business-discovery": "./src/business-discovery.ts",
+    "./conversational-discovery": "./src/conversational-discovery.ts",
+    "./discovery-intelligence": "./src/discovery-intelligence.ts",
     "./business-blueprint": "./src/business-blueprint.ts",
     "./provider-matching": "./src/provider-matching.ts",
     "./attachment-storage": "./src/attachment-storage.ts",

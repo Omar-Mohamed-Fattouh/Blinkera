@@ -41,7 +41,8 @@ import {
   saveProviderProfileViaMarketplaceApi,
   transitionProviderProfileViaMarketplaceApi
 } from './marketplace-api';
-import { readActiveOrganization } from './organization-session';
+import { readActiveOrganization, readVerifiedAccount } from './organization-session';
+import { createCustomerWorkspaceInline } from './inline-workspace';
 import { logServerError } from './logger';
 
 function formString(formData: FormData, key: string): string {
@@ -67,6 +68,35 @@ async function requireOrganization(path: string) {
     throw new Error('Expected ready workspace access after redirect.');
   }
   return access;
+}
+
+/**
+ * Resolves the workspace a new project should be created in.
+ * Buyers without a company yet get one created inline from the company-name
+ * field on the same project form, so project creation is a single submit.
+ */
+async function resolveProjectCreateAccess(
+  formData: FormData,
+  path: string
+): Promise<{ userId: string; organizationId: string; createdInline: boolean }> {
+  const current = await readActiveOrganization();
+  if (current.status !== 'no_organization') {
+    const access = await requireOrganization(path);
+    return { userId: access.userId, organizationId: access.organizationId, createdInline: false };
+  }
+
+  const verified = await readVerifiedAccount();
+  if (verified.status !== 'ready') {
+    await redirectLocalized('/login');
+    throw new Error('Unauthenticated.');
+  }
+
+  const created = await createCustomerWorkspaceInline(formString(formData, 'companyName'));
+  if (created.status !== 'ok') {
+    await redirectWithMessage(path, 'error', created.reason);
+    throw new Error('Workspace create failed.');
+  }
+  return { userId: verified.userId, organizationId: created.organizationId, createdInline: true };
 }
 
 function clipField(value: string, max: number): string {
@@ -105,7 +135,6 @@ function composeProjectBrief(formData: FormData) {
 }
 
 export async function createProjectAction(formData: FormData) {
-  const access = await requireOrganization('/projects/new');
   const discoverySessionId = formString(formData, 'discoverySessionId').trim();
   const parsed = projectInputSchema.safeParse({
     name: clipField(formString(formData, 'name'), 120),
@@ -117,6 +146,9 @@ export async function createProjectAction(formData: FormData) {
     await redirectWithMessage('/projects/new', 'error', parsed.error.issues[0]?.message ?? 'Check the project details and try again.');
     throw new Error('Invalid form input.');
   }
+
+  // Validate the project fields first so a typo never leaves a half-created company behind.
+  const access = await resolveProjectCreateAccess(formData, '/projects/new');
 
   try {
     if (discoverySessionId) {
@@ -155,7 +187,11 @@ export async function createProjectAction(formData: FormData) {
       return;
     }
 
-    const nest = await createProjectViaMarketplaceApi(parsed.data);
+    // The Nest API reads the request cookie, which still lacks the workspace that was
+    // just created inline, so that path would be rejected. Use the database path instead.
+    const nest = access.createdInline
+      ? ({ status: 'skipped' } as const)
+      : await createProjectViaMarketplaceApi(parsed.data);
     if (nest.status === 'created') {
       await redirectWithMessage(`/projects/${nest.projectId}`, 'notice', 'flash.projectDraftSaved');
       return;

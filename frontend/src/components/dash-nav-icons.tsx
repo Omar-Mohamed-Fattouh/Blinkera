@@ -12,11 +12,13 @@ import {
   ClipboardDocumentCheckIcon,
   ClipboardDocumentListIcon,
   Cog6ToothIcon,
+  CreditCardIcon,
   DocumentTextIcon,
   FolderIcon,
   HomeIcon,
   InboxIcon,
   MagnifyingGlassIcon,
+  PlusCircleIcon,
   QuestionMarkCircleIcon,
   ShieldCheckIcon,
   SparklesIcon,
@@ -28,6 +30,7 @@ export type DashNavIconName =
   | 'home'
   | 'overview'
   | 'projects'
+  | 'discovery'
   | 'newProject'
   | 'decisions'
   | 'clarifications'
@@ -35,6 +38,7 @@ export type DashNavIconName =
   | 'negotiations'
   | 'agreements'
   | 'support'
+  | 'billing'
   | 'finance'
   | 'messages'
   | 'notifications'
@@ -63,13 +67,15 @@ const ICONS: Record<DashNavIconName, HeroIcon> = {
   home: HomeIcon,
   overview: HomeIcon,
   projects: FolderIcon,
-  newProject: ClipboardDocumentListIcon,
+  discovery: SparklesIcon,
+  newProject: PlusCircleIcon,
   decisions: ClipboardDocumentCheckIcon,
   clarifications: ChatBubbleLeftRightIcon,
   recommendations: ClipboardDocumentCheckIcon,
   negotiations: UserGroupIcon,
   agreements: DocumentTextIcon,
   support: QuestionMarkCircleIcon,
+  billing: CreditCardIcon,
   finance: BanknotesIcon,
   messages: InboxIcon,
   notifications: BellIcon,

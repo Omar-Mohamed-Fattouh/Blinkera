@@ -4,7 +4,6 @@ import { getDatabase } from '@blinkera/database';
 import { listCustomerAgreements } from '@blinkera/database/negotiations';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
-import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import {
   agreementStatusLabel,
@@ -17,6 +16,8 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { listCustomerAgreementsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+
+class NoCompanyYet extends Error {}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -39,10 +40,6 @@ export default async function AgreementsPage({
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
-  if (access.status !== 'ready') {
-    return <WorkspaceNotice title={t('title')} status={access.status} area="customer" />;
-  }
-
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');
@@ -66,6 +63,9 @@ export default async function AgreementsPage({
   }> = [];
 
   try {
+    if (access.status !== 'ready') {
+      throw new NoCompanyYet();
+    }
     const nest = await listCustomerAgreementsViaMarketplaceApi({ limit: 50 });
     if (nest.status === 'ok') {
       rows = nest.rows.map((row) => ({
@@ -109,8 +109,12 @@ export default async function AgreementsPage({
       }
     }
   } catch (error) {
-    logServerError('agreements.list_failed', 'customer', error);
-    unavailable = true;
+    if (error instanceof NoCompanyYet) {
+      rows = [];
+    } else {
+      logServerError('agreements.list_failed', 'customer', error);
+      unavailable = true;
+    }
   }
 
   return (

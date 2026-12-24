@@ -14,12 +14,45 @@ export const workspaceLabels: Record<WorkspaceArea, 'marketing' | 'auth' | 'hub'
 
 type NavLink = { href: string; labelKey: string };
 
-/** Used when a signed-in user hits a public/marketing shell by mistake */
+/** Used when a signed-in user hits a public/marketing shell */
 export const marketingSignedInNav: NavLink[] = [
   { href: '/account', labelKey: 'workspaces' },
-  { href: '/organizations/new', labelKey: 'newOrganization' },
   { href: '/projects/new', labelKey: 'submitProject' }
 ];
+
+export function marketingSignedInNavForRole(
+  workspaceArea: 'customer' | 'provider' | 'ops' | 'hub' = 'hub',
+  staffMode: 'ops' | 'ceo' | 'finance' | 'support' = 'ops'
+): NavLink[] {
+  if (workspaceArea === 'ops') {
+    if (staffMode === 'ceo') {
+      return [{ href: '/blinkera-ceo', labelKey: 'ceoCenter' }];
+    }
+    if (staffMode === 'finance') {
+      return [{ href: '/finance', labelKey: 'finance' }];
+    }
+    if (staffMode === 'support') {
+      return [{ href: '/ops/inbox', labelKey: 'opsInbox' }];
+    }
+    return [
+      { href: '/platform', labelKey: 'platformHome' },
+      { href: '/admin', labelKey: 'operationsHome' }
+    ];
+  }
+  if (workspaceArea === 'provider') {
+    return [
+      { href: '/opportunities', labelKey: 'opportunities' },
+      { href: '/proposals', labelKey: 'myProposals' }
+    ];
+  }
+  if (workspaceArea === 'customer') {
+    return [
+      { href: '/projects', labelKey: 'myProjects' },
+      { href: '/projects/new', labelKey: 'submitProject' }
+    ];
+  }
+  return [{ href: '/account', labelKey: 'workspaces' }];
+}
 
 /** labelKey maps into the Nav / Common message namespaces */
 export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
@@ -32,7 +65,6 @@ export const workspaceNav: Record<WorkspaceArea, NavLink[]> = {
   auth: [],
   hub: [
     { href: '/account', labelKey: 'workspaces' },
-    { href: '/organizations/new', labelKey: 'newOrganization' },
     { href: '/projects/new', labelKey: 'submitProject' }
   ],
   customer: [

@@ -11,6 +11,8 @@ const usdPer1MTokens: Record<string, { input: number; output: number }> = {
   'text-embedding-3-small': { input: 0.02, output: 0 },
   // Labeled approximate Gemini list estimates for usage telemetry — not invoices.
   'gemini-3.8-flash': { input: 0.15, output: 0.6 },
+  'gemini-3.1-flash-lite': { input: 0.075, output: 0.3 },
+  'gemini-flash-lite-latest': { input: 0.075, output: 0.3 },
   'gemini-2.5-flash': { input: 0.15, output: 0.6 },
   'deterministic_dev': { input: 0, output: 0 },
   'python_nlp': { input: 0, output: 0 }

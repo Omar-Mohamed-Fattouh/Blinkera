@@ -26,8 +26,12 @@ export async function clearSignupIntent(): Promise<void> {
   jar.delete(SIGNUP_INTENT_COOKIE);
 }
 
+/**
+ * Buyers create their company on the project form itself (one page), so the
+ * customer path lands on /projects/new. Providers keep the organization setup page.
+ */
 export function organizationPathForIntent(intent: SignupIntent): string {
-  return `/organizations/new?kind=${intent}`;
+  return intent === 'customer' ? '/projects/new' : `/organizations/new?kind=${intent}`;
 }
 
 export function workspaceHomeForIntent(intent: SignupIntent): string {

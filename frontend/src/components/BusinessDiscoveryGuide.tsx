@@ -155,7 +155,7 @@ export function BusinessDiscoveryGuide({ signedIn }: { signedIn: boolean }) {
     });
   }
 
-  const nextHref = signedIn ? '/organizations/new?kind=customer' : '/join?intent=customer';
+  const nextHref = signedIn ? '/projects/new' : '/join?intent=customer';
   const projectHref = signedIn ? '/projects/new' : '/join?intent=customer';
 
   return (

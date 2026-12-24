@@ -14,7 +14,7 @@ import { DashboardShell } from '@/components/DashboardShell';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
-import { readVerifiedAccount } from '@/lib/server/organization-session';
+import { requireBuyerDiscoveryAccess } from '@/lib/server/workspace-guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,15 +34,7 @@ export default async function DiscoverBlueprintPage({
     notFound();
   }
 
-  const access = await readVerifiedAccount();
-  if (access.status === 'anonymous') {
-    await redirectLocalized('/login');
-    throw new Error('Unauthenticated.');
-  }
-  if (access.status !== 'ready') {
-    await redirectLocalized('/account');
-    throw new Error('Unverified.');
-  }
+  const access = await requireBuyerDiscoveryAccess(`/discover/${sessionId}/blueprint`);
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');

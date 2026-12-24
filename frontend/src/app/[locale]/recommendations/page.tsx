@@ -7,7 +7,6 @@ import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
 import { previewLine } from '@/components/project-workspace/analysis-display';
 import { RecommendationOfferRow } from '@/components/project-workspace/RecommendationOfferRow';
-import { WorkspaceNotice } from '@/components/WorkspaceNotice';
 import { Link } from '@/i18n/navigation';
 import { submitAiFeedbackAction } from '@/lib/server/ai-platform-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
@@ -15,6 +14,8 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { listRecommendationsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+
+class NoCompanyYet extends Error {}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -73,10 +74,6 @@ export default async function RecommendationsPage({
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
-  if (access.status !== 'ready') {
-    return <WorkspaceNotice title={t('title')} status={access.status} area="customer" />;
-  }
-
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');
@@ -87,7 +84,11 @@ export default async function RecommendationsPage({
   let unavailable = false;
   let rows: RecommendationRow[] = [];
 
+  // Without a company yet there is nothing to list; the page still renders empty.
   try {
+    if (access.status !== 'ready') {
+      throw new NoCompanyYet();
+    }
     const nest = await listRecommendationsViaMarketplaceApi({
       projectId: query.projectId,
       limit: 80
@@ -114,8 +115,12 @@ export default async function RecommendationsPage({
       }
     }
   } catch (error) {
-    logServerError('recommendations.list_failed', 'customer', error);
-    unavailable = true;
+    if (error instanceof NoCompanyYet) {
+      rows = [];
+    } else {
+      logServerError('recommendations.list_failed', 'customer', error);
+      unavailable = true;
+    }
   }
 
   const byProject = new Map<string, { projectName: string; groups: Map<string, RecommendationRow[]> }>();

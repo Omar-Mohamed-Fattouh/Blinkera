@@ -22,12 +22,10 @@ type Labels = {
 
 function PaymentForm({
   labels,
-  projectId,
   returnUrl,
   onPaid
 }: {
   labels: Labels;
-  projectId: string;
   returnUrl: string;
   onPaid: () => void;
 }) {
@@ -63,20 +61,27 @@ function PaymentForm({
   }
 
   return (
-    <div className="pw-pay-element">
-      <PaymentElement options={{ layout: 'tabs' }} />
-      {error ? <p className="notice is-error" role="alert">{error}</p> : null}
+    <div className="space-y-5">
+      <PaymentElement
+        options={{
+          layout: 'tabs',
+          wallets: { link: 'never', applePay: 'auto', googlePay: 'auto' },
+          terms: { card: 'never' }
+        }}
+      />
+      {error ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" role="alert">
+          {error}
+        </p>
+      ) : null}
       <button
-        className="primary"
+        className="flex w-full items-center justify-center rounded-xl border-0 bg-[#18442e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123523] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
         type="button"
         disabled={!stripe || !elements || processing}
         onClick={() => void handlePay()}
       >
         {processing ? labels.processing : labels.payNow}
       </button>
-      <p className="pw-muted">
-        <a href={`/projects/${projectId}`}>{labels.backToProject}</a>
-      </p>
     </div>
   );
 }
@@ -128,10 +133,13 @@ export function BuyerServiceFeePayment({
 
   if (paidUi) {
     return (
-      <section className="pw-pay-success" role="status">
-        <h2>{labels.successTitle}</h2>
-        <p className="pw-muted">{labels.successBody}</p>
-        <a className="primary" href={submitOpsHref}>
+      <section className="rounded-xl border border-[#cfe7d8] bg-[#f7fbf9] p-5 space-y-3" role="status">
+        <h3 className="m-0 text-base font-semibold text-[#154d2e]">{labels.successTitle}</h3>
+        <p className="m-0 text-sm text-slate-600">{labels.successBody}</p>
+        <a
+          className="inline-flex items-center justify-center rounded-xl bg-[#18442e] px-5 py-2.5 text-sm font-semibold text-white no-underline transition hover:bg-[#123523]"
+          href={submitOpsHref}
+        >
           {labels.submitOps}
         </a>
       </section>
@@ -145,17 +153,51 @@ export function BuyerServiceFeePayment({
         options={{
           clientSecret,
           appearance: {
-            theme: 'stripe',
+            theme: 'flat',
             variables: {
-              colorPrimary: '#1a8f74',
-              borderRadius: '12px'
+              colorPrimary: '#18442e',
+              colorBackground: '#f8fafc',
+              colorText: '#0f172a',
+              colorTextSecondary: '#64748b',
+              colorDanger: '#dc2626',
+              borderRadius: '12px',
+              spacingUnit: '4px',
+              fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+            },
+            rules: {
+              '.Input': {
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#ffffff',
+                boxShadow: 'none',
+                padding: '11px 12px'
+              },
+              '.Input:focus': {
+                border: '1px solid #18442e',
+                boxShadow: '0 0 0 3px rgba(24, 68, 46, 0.10)'
+              },
+              '.Tab': {
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#ffffff',
+                boxShadow: 'none'
+              },
+              '.Tab--selected': {
+                border: '1.5px solid #18442e',
+                backgroundColor: '#f7fbf9',
+                color: '#154d2e',
+                boxShadow: 'none'
+              },
+              '.Label': {
+                fontSize: '12px',
+                fontWeight: '500',
+                color: '#475569',
+                marginBottom: '6px'
+              }
             }
           }
         }}
       >
         <PaymentForm
           labels={labels}
-          projectId={projectId}
           returnUrl={returnUrl}
           onPaid={() => setPaidUi(true)}
         />
@@ -164,21 +206,32 @@ export function BuyerServiceFeePayment({
   }
 
   return (
-    <section className="pw-pay-confirm">
-      <label className="pw-pay-confirm-row">
+    <section className="space-y-4">
+      <label
+        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+          confirmed
+            ? 'border-[#cfe7d8] bg-[#f7fbf9]'
+            : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
+        }`}
+      >
         <input
           type="checkbox"
           checked={confirmed}
           onChange={(event) => setConfirmed(event.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-[#18442e]"
         />
-        <span>
-          <strong>{labels.confirmLabel}</strong>
-          <span className="pw-muted"> {labels.confirmHint}</span>
+        <span className="text-sm leading-relaxed text-slate-700">
+          <strong className="font-semibold text-slate-900">{labels.confirmLabel}</strong>
+          <span className="text-slate-500"> {labels.confirmHint}</span>
         </span>
       </label>
-      {error ? <p className="notice is-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" role="alert">
+          {error}
+        </p>
+      ) : null}
       <button
-        className="primary"
+        className="flex w-full items-center justify-center rounded-xl border-0 bg-[#18442e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123523] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
         type="button"
         disabled={!confirmed || pending}
         onClick={startPayment}

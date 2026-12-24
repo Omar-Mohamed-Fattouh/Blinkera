@@ -64,14 +64,24 @@ export default async function NewSupportTicketPage({
         <input type="hidden" name="commerceTransactionId" value={query.commerceTransactionId ?? ''} />
         <div className="field">
           <label htmlFor="title">{t('ticketTitle')}</label>
-          <input id="title" name="title" required maxLength={200} />
+          <input
+            id="title"
+            name="title"
+            required
+            maxLength={200}
+            placeholder={t('ticketTitlePlaceholder')}
+          />
         </div>
         <div className="field">
           <label htmlFor="categorySlug">{t('category')}</label>
           <select id="categorySlug" name="categorySlug" required defaultValue="general_inquiry">
-            {categories.map((category) => (
-              <option key={category.slug} value={category.slug}>{category.label}</option>
-            ))}
+            {categories.map((category) => {
+              const key = `ticketCategory.${category.slug}`;
+              const label = t.has(key) ? t(key) : category.label;
+              return (
+                <option key={category.slug} value={category.slug}>{label}</option>
+              );
+            })}
           </select>
         </div>
         <div className="field">
@@ -85,7 +95,14 @@ export default async function NewSupportTicketPage({
         </div>
         <div className="field">
           <label htmlFor="description">{t('description')}</label>
-          <textarea id="description" name="description" required maxLength={4000} rows={6} />
+          <textarea
+            id="description"
+            name="description"
+            required
+            maxLength={4000}
+            rows={6}
+            placeholder={t('ticketDescriptionPlaceholder')}
+          />
         </div>
         <button type="submit" className="primary">{t('submitTicket')}</button>
       </form>

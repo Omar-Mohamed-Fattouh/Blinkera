@@ -212,6 +212,8 @@ describe('provider ecosystem 2.0 slices', () => {
       organizationId: 'org-customer',
       projectId: created.project.id
     })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: pre-gate legacy project so approval is not blocked (fee gate covered by buyer-service-fee-gate.test.ts).
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
     await expect(approveProjectAnalysis(db, {
       userId: 'user-owner',
       organizationId: 'org-customer',

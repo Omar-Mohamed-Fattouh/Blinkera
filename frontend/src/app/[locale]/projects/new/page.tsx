@@ -12,7 +12,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { readDiscoveryHandoff } from '@/lib/server/discovery-handoff';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
-import { readActiveOrganization } from '@/lib/server/organization-session';
+import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
 import { createProjectAction } from '@/lib/server/workspace-actions';
 
 export const dynamic = 'force-dynamic';
@@ -34,8 +34,15 @@ export default async function NewProjectPage({
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
   }
-  if (access.status !== 'ready') {
+  // A verified buyer without a company gets the company-name field on this same form.
+  const needsCompanyName = access.status === 'no_organization';
+  if (access.status !== 'ready' && !needsCompanyName) {
     return <WorkspaceNotice title={t('newTitle')} status={access.status} area="customer" />;
+  }
+
+  const account = access.status === 'ready' ? access : await readVerifiedAccount();
+  if (account.status !== 'ready') {
+    return <WorkspaceNotice title={t('newTitle')} status={account.status} area="customer" />;
   }
 
   const identity = await readDashboardIdentity();
@@ -60,7 +67,7 @@ export default async function NewProjectPage({
     try {
       const loaded = await loadBlueprintProjectDefaults(
         getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-        { sessionId: requestedSessionId, userId: access.userId }
+        { sessionId: requestedSessionId, userId: account.userId }
       );
       if (loaded.status === 'ok') {
         defaults = loaded.defaults;
@@ -119,6 +126,7 @@ export default async function NewProjectPage({
         cancelLabel={t('backToProjects')}
         discoverySessionId={discoverySessionId}
         defaults={defaults}
+        requireCompanyName={needsCompanyName}
       />
     </DashboardShell>
   );

@@ -145,7 +145,7 @@ export async function getPlatformAdminDirectory<
   return {
     status: 'ok' as const,
     honesty:
-      'Directory and inventory list live rows from the connected database. Ops desk work queue only shows approved projects ready to prepare — awaiting_review is not publishable yet.',
+      'Live directory from the platform database. Only approved projects enter the Operations sourcing queue; projects awaiting review require buyer handoff first.',
     staffRole: staff.role,
     canManagePlatformRoles: isOrganizationOwnerRole(staff.role),
     totals: {

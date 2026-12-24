@@ -1,3 +1,13 @@
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckBadgeIcon,
+  ClockIcon,
+  DocumentDuplicateIcon,
+  FolderOpenIcon,
+  FunnelIcon,
+  SparklesIcon
+} from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { isProposalStatus, proposalStatuses } from '@blinkera/domain/proposals';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
@@ -5,6 +15,13 @@ import { getDatabase } from '@blinkera/database';
 import { listProposalsForOps } from '@blinkera/database/proposals';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import {
+  ExecutiveCard,
+  ExecutiveEmpty,
+  ExecutiveHero,
+  ExecutiveKpiCard,
+  StatusPill
+} from '@/components/executive/ExecutiveUi';
 import { Link } from '@/i18n/navigation';
 import {
   categoryLabel,
@@ -98,6 +115,8 @@ export default async function AdminProposalsPage({
     packs.set(row.projectId, pack);
   }
 
+  const submittedCount = rows.filter((r) => r.status === 'submitted').length;
+  const shortlistedCount = rows.filter((r) => r.status === 'shortlisted').length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const hasPrev = page > 1;
   const hasNext = page < totalPages;
@@ -111,72 +130,166 @@ export default async function AdminProposalsPage({
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
       unreadNotificationCount={identity.unreadNotificationCount}
+      hero={false}
+      pageHead={false}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
-      {!unavailable ? (
-        <p className="muted">
-          {dataSource === 'nest' ? t('proposalsLoadedViaApi') : t('proposalsLoadedViaBff')}
+
+      <ExecutiveHero
+        eyebrow="Provider Bid Evaluation"
+        title={t('proposalsTitle')}
+        subtitle={t('proposalsPackLede')}
+        actions={
+          <>
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-4 py-2 text-[13px] font-semibold text-white no-underline hover:bg-white/20 transition"
+            >
+              {t('backOps')}
+            </Link>
+            <Link
+              href="/admin/opportunities"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-[13px] font-semibold text-[#18442e] no-underline shadow-xs hover:bg-emerald-50 transition"
+            >
+              <span>{t('allOpportunities')}</span>
+            </Link>
+          </>
+        }
+      />
+
+      {unavailable ? (
+        <p className="error auth-alert" role="alert">
+          {t('listUnavailable')}
         </p>
       ) : null}
 
-      <form method="get" className="ops-req-form" aria-label={t('filterLabel')}>
-        <label>
-          <span>{t('filterStatus')}</span>
-          <select name="status" defaultValue={statusFilter ?? ''}>
-            <option value="">{t('filterAllStatuses')}</option>
-            {proposalStatuses.map((status) => (
-              <option key={status} value={status}>{proposalStatusLabel(tLabels, status)}</option>
-            ))}
-          </select>
-        </label>
-        <button className="ghost" type="submit">{t('applyFilters')}</button>
-        {statusFilter ? (
-          <Link className="button ghost" href="/admin/proposals">{t('clearFilters')}</Link>
-        ) : null}
-      </form>
-
-      <div className="dash-action-buttons" aria-label={t('quickFiltersLabel')}>
-        <Link className={`button ghost${statusFilter === 'submitted' ? ' is-active' : ''}`} href="/admin/proposals?status=submitted">
-          {t('quickFilterSubmitted')}
-        </Link>
-        <Link className={`button ghost${statusFilter === 'under_review' ? ' is-active' : ''}`} href="/admin/proposals?status=under_review">
-          {t('quickFilterUnderReview')}
-        </Link>
-        <Link className={`button ghost${statusFilter === 'shortlisted' ? ' is-active' : ''}`} href="/admin/proposals?status=shortlisted">
-          {t('quickFilterShortlisted')}
-        </Link>
-        <Link className="button ghost" href="/admin">{t('backOps')}</Link>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <ExecutiveKpiCard
+          label={t('proposalsInboxTitle')}
+          value={total}
+          hint={t('proposalsInboxCopy', { count: total })}
+          icon={<DocumentDuplicateIcon className="h-4.5 w-4.5" />}
+          tone="emerald"
+        />
+        <ExecutiveKpiCard
+          label={t('metricPacks')}
+          value={packs.size}
+          icon={<FolderOpenIcon className="h-4.5 w-4.5" />}
+          tone="indigo"
+        />
+        <ExecutiveKpiCard
+          label={t('quickFilterSubmitted')}
+          value={submittedCount}
+          icon={<ClockIcon className="h-4.5 w-4.5" />}
+          tone={submittedCount > 0 ? 'amber' : 'slate'}
+        />
+        <ExecutiveKpiCard
+          label={t('quickFilterShortlisted')}
+          value={shortlistedCount}
+          icon={<CheckBadgeIcon className="h-4.5 w-4.5" />}
+          tone="sky"
+        />
       </div>
 
-      <section className="dash-next-strip">
-        <div>
-          <p className="dash-next-strip-kicker">{t('nextReviewKicker')}</p>
-          <h2 className="dash-next-strip-title">{t('proposalsInboxTitle')}</h2>
-          <p className="dash-next-strip-copy">{t('proposalsInboxCopy', { count: total })}</p>
+      <div className="mb-6 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label={t('quickFiltersLabel')}>
+          <Link
+            href="/admin/proposals"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold no-underline transition ${
+              !statusFilter
+                ? 'bg-[#18442e] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }`}
+          >
+            {t('filterAllStatuses')}
+          </Link>
+          <Link
+            href="/admin/proposals?status=submitted"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold no-underline transition ${
+              statusFilter === 'submitted'
+                ? 'bg-[#18442e] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }`}
+          >
+            {t('quickFilterSubmitted')}
+          </Link>
+          <Link
+            href="/admin/proposals?status=under_review"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold no-underline transition ${
+              statusFilter === 'under_review'
+                ? 'bg-[#18442e] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }`}
+          >
+            {t('quickFilterUnderReview')}
+          </Link>
+          <Link
+            href="/admin/proposals?status=shortlisted"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold no-underline transition ${
+              statusFilter === 'shortlisted'
+                ? 'bg-[#18442e] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }`}
+          >
+            {t('quickFilterShortlisted')}
+          </Link>
         </div>
-      </section>
+
+        <form method="get" className="flex flex-wrap items-center gap-2" aria-label={t('filterLabel')}>
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <FunnelIcon className="h-3.5 w-3.5" />
+            <span>{t('filterStatus')}</span>
+          </div>
+          <select
+            name="status"
+            defaultValue={statusFilter ?? ''}
+            className="!w-auto !min-w-[160px] !py-1.5 !px-3 !text-xs !rounded-xl"
+          >
+            <option value="">{t('filterAllStatuses')}</option>
+            {proposalStatuses.map((status) => (
+              <option key={status} value={status}>
+                {proposalStatusLabel(tLabels, status)}
+              </option>
+            ))}
+          </select>
+          <button className="ghost !py-1.5 !px-3 !text-xs !rounded-xl" type="submit">
+            {t('applyFilters')}
+          </button>
+          {statusFilter ? (
+            <Link className="button ghost !py-1.5 !px-3 !text-xs !rounded-xl" href="/admin/proposals">
+              {t('clearFilters')}
+            </Link>
+          ) : null}
+        </form>
+      </div>
 
       {packs.size === 0 ? (
-        <section className="dash-panel" aria-live="polite">
-          <h2>{statusFilter ? t('proposalsEmptyFilteredTitle') : t('proposalsEmptyTitle')}</h2>
-          <p className="notice">
-            {statusFilter
-              ? t('proposalsEmptyFiltered', {
-                status: proposalStatusLabel(tLabels, statusFilter)
-              })
-              : t('proposalsEmpty')}
-          </p>
-          <div className="dash-action-buttons">
-            {statusFilter ? (
-              <Link className="button primary" href="/admin/proposals">{t('clearFilters')}</Link>
-            ) : (
-              <Link className="button primary" href="/admin/opportunities?status=published">{t('openPublishedOpportunities')}</Link>
-            )}
-          </div>
-        </section>
+        <ExecutiveCard>
+          <ExecutiveEmpty
+            icon={<SparklesIcon className="h-5 w-5" />}
+            title={statusFilter ? t('proposalsEmptyFilteredTitle') : t('proposalsEmptyTitle')}
+            description={
+              statusFilter
+                ? t('proposalsEmptyFiltered', {
+                    status: proposalStatusLabel(tLabels, statusFilter)
+                  })
+                : t('proposalsEmpty')
+            }
+            action={
+              statusFilter ? (
+                <Link className="button primary" href="/admin/proposals">
+                  {t('clearFilters')}
+                </Link>
+              ) : (
+                <Link className="button primary" href="/admin/opportunities?status=published">
+                  {t('openPublishedOpportunities')}
+                </Link>
+              )
+            }
+          />
+        </ExecutiveCard>
       ) : (
-        <div className="project-pack-list">
+        <div className="space-y-5">
           {[...packs.entries()].map(([projectId, pack]) => {
             const byCategory = new Map<string, ProposalRow[]>();
             for (const proposal of pack.proposals) {
@@ -186,71 +299,99 @@ export default async function AdminProposalsPage({
               byCategory.set(key, list);
             }
             return (
-              <section key={projectId} className="dash-section">
-                <div className="dash-section-head">
-                  <h2>{pack.projectName}</h2>
-                  <p>
-                    {t('packOffersCount', { count: pack.proposals.length })}
-                    {' · '}
-                    {t('packNeedsCount', { count: byCategory.size })}
-                  </p>
+              <ExecutiveCard
+                key={projectId}
+                title={pack.projectName}
+                subtitle={`${t('packOffersCount', { count: pack.proposals.length })} · ${t('packNeedsCount', { count: byCategory.size })}`}
+                badge={pack.proposals.length}
+                icon={<FolderOpenIcon className="h-5 w-5" />}
+                flush
+              >
+                <div className="divide-y divide-slate-100">
+                  {[...byCategory.entries()].map(([categoryKey, offers]) => (
+                    <div key={categoryKey} className="p-5">
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-[11.5px] font-semibold text-slate-700">
+                          {categoryKey === 'uncategorized'
+                            ? t('notSet')
+                            : categoryLabel(tLabels, categoryKey, t('notSet'))}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {categoryRoleLabel(tLabels, categoryKey === 'uncategorized' ? null : categoryKey)}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {offers.map((row) => (
+                          <div
+                            key={row.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/75 bg-slate-50/40 px-4 py-3 hover:bg-white hover:border-slate-300/80 transition"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                                <StatusPill label={proposalStatusLabel(tLabels, row.status)} />
+                                <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-600 tabular-nums">
+                                  v{row.currentVersion}
+                                </span>
+                              </div>
+                              <h3 className="m-0 text-[14.5px] font-bold text-slate-900">
+                                {row.providerName}
+                              </h3>
+                              <p className="m-0 text-xs text-slate-500">{row.opportunityTitle}</p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Link
+                                className="button ghost !py-1.5 !px-3 !text-xs !rounded-xl"
+                                href={`/admin/opportunities/${row.opportunityId}`}
+                              >
+                                {t('openOpportunity')}
+                              </Link>
+                              <Link
+                                className="button primary !py-1.5 !px-3.5 !text-xs !rounded-xl"
+                                href={`/admin/proposals/${row.id}`}
+                              >
+                                {t('reviewOneProposal')}
+                              </Link>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                {[...byCategory.entries()].map(([categoryKey, offers]) => (
-                  <div key={categoryKey} className="grid gap-2">
-                    <p className="dash-metric-label">
-                      {categoryKey === 'uncategorized'
-                        ? t('notSet')
-                        : categoryLabel(tLabels, categoryKey, t('notSet'))}
-                      {' · '}
-                      {categoryRoleLabel(tLabels, categoryKey === 'uncategorized' ? null : categoryKey)}
-                    </p>
-                    <ul className="dash-feed">
-                      {offers.map((row) => (
-                        <li key={row.id} className="dash-feed-item">
-                          <div>
-                            <span className="dash-status is-warn">{proposalStatusLabel(tLabels, row.status)}</span>
-                            <h3 className="dash-feed-title">{row.providerName}</h3>
-                            <p className="dash-feed-meta">
-                              <span>{row.opportunityTitle}</span>
-                              <span>v{row.currentVersion}</span>
-                            </p>
-                          </div>
-                          <div className="dash-feed-actions">
-                            <Link className="button ghost" href={`/admin/opportunities/${row.opportunityId}`}>
-                              {t('openOpportunity')}
-                            </Link>
-                            <Link className="button primary" href={`/admin/proposals/${row.id}`}>
-                              {t('reviewOneProposal')}
-                            </Link>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </section>
+              </ExecutiveCard>
             );
           })}
         </div>
       )}
 
-      <nav className="dash-action-buttons" aria-label={t('paginationLabel')}>
-        {hasPrev ? (
-          <Link className="button ghost" href={opsListHref('/admin/proposals', { page: page - 1, status: statusFilter })}>
-            {t('previousPage')}
-          </Link>
-        ) : null}
-        <span className="notice">{t('pageStatus', { page, totalPages, total })}</span>
-        {hasNext ? (
-          <Link className="button ghost" href={opsListHref('/admin/proposals', { page: page + 1, status: statusFilter })}>
-            {t('nextPage')}
-          </Link>
-        ) : null}
-      </nav>
-
-      <div className="dash-action-buttons">
-        <Link className="button ghost" href="/admin">{t('backOps')}</Link>
-        <Link className="button ghost" href="/admin/opportunities">{t('allOpportunities')}</Link>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-xs text-slate-500">
+        <span>
+          {!unavailable ? (dataSource === 'nest' ? t('proposalsLoadedViaApi') : t('proposalsLoadedViaBff')) : ''}
+        </span>
+        <nav className="flex items-center gap-2" aria-label={t('paginationLabel')}>
+          {hasPrev ? (
+            <Link
+              className="button ghost !py-1.5 !px-3 !text-xs !rounded-xl inline-flex items-center gap-1"
+              href={opsListHref('/admin/proposals', { page: page - 1, status: statusFilter })}
+            >
+              <ArrowLeftIcon className="h-3.5 w-3.5" />
+              <span>{t('previousPage')}</span>
+            </Link>
+          ) : null}
+          <span className="px-2 font-medium text-slate-700">
+            {t('pageStatus', { page, totalPages, total })}
+          </span>
+          {hasNext ? (
+            <Link
+              className="button ghost !py-1.5 !px-3 !text-xs !rounded-xl inline-flex items-center gap-1"
+              href={opsListHref('/admin/proposals', { page: page + 1, status: statusFilter })}
+            >
+              <span>{t('nextPage')}</span>
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          ) : null}
+        </nav>
       </div>
     </DashboardShell>
   );

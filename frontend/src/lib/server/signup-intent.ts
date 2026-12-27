@@ -31,7 +31,7 @@ export async function clearSignupIntent(): Promise<void> {
  * customer path lands on /projects/new. Providers keep the organization setup page.
  */
 export function organizationPathForIntent(intent: SignupIntent): string {
-  return intent === 'customer' ? '/projects/new' : `/organizations/new?kind=${intent}`;
+  return intent === 'customer' ? '/projects/new' : '/provider-start';
 }
 
 export function workspaceHomeForIntent(intent: SignupIntent): string {

@@ -54,7 +54,7 @@ export default async function ConversationPage({
     listMessagingInbox(db, {
       userId: access.userId,
       organizationId: active.organizationId,
-      isStaff
+      isStaff, limit: null
     }),
     getMessagingThread(db, {
       userId: access.userId,

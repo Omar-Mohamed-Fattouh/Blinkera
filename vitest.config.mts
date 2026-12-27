@@ -7,7 +7,8 @@ const configDirectory = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   resolve: {
     alias: {
-      '@': resolve(configDirectory, './frontend/src')
+      '@': resolve(configDirectory, './frontend/src'),
+      'next/headers': resolve(configDirectory, './frontend/node_modules/next/headers.js')
     }
   },
   test: {

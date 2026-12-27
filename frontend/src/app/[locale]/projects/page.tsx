@@ -25,6 +25,7 @@ import {
 } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { submitProjectAnalysisAction } from '@/lib/server/workspace-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 class NoCompanyYet extends Error {}
 
@@ -49,6 +50,8 @@ function nextActionMessage(
       return t('nextActive');
     case 'cancelled':
       return t('nextCancelled');
+    case 'completed':
+      return t('nextCompleted');
     default:
       return t('nextDefault');
   }
@@ -206,6 +209,12 @@ export default async function ProjectsPage({
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
+              href="/provider-deals"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-medium text-[#0f5c4c] transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              {isAr ? 'العروض والصفقات' : 'Proposals and deals'}
+            </Link>
+            <Link
               href="/projects/new"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
             >
@@ -223,7 +232,7 @@ export default async function ProjectsPage({
         </header>
 
         <FormMessage error={query.error} notice={query.notice} />
-        {unavailable ? <p className="error auth-alert" role="alert">{t('listUnavailable')}</p> : null}
+        {unavailable ? <ToastMessage kind="error">{t('listUnavailable')}</ToastMessage> : null}
         {recommendationCount > 0 ? (
           <p className="auth-notice" role="status">
             {t('recsReady', { count: recommendationCount })}{' '}

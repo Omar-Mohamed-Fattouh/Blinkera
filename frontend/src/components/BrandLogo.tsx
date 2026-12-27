@@ -36,7 +36,7 @@ export function BrandLogo({
         alt=""
         width={px}
         height={px}
-        className="brand-logo-mark"
+        className={`brand-logo-mark${tone === 'on-dark' ? ' is-on-dark' : ''}`}
         priority={size === 'lg'}
       />
       {showWordmark ? (

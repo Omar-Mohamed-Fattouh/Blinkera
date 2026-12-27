@@ -12,6 +12,49 @@ This is the **only** project documentation file. All former markdown docs were m
 
 Historical links inside merged sections that still point at old paths like `SYSTEM_DESIGN.md` or `docs/...` refer to **sections in this same file** (see the table of contents below). Do not recreate those files.
 
+## Responsive interface improvements (2026-12-27)
+
+- Updated the shared dashboard, public pages, provider workspace, notifications, discovery, and footer layouts for smaller screens. Data tables become labeled cards on mobile.
+- Added touch pull-to-refresh with a visible indicator and a warning before discarding edited form data. The mobile dashboard header includes messages, notifications, and refresh shortcuts.
+- Added route loading skeletons and navigation progress. The Google sign-in button displays a label matching the page language while retaining Google's authentication control.
+- Shared ecosystem pages use the same verified organization fallback as the dashboard. Users without a workspace see setup options on Proposals and deals; server-side authorization remains enforced.
+- The complete simulated interview transcripts and analysis are in [BLINKERA_INTERVIEWS.md](BLINKERA_INTERVIEWS.md), created as a separate file at the user's request.
+- Verification: frontend production build, typecheck, and focused lint passed; 23 tests passed across provider ecosystem, Google authentication, signup verification, and user messages. Browser checks covered public, buyer, provider, and operations pages, including Arabic and English mobile views and desktop.
+
+## Egyptian marketplace journey simulation (2026-12-27)
+
+500 simulated personas with realistic Egyptian names and business contexts were registered and email-verified in the isolated local database `blinkera_egypt_journey`. Emails used a local outbox and payments used Stripe test mode. These are simulated users, not real customers. The main user database was not populated with this simulation.
+
+- Personas: 280 providers (41 individuals), 200 buyers, 12 team members, and 8 platform staff; 366 Arabic and 134 English; 173 mobile personas; 36 cities; 74 specialties.
+- Projects: 200 created, 180 analyzed (48 Gemini, 132 deterministic development adapter), 140 published after verified test payments. 1,162 matches, 391 proposals, 28 completed and reviewed engagements, and 20 disputes.
+- Fixed: verification redirect; Arabic digits and budget currency (percentage fees now follow the budget currency); project category focus; Egyptian geographic matching and capacity; batched matching and deal loading; editing draft projects; support ticket transitions; opportunity closure and project completion after bilateral completion; bilateral consent for legacy Operations agreements; visibility of Operations agreements without a negotiation thread; Arabic notifications and category labels; provider navigation; status-specific project guidance and mobile summary layout.
+- Deployment requirement: apply migration `database/drizzle/0045_project_updated_event.sql` to other databases before deploying these changes. It has been applied to both local databases.
+- Historical data: earlier isolated agreements and completed projects were reconciled directly in the isolated database. An existing main-database project with budget `EGP 950,000` was previously charged a $19,000 test fee; that historical payment was left unchanged for finance review.
+- Verification: 67 focused tests passed across geographic matching, related-provider matching, provider intelligence integration, focused categories, localized budgets, and localized notifications. Frontend, backend, shared domain, and AI typechecks passed. Database typecheck retains five errors in `database/scripts`. Browser checks covered desktop and mobile.
+- Remaining: provider onboarding length (parked by the user; preserve profile differentiation); high notification volume for platform staff; slow Operations, messages, and provider directory pages on the local development server; mixed Arabic wording; historical matches created before the geography fix; weaker validation in some legacy sandbox payment and refund flows. Full test suite and production builds were not rerun at the end of this simulation.
+
+### Buyer and provider messaging distinction (2026-12-27)
+
+- Conversations identify buyer, provider, shared buyer–provider, and internal audiences. Each message identifies its sender as buyer, provider, Blinkera team, or an automated message. Operations can filter the inbox by audience, and reply controls, quick replies, and new-conversation recipients reflect the audience.
+- Support tickets opened by providers record the requester as a provider. Welcome messages follow the recipient's role, and an unanswered personal welcome is reused when the user creates their first organization. Unanswered legacy buyer welcomes sent to providers are corrected automatically; conversations containing replies are preserved.
+- The messages inbox now loads all accessible conversations and displays them in increments of 60. Previously it stopped at 80 conversations. The new-conversation recipient list previously stopped at 100 organizations ordered by kind, which could exclude every provider.
+- The main local platform owner was given access to the isolated simulation at `http://localhost:3002`, including copies of historical platform notifications. The simulation remains separate from the main database.
+- Verification: 44 tests passed across conversation roles, chat access, support, and provider intelligence. Focused lint and frontend typecheck passed; database typecheck retains the five existing errors in `database/scripts`. Browser checks covered Arabic desktop and mobile and English desktop for Operations, plus buyer and provider views of a shared conversation.
+
+### Simulation data on the local main platform (2026-12-27)
+
+- After the user reported that the main Operations platform did not show the simulated marketplace, the 500 simulated users and their related projects, proposals, conversations, notifications, and files were imported into the local main database `blinkera`. Existing records were preserved. A backup was saved to `D:\blinkera-egypt\backups\blinkera-before-import-2026-12-27T12-34-12-390Z.dump`, and the import was first tested on a restored copy. Migration `0045_project_updated_event.sql` was applied to the local main database.
+- Imported simulated platform staff have no password on the main platform. Emails to reserved `example.com` simulation addresses remain in the local outbox. New welcome conversations prefer non-simulated platform staff.
+- The Operations directory supports search, account-type filters, and pagination across all users and organizations. The Operations inbox and verification queue load all accessible records, and support-ticket filters are applied before limiting results.
+- Verification: 19 focused tests passed before the final welcome-author adjustment; 7 conversation and directory tests passed afterward. Focused lint and frontend typecheck passed. Browser checks on `localhost:3000` covered the Operations dashboard, directory pagination and search on desktop and mobile, messages, notifications, and support.
+
+## Email signup and verification flow (2026-12-27)
+
+- Successful email registration redirects to `/register/check-email`. A signed, HttpOnly, one-hour cookie stores the pending email, buyer or provider intent, delivery status, and any safe continuation path. Both verification pages display the email as text and ask only for the six-digit code.
+- Completing the six digits submits the code automatically. A valid code verifies the account, creates a session, and opens the buyer or provider onboarding page, the existing workspace, or the saved continuation path. An invalid code leaves the user signed out.
+- Registering with an existing verified email reports that the account already exists. Registering with an existing unverified email, or signing in to an unverified account, sends a new code and opens verification. Delivery failures are shown on the verification page, where the user can resend the code. The verification pages no longer display local development codes.
+- Verification: 20 tests passed across signup verification, authentication, Google authentication, and user messages. Frontend and shared authentication typechecks and focused lint passed. Browser checks covered English desktop buyer signup, Arabic mobile provider signup, resend, incorrect codes, automatic verification, returning through login, duplicate accounts, and password-reset code entry, using reserved local test addresses.
+
 ## How agents and humans should use this file
 
 1. Start every session by reading **Session handoff / Master execution** sections (`SOURCE: BLINKERA_MASTER_EXECUTION.md`).
@@ -653,7 +696,7 @@ Precise resume point. **Updated:** 2026-12-05 (Requirements intelligence + buyer
 ## Resume commands
 
 ```powershell
-cd "c:\Users\Omar Fattouh\Desktop\Blinkera"
+cd "D:\Blinkera"
 pnpm --filter @blinkera/database run db:migrate
 pnpm --filter @blinkera/api exec vitest run src/providers src/health
 pnpm exec vitest run tests/provider-delist.integration.test.ts tests/membership.integration.test.ts tests/cfm-support-payments.test.ts
@@ -1436,7 +1479,7 @@ Each item awaits approval before broad implementation.
 
 **Audit type:** Read-only inventory (no application source modifications by this audit).  
 **Audit date:** 2026-12-02  
-**Workspace:** `c:\Users\Omar Fattouh\Desktop\Blinkera`  
+**Workspace:** `D:\Blinkera`  
 **Primary evidence sources:** Code inspection, schema/migrations, package manifests, ADRs, master execution / RTM / feature matrix (cross-checked; older inventory docs treated as stale where they conflict with code), vitest execution this session.  
 **Report file:** `BLINKERA_CURRENT_STATE_AUDIT.md` (sole file created by this audit).
 
@@ -4757,3 +4800,92 @@ idea ? guided Q&A turns ? blueprint versions ? buyer approve ? `createProjectFro
 
 Beginner can start from one NL idea; adaptive Q&A; blueprint review/approve; independent requirements; deps/readiness; ops review; separate opportunities; existing matching/proposals; no fake AI/provider data; EN+AR.
 
+
+
+## Public website and unified feedback (2026-12-26)
+
+- Restored the original homepage hero and its background. The remaining public homepage, marketing pages, discovery start page, authentication presentation, and footer use the calm, compact styling of the internal workspace, with unified panels, lists, and a clearly labeled interactive example project. Public pages use no decorative photographs or hover effects.
+- Removed public staff and operations entry points; authorized staff retain their internal navigation.
+- Public header and secondary navigation links use 16px text, matching the Sign in and Create account buttons. Hovered links turn green, and the current page remains green and bold, without a background or border.
+- Unified language selection around the globe pill in `frontend/src/components/LanguageSwitcher.tsx`. The footer uses a white Blinkera mark.
+- Mounted Sonner in the locale layout. Redirect flashes, inline action feedback, and live notifications use Sonner; `frontend/src/lib/user-message.ts` replaces technical errors with localized user-facing messages.
+- Verification: frontend typecheck and focused lint passed; `tests/user-message.test.ts` passed (4 tests). Browser checks covered 13 public routes in English and Arabic on desktop and mobile, plus preview tabs, FAQs, the discovery questionnaire, navigation, language switching, and hover states. The earlier feedback implementation was also checked with a failed login.
+
+## Provider intelligence ecosystem (2026-12-26)
+
+### Audit and data model
+
+The previous provider system stored basic profiles, categories, capabilities, portfolio, work history, and verification records, and connected providers to existing opportunities, proposals, negotiations, agreements, messaging, and reviews. It did not distinguish individual professionals from organizations, provide a product and service catalog, track capacity and availability freshness, store encrypted registration data, or retain detailed matching evidence. The new ecosystem extends those modules and the existing category taxonomy.
+
+- Additive migration `database/drizzle/0042_provider_intelligence_ecosystem.sql` adds 35 tables defined in `database/src/provider-ecosystem-schema.ts`. `0043_provider_base_taxonomy.sql` inserts missing base categories, provider types, and category-capability mappings without overwriting existing rows. Both were applied to the local development database and an isolated local verification database. Production was not migrated by this work.
+- Domain rules: `shared/domain/src/provider-ecosystem.ts`, `provider-intelligence.ts`, and `provider-commercial.ts`.
+- Persistence and authorization: `database/src/provider-eco-*.ts`, exported through `database/src/provider-ecosystem.ts`.
+- HTTP boundary: `frontend/src/app/api/provider-ecosystem/`, with validated operations, origin checks, and server-side organization membership and role checks.
+
+### Workflows
+
+- `/provider-start` lets a user register as an individual or an organization, or join an organization by invitation. Provider signup now leads here.
+- `/provider/workspace/[section]` contains the dashboard, saved eight-step onboarding, profile, catalog, capabilities and availability, work history, portfolio, verification, commercial preferences, opportunities, proposals, AI assistant, reputation, billing, and team settings. Capacity and offering fields adapt to manufacturing, supply, services, logistics, software, and construction. Legacy provider pages redirect to this workspace.
+- Public profiles are at `/providers/[slug]`. Providers control field and record visibility. Registration and tax identifiers and uploaded file contents are encrypted with AES-256-GCM. Set `BLINKERA_PROVIDER_ENCRYPTION_KEY` (at least 32 characters) for a dedicated key; otherwise the key is derived from `BETTER_AUTH_SECRET`. Retain the key used to write existing data, because changing it makes that data unreadable.
+- Verification requires an uploaded file and an Operations review. `/admin/providers` supports provider search, bulk review, clarification requests, audited corrections, account restrictions, matching history, and category mapping.
+- Matching (`provider-intelligence-v1`) is deterministic and stores explanations and evidence. It classifies providers as eligible, potentially eligible, or ineligible. Capacity and availability are fresh for 30 days, aging through 90 days, and stale afterwards.
+- `/provider-deals` and `/provider-deals/[proposalId]` connect providers, buyers, and Operations for versioned proposals, comparisons, clarification, negotiation, bilateral agreements, completion, optional work-history entries, and moderated reviews.
+- The provider assistant (`ai/src/provider-assistant.ts`, prompt `provider-assistant-v2`) uses the configured live model, validates structured output, checks source references, and saves suggestions only after provider confirmation.
+- Provider fee plans support subscriptions, qualified access, connection fees, other approved fees, and hybrid pricing. Plans are created inactive and require finance approval. Provider invoices are separate from buyer service fees. Project payments remain directly between buyer and provider.
+
+### Verification
+
+- `tests/provider-intelligence.integration.test.ts` covers ten provider types, individual and organization onboarding, confidentiality, verification, invitations, matching, billing, proposal revisions, agreements, reviews, AI confirmation, expiration, and suspension.
+- Live verification used an isolated local PostgreSQL database. Browser and HTTP checks covered onboarding, uploads, Operations verification, opportunity matching, proposal submission and revision, negotiation, bilateral agreement acceptance, completion, work history, reviews, live AI suggestions and document extraction, and access restrictions.
+- A browser scan of 58 provider, buyer, and Operations page views in English desktop and Arabic mobile found no horizontal overflow or page errors. `frontend/e2e/smoke/provider-ecosystem.spec.ts` passed all four Playwright tests.
+- Provider fee plans remain inactive by default. Enabled provider billing was tested in the integration suite; a live Stripe payment was not performed.
+- The production web build, frontend typecheck, and focused lint passed. The workspace-wide typecheck reported errors in existing database scripts under `database/scripts`. The full test run also had two failures in existing AI tests (`ai-intelligence-golden` and `ai-project-analysis`); the database and provider failures and the four test files interrupted by memory exhaustion were rerun successfully after correcting test fixtures.
+
+### Shared workflow privacy follow-up
+
+- Fee-term acceptance is limited to owners and administrators of the agreement's parties, and each party reads only its own fee terms. Transaction details require current membership and finance read permission.
+- Messaging shows the buyer's project budget and buyer service fee only to authorized buyers and Operations. Providers see only a budget explicitly disclosed for the linked opportunity. Forwarded internal messages remain internal, and attachments of deleted messages cannot be downloaded.
+- Generated opportunity briefs omit budgets and internal analysis. Generic platform checkout validates the payer's role and organization type, requires the pricing rule to match the payment purpose, and rejects percentage fees based on a caller-supplied reference amount.
+- Organization creation respects the type selected in the form. Recovery after a failed creation is limited to the owner of an existing non-platform organization.
+
+### Operations and finance follow-up
+
+- Operations can correct an existing provider field with a required reason. Corrections record the reviewer, previous and new values, and provenance, and require renewed verification. Sensitive audit values are encrypted. Providers retain control over publishing their information.
+- Operations matching history displays the stored explanation for each result and includes provider organizations that have not yet created a profile.
+- Provider finance members can view their team, billing, and a limited list of opportunities for fees, without access to the full provider profile.
+- Providers can dismiss an individual AI suggestion while keeping the remaining suggestions. These flows passed integration tests, focused lint, frontend type checking, and browser checks in the isolated test environment.
+
+### Profile privacy and onboarding follow-up
+
+- Onboarding stores the exact current step on the server and distinguishes completed steps from skipped optional steps. Saving a position does not mark that step as completed.
+- Public profile responses and directory listings omit a hidden display name. Providers can separately hide the title, type, issuer, and expiration date of a published verified credential.
+- Switching an organization to an individual account retains previously saved company details privately. Those details are excluded from public individual profiles and from the AI assistant's context, and become available again when switching back to an organization.
+- Verification: 22 provider integration tests, frontend type checking, and focused lint passed. Browser checks in the isolated environment covered English desktop and Arabic mobile onboarding, profile privacy, and account switching.
+
+### Related category matching
+
+- Publishing and later provider synchronization now match related categories when the published opportunity supports the relationship. A generic manufacturing opportunity for clothing can reach apparel manufacturers and fabric suppliers whose materials fit the project. These related matches remain potentially eligible pending clarification, and other mandatory constraints still apply.
+- Notifications for matches created after publication are attributed to the opportunity publisher, so the provider receives them even when opening their own workspace triggers synchronization.
+- Verification: 36 tests passed across related matching, opportunity integration, and provider integration suites; type checking and focused lint passed.
+
+### Provider workspace entry points
+
+- The sidebar, account menu, personal profile, and account page link signed-in users to provider registration or to their existing provider business profile. The public `/for-providers` page and the provider join and registration routes send verified signed-in users directly to the same destination.
+- Provider registration shows a provider-specific sidebar for users who have not yet created a provider account. The provider sidebar includes capabilities and work history.
+- Verified with frontend type checking, focused lint, and browser tests covering a new user, an existing provider, a buyer, Operations, and Arabic mobile.
+
+### Proposal, clarification, and provider fee follow-up
+
+- Providers can save incomplete proposal drafts and resume them later. Submitting still requires all mandatory fields. Saving a revision as a draft creates a private version and leaves the submitted proposal, shortlist, and pending agreements unchanged until the revision is submitted. Migration `database/drizzle/0044_provider_incomplete_proposal_drafts.sql` makes the validity date optional for drafts and requires it for submitted proposals. It was applied to both local databases only.
+- Buyers see only released submitted proposal versions, their related audit history, and attachments explicitly shared with them. Providers can share a private proposal attachment after submission.
+- Buyers can answer provider clarification questions before shortlisting through anonymized threads that hide contact details and attachments. Negotiation opens only for shortlisted or accepted proposals.
+- Hybrid provider fee plans separate qualified-access fees, required before a proposal, from connection fees, required before the final agreement. A shortlisted provider can confirm a connection fee after the opportunity closes, unless it was cancelled. Provider fees remain inactive until approved.
+- Verification: 24 provider integration tests, frontend type checking, and focused lint passed. Browser checks in the isolated environment covered incomplete drafts, early buyer clarification, private revision drafts, attachment sharing, and a connection fee after opportunity closure, plus the Arabic mobile proposal page.
+
+### Google Sign-In (2026-12-27)
+
+- Google Identity Services is an additional sign-in method on the English and Arabic login and registration pages. Set `GOOGLE_CLIENT_ID` in `frontend/.env` (and in the deployment environment) to enable it. The ID-token popup flow requires no Google client secret. Add each application origin, such as `http://localhost:3000`, to the OAuth web client's authorized JavaScript origins in Google Cloud Console.
+- `GET /api/auth/google/challenge` issues a single-use nonce bound to an HttpOnly cookie. `POST /api/auth/sign-in/google` verifies the Google ID token with Google's `google-auth-library`, including signature, audience, issuer, and expiration, and issues the existing Better Auth session cookie. Google tokens are not stored.
+- Google identities use the existing `account` table with `provider_id = google` and the Google subject as `account_id`; no migration is required. Existing passwords, organization memberships, and roles are preserved.
+- Both the Google email and the existing Blinkera email must be verified before linking. Gmail and Google Workspace accounts link automatically to a verified account with the same email. For other email domains, the user must sign in to Blinkera and link Google from `/account/preferences`. Google-only users can add a password through the existing password recovery flow.
+- Verification: 11 Google authentication integration tests and the existing authentication integration test passed using locally signed test tokens. Browser checks covered desktop and Arabic mobile rendering, invalid-token errors, duplicate-submission prevention, and mocked success. A real Google account sign-in remains blocked until `http://localhost:3000` is added to the authorized JavaScript origins.

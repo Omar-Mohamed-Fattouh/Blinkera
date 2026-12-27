@@ -13,6 +13,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Link } from '@/i18n/navigation';
 import { deleteDiscoverySessionAction } from '@/lib/server/discovery-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export interface DiscoverySessionCardItem {
   id: string;
@@ -190,7 +191,7 @@ export function DiscoverySessionList({
         </button>
       </div>
 
-      {errorMsg ? <p className="cd-sessions-error" role="alert">{errorMsg}</p> : null}
+      {errorMsg ? <ToastMessage kind="error">{errorMsg}</ToastMessage> : null}
 
       {visibleSessions.length === 0 ? (
         <div className="cd-sessions-empty">{labels.emptyFiltered}</div>

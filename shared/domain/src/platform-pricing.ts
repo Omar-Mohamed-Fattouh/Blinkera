@@ -5,20 +5,102 @@ import {
 } from './commerce';
 import type { PlatformPaymentPurpose } from './payments';
 
+function normalizeBudgetText(value: string): string {
+  return value
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069\u064b-\u0652\u0640]/g, '')
+    .replace(/٬/g, ',')
+    .replace(/٫/g, '.')
+    .replace(/[أإآ]/g, 'ا')
+    .trim();
+}
+
+const currencyPatterns: ReadonlyArray<readonly [string, RegExp]> = [
+  ['GBP', /جنيه(?:ات)?\s*(?:ا|إ)?سترليني|جنيه\s*استرليني|استرليني|سترليني|£|\bGBP\b|\bpounds?\s+sterling\b/i],
+  ['EGP', /\bEGP\b|\bL\.?E\.?(?![a-z])|ج\s*\.\s*م|جنيه|جنيهات|جنية|جنيها|egyptian\s+pounds?/i],
+  ['USD', /\bUSD\b|\bUS\s*\$|\$|\bdollars?\b|دولار|دولارات/i],
+  ['EUR', /\bEUR\b|€|\beuros?\b|يورو/i],
+  ['SAR', /\bSAR\b|ريال\s*سعودي|ريالات\s*سعودية|saudi\s+riyals?/i],
+  ['AED', /\bAED\b|درهم\s*(?:ا|إ)?ماراتي|\bدرهم\b|\bdirhams?\b/i],
+  ['QAR', /\bQAR\b|ريال\s*قطري/i],
+  ['CAD', /\bCAD\b/],
+  ['AUD', /\bAUD\b/],
+  ['CHF', /\bCHF\b/],
+  ['CNY', /\bCNY\b|يوان/i],
+  ['TRY', /\bTRY\b|ليرة\s*تركية/],
+  ['KWD', /\bKWD\b|دينار\s*كويتي/i],
+  ['BHD', /\bBHD\b/],
+  ['OMR', /\bOMR\b/],
+  ['JOD', /\bJOD\b|دينار\s*اردني/i],
+  ['JPY', /\bJPY\b/]
+];
+
+const unsupportedPrecisionCurrencies = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'JPY']);
+
+export function parseProjectBudgetCurrency(budgetText: string): { currency: string | null } | { error: string } {
+  let text = normalizeBudgetText(budgetText);
+  const found = new Set<string>();
+  for (const [currency, pattern] of currencyPatterns) {
+    const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g');
+    if (global.test(text)) {
+      found.add(currency);
+      text = text.replace(global, ' ');
+    }
+  }
+  if (/ريال/.test(text)) found.add('SAR');
+  if (found.size > 1) {
+    return { error: 'The project budget mentions more than one currency. Enter the total budget in a single currency.' };
+  }
+  const currency = [...found][0] ?? null;
+  if (currency && unsupportedPrecisionCurrencies.has(currency)) {
+    return { error: 'This currency is not supported for the Blinkera service fee. Enter the budget in EGP, USD, or EUR.' };
+  }
+  return { currency };
+}
+
+const multiplierPattern = /^\s*(الف|الاف|الفا|thousand|k|مليون|ملايين|ملايين|million|مليونين)(?![\p{L}\p{N}])/iu;
+
+function multiplierFor(word: string): bigint {
+  return /^(مليون|ملايين|million|مليونين)$/i.test(word) ? 1_000_000n : 1_000n;
+}
+
 /**
  * Extract a decimal-safe major-unit amount from free-text project budget.
  * Fails closed when no unambiguous amount is present.
  */
 export function parseProjectBudgetAmount(budgetText: string): string | { error: string } {
-  const trimmed = budgetText.trim();
+  const trimmed = normalizeBudgetText(budgetText);
   if (!trimmed) {
     return { error: 'Project budget is required to calculate the Blinkera service fee.' };
   }
-  const match = trimmed.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
+  const text = trimmed.replace(/,/g, '');
+  const match = text.match(/(\d+(?:\.\d{1,2})?)/);
   if (!match) {
     return { error: 'Could not parse a numeric budget from the project budget field.' };
   }
-  const normalized = normalizeMoneyAmount(match[1]);
+  const before = text.slice(0, match.index ?? 0);
+  if (/[-−]\s*$/.test(before)) {
+    return { error: 'Project budget must be greater than zero.' };
+  }
+  const rest = text.slice((match.index ?? 0) + match[1]!.length);
+  let multiplier = multiplierPattern.exec(rest);
+  if (!multiplier) {
+    // A range such as 80–120 ألف shares the multiplier written after its upper end.
+    const shared = rest.match(/^\s*(?:-|–|—|to|الى|إلى)\s*\d+(?:\.\d{1,2})?(.*)$/isu);
+    if (shared) multiplier = multiplierPattern.exec(shared[1] ?? '');
+  }
+  let normalized = normalizeMoneyAmount(match[1]);
+  if (normalized && multiplier) {
+    const [whole = '0', fraction = ''] = match[1]!.split('.');
+    const scale = 10n ** BigInt(fraction.length);
+    const numerator = BigInt(whole + fraction) * multiplierFor(multiplier[1]!) * 100n;
+    if (numerator % scale !== 0n) {
+      return { error: 'Parsed budget amount is not decimal-safe.' };
+    }
+    const minor = numerator / scale;
+    normalized = normalizeMoneyAmount(`${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`);
+  }
   if (!normalized) {
     return { error: 'Parsed budget amount is not decimal-safe.' };
   }

@@ -22,6 +22,10 @@ import { saveNotificationPreferencesAction } from '@/lib/server/cfm-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
+import { and, eq } from 'drizzle-orm';
+import { account } from '@blinkera/database/schema';
+import { getGoogleClientId } from '@/lib/server/auth';
+import { GoogleSignIn } from '@/components/GoogleSignIn';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +50,15 @@ export default async function NotificationPreferencesPage({
     await redirectLocalized('/account');
     throw new Error('No identity');
   }
+
+  const googleClientId = getGoogleClientId();
+  const linkedGoogle = googleClientId
+    ? await getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL)
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, access.userId), eq(account.providerId, 'google')))
+      .limit(1)
+    : [];
 
   const prefs = await getNotificationPreferences(
     getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
@@ -166,6 +179,23 @@ export default async function NotificationPreferencesPage({
         </div>
 
         <aside className="xl:col-span-4 space-y-5">
+          {googleClientId ? (
+            <ExecutiveCard
+              title={locale === 'ar' ? 'تسجيل الدخول باستخدام Google' : 'Google sign-in'}
+              subtitle={linkedGoogle.length > 0
+                ? (locale === 'ar' ? 'حساب Google مرتبط بحسابك.' : 'Your Google account is linked.')
+                : (locale === 'ar'
+                  ? 'اربط حساب Google الذي يستخدم نفس البريد الإلكتروني.'
+                  : 'Link the Google account that uses the same email address.')}
+              icon={<KeyIcon className="h-5 w-5" />}
+            >
+              {linkedGoogle.length > 0 ? (
+                <StatusPill tone="emerald" label={locale === 'ar' ? 'مرتبط' : 'Linked'} />
+              ) : (
+                <GoogleSignIn locale={locale} variant="link" />
+              )}
+            </ExecutiveCard>
+          ) : null}
           <ExecutiveCard
             title="Granular Alert Matrix & Quiet Hours"
             subtitle="Configure per-category rules, sound alerts, browser push, and Do Not Disturb schedules."

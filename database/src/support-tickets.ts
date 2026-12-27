@@ -12,6 +12,7 @@ import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createConversation, postConversationMessage } from './conversations';
 import { createOrganizationNotifications } from './notifications';
 import {
+  organization,
   slaTargets,
   supportTicketEvents,
   supportTickets,
@@ -73,6 +74,8 @@ export async function createSupportTicket<
     return { status: 'invalid' as const, reason: 'Title and description are required.' };
   }
 
+  const [requesterOrg] = await db.select({ kind: organization.kind })
+    .from(organization).where(eq(organization.id, input.organizationId)).limit(1);
   const conversation = await createConversation(db, {
     userId: input.userId,
     type: 'SUPPORT_TICKET',
@@ -84,7 +87,7 @@ export async function createSupportTicket<
     agreementId: input.agreementId,
     status: 'open',
     participants: [
-      { userId: input.userId, organizationId: input.organizationId, participantRole: 'buyer' }
+      { userId: input.userId, organizationId: input.organizationId, participantRole: requesterOrg?.kind === 'provider' ? 'provider' : 'buyer' }
     ]
   });
   if (conversation.status !== 'ok') {
@@ -196,7 +199,7 @@ export async function listSupportTicketsForOps<
     unassignedOnly?: boolean;
     assigneeUserId?: string | null;
     query?: string | null;
-    limit?: number;
+    limit?: number | null;
   }
 ) {
   const staff = await authorizePlatformAction(db, {
@@ -210,8 +213,7 @@ export async function listSupportTicketsForOps<
   let rows = await db
     .select()
     .from(supportTickets)
-    .orderBy(desc(supportTickets.updatedAt))
-    .limit(Math.min(input.limit ?? 100, 200));
+    .orderBy(desc(supportTickets.updatedAt));
 
   if (input.statuses?.length) {
     rows = rows.filter((row) => input.statuses!.includes(row.status as SupportTicketStatus));
@@ -237,10 +239,14 @@ export async function listSupportTicketsForOps<
   if (input.query?.trim()) {
     const q = input.query.trim().toLowerCase();
     rows = rows.filter(
-      (row) => row.title.toLowerCase().includes(q) || row.description.toLowerCase().includes(q)
-    );
+        (row) => row.title.toLowerCase().includes(q) || row.description.toLowerCase().includes(q)
+      );
   }
 
+  // Apply the limit after filtering so older matching tickets remain searchable.
+  if (input.limit !== null) {
+    rows = rows.slice(0, Math.min(input.limit ?? 100, 200));
+  }
   return { status: 'ok' as const, rows };
 }
 

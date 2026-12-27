@@ -5,6 +5,7 @@ import { readStripeEnvironment, resolveStripeOperationalMode } from '@blinkera/c
 import { canTransitionPayment, type PlatformPaymentPurpose } from '@blinkera/domain/payments';
 import {
   parseProjectBudgetAmount,
+  parseProjectBudgetCurrency,
   quotePlatformPrice,
   type PlatformPricingMethod
 } from '@blinkera/domain/platform-pricing';
@@ -205,8 +206,12 @@ export async function quoteBuyerServiceFeeForProject<
   if (typeof budget !== 'string') {
     return { status: 'invalid' as const, reason: budget.error };
   }
+  const detected = parseProjectBudgetCurrency(project.budget);
+  if ('error' in detected) {
+    return { status: 'invalid' as const, reason: detected.error };
+  }
 
-  const [rule] = await db
+  const activeRules = await db
     .select()
     .from(platformPricingRules)
     .where(
@@ -215,20 +220,33 @@ export async function quoteBuyerServiceFeeForProject<
         eq(platformPricingRules.purpose, 'BUYER_SERVICE_FEE')
       )
     )
-    .orderBy(desc(platformPricingRules.version))
-    .limit(1);
+    .orderBy(desc(platformPricingRules.version), desc(platformPricingRules.createdAt));
+  const defaultRule = activeRules.find((r) => !r.code.startsWith('buyer_service_fee_currency_')) ?? activeRules[0];
+  const specificRule = detected.currency
+    ? activeRules.find((r) => r.code === `buyer_service_fee_currency_${detected.currency!.toLowerCase()}`)
+    : undefined;
+  const rule = specificRule ?? defaultRule;
   if (!rule) {
     return { status: 'invalid' as const, reason: 'No active Blinkera buyer service fee pricing rule.' };
   }
 
+  const percentage = rule.method === 'PERCENTAGE_OF_REFERENCE' || rule.method === 'TIERED_PERCENTAGE';
+  const differentCurrency = percentage && detected.currency !== null
+    && detected.currency !== rule.currency.toUpperCase();
+  // A percentage is currency-independent. Absolute limits belong only to the currency
+  // in which Finance configured them; never invent an exchange rate.
+  const effectiveCurrency = differentCurrency ? detected.currency! : rule.currency;
+  const minimumFee = differentCurrency ? null : rule.minimumFee;
+  const maximumFee = differentCurrency ? null : rule.maximumFee;
+
   const quote = quotePlatformPrice({
     purpose: 'BUYER_SERVICE_FEE',
     method: rule.method as PlatformPricingMethod,
-    currency: rule.currency,
+    currency: effectiveCurrency,
     fixedAmount: rule.fixedAmount,
     percentageRate: rule.percentageRate,
-    minimumFee: rule.minimumFee,
-    maximumFee: rule.maximumFee,
+    minimumFee,
+    maximumFee,
     referenceAmount: budget
   });
   if ('error' in quote) {
@@ -255,11 +273,11 @@ export async function quoteBuyerServiceFeeForProject<
       code: rule.code,
       version: rule.version,
       method: rule.method,
-      currency: rule.currency,
+      currency: effectiveCurrency,
       percentageRate: rule.percentageRate,
       fixedAmount: rule.fixedAmount,
-      minimumFee: rule.minimumFee,
-      maximumFee: rule.maximumFee,
+      minimumFee,
+      maximumFee,
       description: rule.description
     },
     quote,
@@ -326,8 +344,35 @@ export async function projectHasVerifiedBuyerServiceFee<
   }
 
   const currentBudget = parseProjectBudgetAmount(project.budget);
-  if (typeof currentBudget === 'string' && invoice.referenceAmount && invoice.referenceAmount !== currentBudget) {
-    return { paid: false as const, reason: 'budget_changed' as const };
+  const snapshot = (() => {
+    try {
+      const value: unknown = JSON.parse(invoice.pricingSnapshotJson);
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? value as { budgetText?: unknown; budgetCurrencyAware?: unknown; method?: unknown }
+        : null;
+    } catch {
+      return null;
+    }
+  })();
+  const unchangedHistoricalBudget = snapshot?.budgetCurrencyAware !== true
+    && typeof snapshot?.budgetText === 'string'
+    && snapshot.budgetText === project.budget;
+  if (!unchangedHistoricalBudget) {
+    if (typeof currentBudget === 'string' && invoice.referenceAmount && invoice.referenceAmount !== currentBudget) {
+      return { paid: false as const, reason: 'budget_changed' as const };
+    }
+    if (snapshot?.budgetCurrencyAware === true) {
+      const detected = parseProjectBudgetCurrency(project.budget);
+      if ('error' in detected) {
+        return { paid: false as const, reason: 'budget_changed' as const };
+      }
+      if (detected.currency && detected.currency !== invoice.currency) {
+        const fixed = (snapshot as { method?: unknown }).method;
+        if (fixed === 'PERCENTAGE_OF_REFERENCE' || fixed === 'TIERED_PERCENTAGE') {
+          return { paid: false as const, reason: 'budget_changed' as const };
+        }
+      }
+    }
   }
 
   return { paid: true as const, reason: 'verified' as const, invoice, intent };
@@ -437,6 +482,7 @@ export async function createBuyerServiceFeePaymentIntent<
     const stale =
       open.referenceAmount !== quoted.project.budgetAmount
       || open.pricingRuleId !== quoted.rule.id
+      || open.currency !== quoted.quote.currency
       || open.total !== quoted.totalDue;
     if (stale) {
       await db
@@ -507,6 +553,7 @@ export async function createBuyerServiceFeePaymentIntent<
         projectId: input.projectId,
         projectName: quoted.project.name,
         budgetText: quoted.project.budgetText,
+        budgetCurrencyAware: true,
         pricingRuleVersion: quoted.rule.version
       }),
       description:
@@ -663,9 +710,21 @@ export async function createPlatformFeeCheckout<
   const membership = await authorizeOrganizationAction(db, {
     userId: input.userId,
     organizationId: input.organizationId,
-    permission: 'finance:self:read'
+    permission: 'finance:self:read',
+    expectedKind: ['customer', 'provider']
   });
   if (!membership) {
+    return { status: 'forbidden' as const };
+  }
+  const roles = membership.role.split(',').map((role) => role.trim());
+  if (!roles.some((role) => ['owner', 'admin', 'finance'].includes(role))) {
+    return { status: 'forbidden' as const };
+  }
+  if (
+    (input.purpose === 'BUYER_SERVICE_FEE' && membership.kind !== 'customer') ||
+    (['PROVIDER_OPPORTUNITY_ACCESS', 'PROVIDER_SUBSCRIPTION'].includes(input.purpose) &&
+      membership.kind !== 'provider')
+  ) {
     return { status: 'forbidden' as const };
   }
 
@@ -694,6 +753,15 @@ export async function createPlatformFeeCheckout<
 
   if (!rule || !rule.active) {
     return { status: 'invalid' as const, reason: 'No active platform pricing rule for this purpose.' };
+  }
+  if (rule.purpose !== input.purpose) {
+    return { status: 'invalid' as const, reason: 'The pricing rule does not match the payment purpose.' };
+  }
+  if (rule.method === 'PERCENTAGE_OF_REFERENCE' || rule.method === 'TIERED_PERCENTAGE') {
+    return {
+      status: 'invalid' as const,
+      reason: 'Percentage-based fees must be calculated from a stored project or approved invoice.'
+    };
   }
 
   const quote = quotePlatformPrice({

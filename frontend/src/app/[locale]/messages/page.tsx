@@ -6,10 +6,10 @@ import {
   ensureWelcomeConversationForOrganization,
   ensureWelcomeConversationForUser,
   getMessagingThread,
-  getUserDirectThread,
   listMessagingInbox,
   listOrganizationsForMessaging,
-  listUserDirectInbox
+  listUserDirectInbox,
+  repairLegacyProviderWelcomes
 } from '@blinkera/database/conversations';
 import { DashboardShell } from '@/components/DashboardShell';
 import { WhatsAppInbox } from '@/components/messaging/WhatsAppInbox';
@@ -17,6 +17,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
 import { dashboardAreaForOrganizationKind } from '@/lib/server/workspace-area';
+import { readSignupIntent } from '@/lib/server/signup-intent';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -51,6 +52,10 @@ export default async function MessagesIndexPage({
   const area = dashboardAreaForOrganizationKind(activeMembership?.kind ?? 'customer');
   const isStaff = activeMembership?.kind === 'platform';
 
+  if (isStaff) {
+    await repairLegacyProviderWelcomes(db);
+  }
+
   if (organizationId && !isStaff) {
     await ensureWelcomeConversationForOrganization(db, {
       userId: access.userId,
@@ -62,7 +67,8 @@ export default async function MessagesIndexPage({
       userId: access.userId,
       userName: identity.userName,
       userEmail: identity.userEmail,
-      locale
+      locale,
+      intent: await readSignupIntent()
     }).catch(() => undefined);
   }
 
@@ -71,7 +77,7 @@ export default async function MessagesIndexPage({
         listMessagingInbox(db, {
           userId: access.userId,
           organizationId,
-          isStaff
+          isStaff, limit: null
         }),
         isStaff
           ? listOrganizationsForMessaging(db, { userId: access.userId })
@@ -85,16 +91,11 @@ export default async function MessagesIndexPage({
   const conversations = inbox.status === 'ok' ? inbox.rows : [];
   const firstId = conversations[0]?.id ?? null;
   const firstThreadResult = firstId
-    ? organizationId
-      ? await getMessagingThread(db, {
-          userId: access.userId,
-          conversationId: firstId,
-          organizationId
-        })
-      : await getUserDirectThread(db, {
-          userId: access.userId,
-          conversationId: firstId
-        })
+    ? await getMessagingThread(db, {
+        userId: access.userId,
+        conversationId: firstId,
+        organizationId
+      })
     : null;
   const initialThread =
     firstThreadResult && firstThreadResult.status === 'ok' ? firstThreadResult.thread : null;

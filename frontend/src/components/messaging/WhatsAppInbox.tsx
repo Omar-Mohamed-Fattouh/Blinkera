@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import {
   ArchiveBoxIcon,
   ArrowDownIcon,
@@ -45,10 +46,39 @@ import type {
 } from '@blinkera/database/conversations';
 import { Link, useRouter } from '@/i18n/navigation';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
+import { showToast as notify, ToastMessage } from '@/components/ToastMessage';
 import { playMessagePing } from './chat-sound';
 
 type OrgOption = { id: string; name: string; kind: string };
-type InboxFilter = 'all' | 'unread' | 'pinned' | 'archived';
+type InboxFilter = 'all' | 'unread' | 'pinned' | 'archived' | 'buyer' | 'provider' | 'both';
+
+type ChatAudience = 'buyer' | 'provider' | 'both' | 'internal' | 'unknown';
+
+function conversationAudience(c: { audience?: ChatAudience; type: string }): ChatAudience {
+  if (c.audience) return c.audience;
+  if (c.type === 'PROJECT_BUYER_OPERATIONS') return 'buyer';
+  if (c.type === 'PROJECT_PROVIDER_OPERATIONS') return 'provider';
+  if (c.type === 'BUYER_PROVIDER_TRANSACTION') return 'both';
+  if (c.type === 'INTERNAL_OPERATIONS') return 'internal';
+  return 'unknown';
+}
+
+function AudienceBadge({ audience, isAr }: { audience: ChatAudience; isAr: boolean }) {
+  const labels: Record<ChatAudience, [string, string, string]> = {
+    buyer: ['مشتري', 'Buyer', 'bg-sky-50 text-sky-800 border-sky-200'],
+    provider: ['مورد', 'Provider', 'bg-violet-50 text-violet-800 border-violet-200'],
+    both: ['مشتري ومورد', 'Buyer & provider', 'bg-emerald-50 text-emerald-800 border-emerald-200'],
+    internal: ['داخلي', 'Internal', 'bg-amber-50 text-amber-800 border-amber-200'],
+    unknown: ['', '', '']
+  };
+  const [ar, en, color] = labels[audience];
+  if (audience === 'unknown') return null;
+  return (
+    <span data-conversation-audience={audience} className={`inline-flex shrink-0 rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold leading-none ${color}`}>
+      {isAr ? ar : en}
+    </span>
+  );
+}
 type DrawerTab = 'overview' | 'media' | 'pinned';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -491,7 +521,6 @@ export function WhatsAppInbox({
   const [forwardingMsg, setForwardingMsg] = useState<MessagingThreadMessage | null>(null);
   const [pinnedIdx, setPinnedIdx] = useState(0);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
-  const [toastNote, setToastNote] = useState<string | null>(null);
   const [mobileShowThread, setMobileShowThread] = useState(Boolean(initialActiveId));
 
   // New conversation modal
@@ -510,12 +539,52 @@ export function WhatsAppInbox({
     activeIdRef.current = activeId;
   }, [activeId]);
 
-  const templates = useMemo(() => quickTemplates(isAr, isStaff), [isAr, isStaff]);
+  const templateAudience = thread ? conversationAudience(thread.conversation) : 'unknown';
+  const templates = useMemo(() => {
+    const base = quickTemplates(isAr, isStaff);
+    if (isStaff && templateAudience === 'provider') {
+      return base.filter((t) => t.slash !== '/fee').map((t) => {
+        if (t.slash === '/welcome') return {
+          ...t,
+          body: isAr
+            ? 'أهلاً بك! استلمنا رسالتك بخصوص حسابك كمورد. هل تحتاج مساعدة في ملفك أو التوثيق أو الفرص المتاحة؟'
+            : 'Hello! We received your message about your provider account. Do you need help with your profile, verification, or available opportunities?'
+        };
+        if (t.slash === '/docs') return {
+          ...t,
+          title: isAr ? 'طلب مستندات المورد' : 'Request provider documents',
+          body: isAr
+            ? 'يرجى إرفاق مستندات التوثيق أو تفاصيل أعمالك السابقة وطاقتك المتاحة لمراجعتها.'
+            : 'Please attach your verification documents, previous work details, or available capacity for review.'
+        };
+        return t;
+      });
+    }
+    if (isStaff && templateAudience !== 'buyer') {
+      return base.filter((t) => t.slash !== '/fee');
+    }
+    if (!isStaff && templateAudience === 'both') {
+      return base.map((t) => t.slash === '/status' ? {
+        ...t,
+        body: isAr
+          ? 'أهلاً، ممكن تحديث بخصوص حالة الاتفاق والخطوة القادمة في التنفيذ؟'
+          : 'Hello, could you share an update on our agreement and the next step?'
+      } : t);
+    }
+    if (!isStaff && templateAudience === 'provider') {
+      return base.map((t) => t.slash === '/status' ? {
+        ...t,
+        body: isAr
+          ? 'أهلاً فريق Blinkera، ممكن تحديث بخصوص توثيق حسابي أو عروضي المقدمة؟'
+          : 'Hello Blinkera team, could you update me on my verification or submitted proposals?'
+      } : t);
+    }
+    return base;
+  }, [isAr, isStaff, templateAudience]);
 
   const showToast = useCallback((msg: string) => {
-    setToastNote(msg);
-    setTimeout(() => setToastNote((cur) => (cur === msg ? null : cur)), 2000);
-  }, []);
+    notify(msg, 'success', isAr ? 'ar' : 'en', { duration: 2500 });
+  }, [isAr]);
 
   const scrollToBottom = useCallback((smooth = true) => {
     messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
@@ -567,32 +636,88 @@ export function WhatsAppInbox({
     }
   }, []);
 
+  const pendingThreadLoadsRef = useRef(new Map<string, Promise<void>>());
+  const queuedThreadReloadsRef = useRef(new Set<string>());
+  const threadRequestSeqRef = useRef(0);
   const loadThread = useCallback(
-    async (convId: string, silent = false) => {
+    async (convId: string, silent = false): Promise<void> => {
+      // Coalesce background refreshes so slow requests do not accumulate.
+      const pending = pendingThreadLoadsRef.current.get(convId);
+      if (silent && pending) {
+        queuedThreadReloadsRef.current.add(convId);
+        return pending;
+      }
       if (!silent) setLoadingThread(true);
-      try {
-        const res = await fetch(`/api/messages/${encodeURIComponent(convId)}`, { cache: 'no-store' });
-        if (!res.ok) {
-          if (!silent) {
+      const requestSeq = ++threadRequestSeqRef.current;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      const isCurrent = () =>
+        activeIdRef.current === convId && threadRequestSeqRef.current === requestSeq;
+
+      const request = (async () => {
+        try {
+          const res = await fetch(`/api/messages/${encodeURIComponent(convId)}`, {
+            cache: 'no-store',
+            signal: controller.signal
+          });
+          if (!res.ok) {
             const err = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
-            setErrorMsg(err.reason ?? err.error ?? 'Could not load conversation.');
+            if (isCurrent()) {
+              setErrorMsg(
+                err.reason ??
+                  err.error ??
+                  (isAr ? 'تعذر تحميل المحادثة.' : 'Could not load conversation.')
+              );
+            }
+            return;
           }
-          return;
+          const data = (await res.json()) as MessagingThreadPayload;
+          if (!isCurrent()) return;
+          setThread(data);
+          setErrorMsg(null);
+          setConversations((prev) => {
+            const hadUnread = prev.some((c) => c.id === convId && c.unreadCount > 0);
+            if (hadUnread) router.refresh();
+            return prev.map((c) =>
+              c.id === convId ? { ...c, unreadCount: 0, markedUnread: false } : c
+            );
+          });
+        } catch {
+          if (isCurrent()) {
+            setErrorMsg(
+              isAr
+                ? 'تعذر تحديث المحادثة. تحقق من الاتصال، وستتم إعادة المحاولة تلقائياً.'
+                : 'Could not update this conversation. Check your connection; the chat will retry automatically.'
+            );
+          }
+        } finally {
+          clearTimeout(timeout);
+          if (isCurrent()) setLoadingThread(false);
         }
-        const data = (await res.json()) as MessagingThreadPayload;
-        setThread(data);
-        setErrorMsg(null);
-        setConversations((prev) => {
-          const hadUnread = prev.some((c) => c.id === convId && c.unreadCount > 0);
-          if (hadUnread) router.refresh();
-          return prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0, markedUnread: false } : c));
-        });
+      })();
+
+      pendingThreadLoadsRef.current.set(convId, request);
+      try {
+        await request;
       } finally {
-        if (!silent) setLoadingThread(false);
+        if (pendingThreadLoadsRef.current.get(convId) === request) {
+          pendingThreadLoadsRef.current.delete(convId);
+          if (queuedThreadReloadsRef.current.delete(convId) && activeIdRef.current === convId) {
+            // Fetch again if an update arrived while the previous request was in flight.
+            void reloadQueuedThreadRef.current?.(convId);
+          }
+        }
       }
     },
-    [router]
+    [router, isAr]
   );
+  const reloadQueuedThreadRef = useRef<((convId: string) => Promise<void>) | null>(null);
+  useEffect(() => {
+    reloadQueuedThreadRef.current = (convId: string) => loadThread(convId, true);
+    return () => {
+      reloadQueuedThreadRef.current = null;
+    };
+  }, [loadThread]);
 
   // Real-time SSE: instant messages, instant blue Seen (✓✓), instant Online/Offline, instant Typing
   useEffect(() => {
@@ -704,9 +829,16 @@ export function WhatsAppInbox({
       if (activeIdRef.current) void loadThread(activeIdRef.current, true);
     }, 15_000);
 
+    const onOnline = () => {
+      void refreshInbox();
+      if (activeIdRef.current) void loadThread(activeIdRef.current, true);
+    };
+    window.addEventListener('online', onOnline);
+
     return () => {
       es?.close();
       clearInterval(interval);
+      window.removeEventListener('online', onOnline);
     };
   }, [currentUserId, loadThread, refreshInbox, router]);
 
@@ -747,6 +879,7 @@ export function WhatsAppInbox({
   }
 
   function selectConversation(convId: string) {
+    activeIdRef.current = convId;
     setActiveId(convId);
     setMobileShowThread(true);
     setShowThreadSearch(false);
@@ -812,6 +945,8 @@ export function WhatsAppInbox({
         setDraft('');
         await loadThread(activeId, true);
         void refreshInbox();
+      } catch {
+        setErrorMsg(isAr ? 'تعذر تعديل الرسالة. حاول مرة أخرى.' : 'Could not edit message. Please try again.');
       } finally {
         setSending(false);
       }
@@ -862,6 +997,12 @@ export function WhatsAppInbox({
       setShowTemplates(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
       void refreshInbox();
+    } catch {
+      setErrorMsg(
+        isAr
+          ? 'تعذر تأكيد إرسال الرسالة. تحقّق من المحادثة قبل إعادة المحاولة.'
+          : 'We couldn’t confirm that your message was sent. Check the conversation before trying again.'
+      );
     } finally {
       setSending(false);
     }
@@ -1140,6 +1281,8 @@ export function WhatsAppInbox({
         if (c.archivedAt) return false;
         if (inboxFilter === 'unread' && c.unreadCount === 0) return false;
         if (inboxFilter === 'pinned' && !c.pinnedAt) return false;
+        if ((inboxFilter === 'buyer' || inboxFilter === 'provider' || inboxFilter === 'both')
+          && conversationAudience(c) !== inboxFilter) return false;
       }
       if (!q) return true;
       return (
@@ -1151,6 +1294,9 @@ export function WhatsAppInbox({
     });
   }, [conversations, inboxFilter, search]);
 
+  const inboxViewKey = `${inboxFilter}\u0000${search}`;
+  const [inboxDisplay, setInboxDisplay] = useState({ key: '', count: 60 });
+  const visibleConversationCount = inboxDisplay.key === inboxViewKey ? inboxDisplay.count : 60;
   const activeConv = thread?.conversation ?? null;
   const activeOnline = activeConv
     ? isContactOnline(
@@ -1330,6 +1476,11 @@ export function WhatsAppInbox({
                 {(
                   [
                     { key: 'all', label: isAr ? 'الكل' : 'All' },
+                    ...(isStaff ? [
+                      { key: 'buyer' as const, label: isAr ? 'المشترون' : 'Buyers' },
+                      { key: 'provider' as const, label: isAr ? 'الموردون' : 'Providers' },
+                      { key: 'both' as const, label: isAr ? 'بين الطرفين' : 'Buyer & provider' }
+                    ] : []),
                     { key: 'unread', label: isAr ? 'غير مقروء' : 'Unread' },
                     { key: 'pinned', label: isAr ? 'المثبّتة' : 'Pinned' },
                     { key: 'archived', label: isAr ? 'الأرشيف' : 'Archived' }
@@ -1359,7 +1510,7 @@ export function WhatsAppInbox({
                   </p>
                 </div>
               ) : (
-                filteredConversations.map((conv) => {
+                filteredConversations.slice(0, visibleConversationCount).map((conv) => {
                   const selected = conv.id === activeId;
                   const title = conv.isBlinkeraThread
                     ? 'Blinkera'
@@ -1397,6 +1548,7 @@ export function WhatsAppInbox({
                             {conv.isBlinkeraThread ? (
                               <CheckBadgeIcon className="h-4 w-4 text-[#18442e] shrink-0" />
                             ) : null}
+                            {isStaff ? <AudienceBadge audience={conversationAudience(conv)} isAr={isAr} /> : null}
                           </span>
                           <span
                             className={`shrink-0 text-[11px] ${
@@ -1497,6 +1649,17 @@ export function WhatsAppInbox({
                   );
                 })
               )}
+              {filteredConversations.length > visibleConversationCount ? (
+                <button
+                  type="button"
+                  onClick={() => setInboxDisplay({ key: inboxViewKey, count: visibleConversationCount + 60 })}
+                  className="w-full px-4 py-3 text-[13px] font-semibold text-[#18442e] hover:bg-slate-50"
+                >
+                  {isAr
+                    ? `عرض المزيد من المحادثات (${filteredConversations.length - visibleConversationCount})`
+                    : `Show more conversations (${filteredConversations.length - visibleConversationCount})`}
+                </button>
+              ) : null}
             </div>
           </>
         )}
@@ -1573,6 +1736,9 @@ export function WhatsAppInbox({
                       {activeConv.isBlinkeraThread ? (
                         <CheckBadgeIcon className="h-4 w-4 text-[#18442e] shrink-0" />
                       ) : null}
+                      <span className={conversationAudience(activeConv) === 'both' ? 'hidden sm:inline-flex' : 'inline-flex shrink-0'}>
+                        <AudienceBadge audience={conversationAudience(activeConv)} isAr={isAr} />
+                      </span>
                       {activeConv.status !== 'open' ? (
                         <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
                           {activeConv.status.replace('_', ' ')}
@@ -1813,9 +1979,7 @@ export function WhatsAppInbox({
                 }}
               >
               {loadingThread && !thread ? (
-                <div className="py-12 text-center text-sm text-slate-500">
-                  {isAr ? 'جاري تحميل المحادثة...' : 'Loading messages...'}
-                </div>
+                <LoadingSkeleton label={isAr ? 'جاري تحميل المحادثة...' : 'Loading messages...'} />
               ) : (
                 visibleMessages.map((msg, idx) => {
                   const prev = idx > 0 ? visibleMessages[idx - 1] : null;
@@ -1951,11 +2115,21 @@ export function WhatsAppInbox({
                               </div>
                             ) : null}
 
-                            {!isMine && !isGrouped ? (
-                              <div className="mb-0.5 flex items-center gap-1 text-[11.5px] font-semibold text-[#18442e]">
-                                <span>{msg.authorName}</span>
+                            {!isGrouped && (!isMine || msg.senderRole) ? (
+                              <div className={`mb-0.5 flex flex-wrap items-center gap-1 text-[11.5px] font-semibold ${isMine && !isInternal ? 'text-white' : 'text-[#18442e]'}`}>
+                                <span>{isMine ? (isAr ? 'أنت' : 'You') : msg.authorName}</span>
                                 {msg.authorRole === 'blinkera' ? (
-                                  <CheckBadgeIcon className="h-3.5 w-3.5 text-[#18442e]" />
+                                  <CheckBadgeIcon className={`h-3.5 w-3.5 ${isMine && !isInternal ? 'text-white' : 'text-[#18442e]'}`} />
+                                ) : null}
+                                {msg.senderRole ? (
+                                  <span data-sender-role={msg.senderRole} className="font-medium opacity-90">
+                                    · {{
+                                      buyer: isAr ? 'مشتري' : 'Buyer',
+                                      provider: isAr ? 'مورد' : 'Provider',
+                                      ops: isAr ? 'فريق بلينكيرا' : 'Blinkera team',
+                                      system: isAr ? 'رسالة تلقائية' : 'Automated message'
+                                    }[msg.senderRole]}
+                                  </span>
                                 ) : null}
                               </div>
                             ) : null}
@@ -2208,20 +2382,8 @@ export function WhatsAppInbox({
               </button>
             ) : null}
 
-            {/* Small toast confirmation */}
-            {toastNote ? (
-              <div className="absolute bottom-24 start-1/2 -translate-x-1/2 z-30 rounded-full bg-slate-900/90 px-4 py-1.5 text-xs font-semibold text-white shadow-lg">
-                {toastNote}
-              </div>
-            ) : null}
-
             {errorMsg ? (
-              <div className="bg-rose-50 px-4 py-2 text-xs font-medium text-rose-700 border-t border-rose-200 flex items-center justify-between">
-                <span>{errorMsg}</span>
-                <button type="button" onClick={() => setErrorMsg(null)}>
-                  <XMarkIcon className="h-4 w-4" />
-                </button>
-              </div>
+              <ToastMessage kind="error" message={errorMsg} onDismiss={() => setErrorMsg(null)} />
             ) : null}
 
             {/* Multi-Select Bottom Action Bar */}
@@ -2396,7 +2558,13 @@ export function WhatsAppInbox({
                                 : 'text-slate-500 hover:text-slate-800'
                             }`}
                           >
-                            {isAr ? 'رد للعميل' : 'Public reply'}
+                            {{
+                              buyer: isAr ? 'رد للمشتري' : 'Reply to buyer',
+                              provider: isAr ? 'رد للمورد' : 'Reply to provider',
+                              both: isAr ? 'رسالة للمشتري والمورد' : 'Message buyer and provider',
+                              internal: isAr ? 'رسالة داخلية' : 'Internal message',
+                              unknown: isAr ? 'رد في المحادثة' : 'Reply in conversation'
+                            }[conversationAudience(thread.conversation)]}
                           </button>
                           <button
                             type="button"
@@ -3267,10 +3435,18 @@ export function WhatsAppInbox({
                   onChange={(e) => setNewOrgId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 >
-                  {organizations.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name} ({o.kind})
-                    </option>
+                  {[
+                    { kind: 'customer', label: isAr ? 'المشترون' : 'Buyers' },
+                    { kind: 'provider', label: isAr ? 'الموردون' : 'Providers' }
+                  ].map((group) => (
+                    <optgroup key={group.kind} label={group.label}>
+                      {organizations.filter((o) => o.kind === group.kind).map((o) => (
+                        <option key={o.id} value={o.id}>{o.name}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  {organizations.filter((o) => o.kind !== 'customer' && o.kind !== 'provider').map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
                   ))}
                 </select>
               </div>

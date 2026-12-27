@@ -21,11 +21,8 @@ export default async function AboutPage({
 
   return (
     <MarketingShell
-      eyebrow={t('aboutEyebrow')}
       title={t('aboutTitle')}
       lede={t('aboutLede')}
-      imageSrc="/images/factory.jpg"
-      imageAlt={t('aboutImageAlt')}
       actions={
         <>
           <Link href="/join" className="button primary">
@@ -60,22 +57,16 @@ export default async function AboutPage({
       </section>
 
       <section className="marketing-section">
-        <div className="marketing-split">
-          <article className="marketing-split-card">
-            <img src="/images/logistics.jpg" alt={t('aboutWorkspaceAlt')} />
-            <div className="marketing-split-card-body">
-              <h3>{t('aboutWorkspacesTitle')}</h3>
-              <p>{t('aboutWorkspacesBody')}</p>
-            </div>
-          </article>
-          <article className="marketing-split-card">
-            <img src="/images/engineering.jpg" alt={t('aboutAiAlt')} />
-            <div className="marketing-split-card-body">
-              <h3>{t('aboutAiTitle')}</h3>
-              <p>{t('aboutAiBody')}</p>
-            </div>
-          </article>
-        </div>
+        <dl className="pub-definitions">
+          <div>
+            <dt>{t('aboutWorkspacesTitle')}</dt>
+            <dd>{t('aboutWorkspacesBody')}</dd>
+          </div>
+          <div>
+            <dt>{t('aboutAiTitle')}</dt>
+            <dd>{t('aboutAiBody')}</dd>
+          </div>
+        </dl>
         <p className="marketing-note">{t('aboutNote')}</p>
       </section>
 

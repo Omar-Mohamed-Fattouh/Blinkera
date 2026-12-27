@@ -6,7 +6,6 @@ import {
   agreementIntermediaryDisclosure,
   canPostNegotiationMessage,
   canTransitionNegotiationThread,
-  canTransitionAgreement,
   isAgreementStatus,
   isNegotiationThreadStatus
 } from '@blinkera/domain/negotiations';
@@ -21,7 +20,7 @@ import {
   organization,
   projects,
   proposals,
-  providerWorkHistory
+  providerAgreementLifecycle
 } from './schema';
 
 type Database<
@@ -517,15 +516,13 @@ export async function getNegotiationForProposalOps<
     .where(eq(negotiationThreads.proposalId, input.proposalId))
     .limit(1);
 
-  if (!thread) {
-    return { status: 'ok' as const, thread: null, messages: [], agreements: [] };
-  }
-
-  const messages = await db
-    .select()
-    .from(negotiationMessages)
-    .where(eq(negotiationMessages.threadId, thread.id))
-    .orderBy(asc(negotiationMessages.createdAt));
+  const messages = thread
+    ? await db
+      .select()
+      .from(negotiationMessages)
+      .where(eq(negotiationMessages.threadId, thread.id))
+      .orderBy(asc(negotiationMessages.createdAt))
+    : [];
 
   const agreementRows = await db
     .select()
@@ -533,7 +530,7 @@ export async function getNegotiationForProposalOps<
     .where(eq(agreements.proposalId, input.proposalId))
     .orderBy(desc(agreements.versionNumber));
 
-  return { status: 'ok' as const, thread, messages, agreements: agreementRows };
+  return { status: 'ok' as const, thread: thread ?? null, messages, agreements: agreementRows };
 }
 
 export async function createAgreementDraftForOps<
@@ -641,63 +638,62 @@ export async function recordAgreementForOps<
       return { status: 'not_found' as const };
     }
 
-    if (agreement.status === 'draft') {
-      if (!canTransitionAgreement('draft', 'pending_review') || !canTransitionAgreement('pending_review', 'recorded')) {
-        return { status: 'invalid_transition' as const };
-      }
-      await transaction
-        .update(agreements)
-        .set({ status: 'pending_review', updatedAt: new Date() })
-        .where(and(eq(agreements.id, agreement.id), eq(agreements.status, 'draft')));
-    } else if (agreement.status !== 'pending_review') {
-      return { status: 'invalid_transition' as const };
-    }
-
-    const [updated] = await transaction
-      .update(agreements)
-      .set({
-        status: 'recorded',
-        recordedByUserId: input.userId,
-        recordedAt: new Date(),
-        updatedAt: new Date()
-      })
-      .where(and(eq(agreements.id, agreement.id), eq(agreements.status, 'pending_review')))
-      .returning();
-
-    if (!updated) {
-      return { status: 'invalid_transition' as const };
-    }
-
-    const [proposal] = await transaction
-      .select({
-        providerOrganizationId: proposals.providerOrganizationId,
-        categorySlug: opportunities.categorySlug
-      })
-      .from(proposals)
-      .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
-      .where(eq(proposals.id, updated.proposalId))
+    const managed = await transaction
+      .select({ id: providerAgreementLifecycle.agreementId })
+      .from(providerAgreementLifecycle)
+      .where(eq(providerAgreementLifecycle.proposalId, agreement.proposalId))
       .limit(1);
-
-    if (proposal) {
-      const [existingHistory] = await transaction
-        .select({ id: providerWorkHistory.id })
-        .from(providerWorkHistory)
-        .where(eq(providerWorkHistory.sourceAgreementId, updated.id))
-        .limit(1);
-      if (!existingHistory) {
-        await transaction.insert(providerWorkHistory).values({
-          organizationId: proposal.providerOrganizationId,
-          title: updated.title.slice(0, 160),
-          categorySlug: proposal.categorySlug,
-          customerVisibleSummary: updated.scopeSummary.slice(0, 1000),
-          completedAt: updated.recordedAt ?? new Date(),
-          verifiedCompletion: true,
-          sourceAgreementId: updated.id
-        });
-      }
+    // Agreements managed by the provider ecosystem require explicit acceptance by both parties.
+    if (managed.length) {
+      return { status: 'invalid_transition' as const };
     }
 
-    return { status: 'recorded' as const };
+    if (agreement.status !== 'draft' && agreement.status !== 'pending_review') {
+      return { status: 'invalid_transition' as const };
+    }
+    const { lockKey, notifyOrg } = await import('./provider-eco-core');
+    await lockKey(transaction, `deal:${agreement.proposalId}`);
+    const existingLifecycle = await transaction.select({ id: providerAgreementLifecycle.agreementId })
+      .from(providerAgreementLifecycle)
+      .where(eq(providerAgreementLifecycle.proposalId, agreement.proposalId)).limit(1);
+    if (existingLifecycle.length) return { status: 'invalid_transition' as const };
+
+    const [proposal] = await transaction.select({
+      status: proposals.status,
+      currentVersion: proposals.currentVersion,
+      providerOrganizationId: proposals.providerOrganizationId,
+      buyerOrganizationId: projects.organizationId
+    }).from(proposals)
+      .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+      .innerJoin(projects, eq(projects.id, opportunities.projectId))
+      .where(eq(proposals.id, agreement.proposalId)).limit(1);
+    if (!proposal) return { status: 'not_found' as const };
+    if (!['shortlisted', 'accepted'].includes(proposal.status)) {
+      return { status: 'invalid_transition' as const };
+    }
+
+    const [updated] = await transaction.update(agreements)
+      .set({ status: 'pending_review', updatedAt: new Date() })
+      .where(and(eq(agreements.id, agreement.id), eq(agreements.status, agreement.status)))
+      .returning();
+    if (!updated) return { status: 'invalid_transition' as const };
+
+    // Operations can request approval; only the buyer and provider can record an agreement.
+    await transaction.insert(providerAgreementLifecycle).values({
+      agreementId: agreement.id,
+      proposalId: agreement.proposalId,
+      proposalVersion: proposal.currentVersion
+    });
+    for (const organizationId of [proposal.buyerOrganizationId, proposal.providerOrganizationId]) {
+      await notifyOrg(transaction, {
+        organizationId,
+        title: 'Agreement awaiting your review',
+        body: agreement.title,
+        href: `/provider-deals/${agreement.proposalId}`,
+        actorUserId: input.userId
+      });
+    }
+    return { status: 'pending_review' as const };
   });
 }
 

@@ -2,6 +2,7 @@ import { and, count, desc, eq, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { scoreProviderMatch } from '@blinkera/domain/provider-matching';
+import { sanitizeOpportunityText } from '@blinkera/domain/provider-commercial';
 import { authorizeOrganizationAction } from './access';
 import { getEmbeddingSimilarity } from './ai-platform';
 import { syncPublishedMatchesForProvider } from './opportunities';
@@ -131,6 +132,10 @@ export async function listAiOpportunityRecommendationsForProvider<
 
     recommendations.push({
       ...row,
+      title: sanitizeOpportunityText(row.title),
+      publicBrief: sanitizeOpportunityText(row.publicBrief, { hideBudget: true }),
+      customerOrganizationId: null,
+      projectBudget: null,
       adapter: embeddingSimilarity == null ? 'deterministic_dev' as const : 'hybrid_embedding' as const,
       matchScore: scored.totalScore,
       embeddingSimilarity,
@@ -160,7 +165,9 @@ export async function listAiOpportunityRecommendationsForProvider<
 
   return {
     status: 'ok' as const,
-    adapter: 'hybrid_embedding' as const,
+    adapter: recommendations.some((row) => row.embeddingSimilarity != null)
+      ? 'hybrid_embedding' as const
+      : 'deterministic_dev' as const,
     honesty:
       'Rankings combine hard category eligibility, explainable soft signals, and labeled embedding similarity — not predicted win rate or earnings.',
     recommendations

@@ -1,14 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import {
   ArchiveBoxIcon,
   ArrowUpRightIcon,
   BellIcon,
-  CheckIcon,
-  XMarkIcon
+  CheckIcon
 } from '@heroicons/react/24/outline';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { localizeNotification } from '@/lib/i18n/notification-arabic';
+import { toast as sonnerToast } from 'sonner';
+import { showToast } from '@/components/ToastMessage';
 import { Link, useRouter } from '@/i18n/navigation';
 import { playNotificationChime } from '@/components/messaging/chat-sound';
 
@@ -25,6 +28,7 @@ type BellNotification = {
 
 type LiveToast = {
   id: string;
+  kind?: string;
   title: string;
   body: string;
   href: string;
@@ -61,6 +65,7 @@ export function GlobalNotificationBell({
   initialUnreadCount: number;
 }) {
   const locale = useLocale();
+  const notificationText = useTranslations('Notifications');
   const router = useRouter();
   const isAr = locale === 'ar';
 
@@ -69,7 +74,6 @@ export function GlobalNotificationBell({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [rows, setRows] = useState<BellNotification[]>([]);
   const [loading, setLoading] = useState(false);
-  const [toasts, setToasts] = useState<LiveToast[]>([]);
   const prefsRef = useRef({
     soundEnabled: true,
     browserPushEnabled: false,
@@ -102,14 +106,16 @@ export function GlobalNotificationBell({
     try {
       const view = targetTab === 'unread' ? 'unread' : 'inbox';
       const res = await fetch(`/api/notifications?view=${view}&limit=12`, { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Notifications unavailable');
       const data = (await res.json()) as { rows?: BellNotification[]; unreadCount?: number };
       if (Array.isArray(data.rows)) setRows(data.rows);
       if (typeof data.unreadCount === 'number') setUnreadCount(data.unreadCount);
+    } catch {
+      showToast(isAr ? 'تعذّر تحميل الإشعارات. حاول مرة أخرى.' : 'Notifications could not be loaded. Please try again.', 'error', locale);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAr, locale]);
 
   // Close on outside click or Escape
   useEffect(() => {
@@ -153,11 +159,19 @@ export function GlobalNotificationBell({
               playNotificationChime();
             }
             if (data.notification) {
-              const toast = data.notification;
-              setToasts((prev) => [...prev.slice(-2), toast]);
-              setTimeout(() => {
-                setToasts((prev) => prev.filter((t) => t.id !== toast.id));
-              }, 6500);
+              const toast = {
+                ...data.notification,
+                ...localizeNotification(notificationText, locale, { ...data.notification, kind: data.notification.kind ?? '' })
+              };
+              sonnerToast(toast.title, {
+                id: `notification-${toast.id}`,
+                description: toast.body,
+                duration: 6500,
+                action: {
+                  label: isAr ? 'فتح' : 'Open',
+                  onClick: () => router.push(toast.href)
+                }
+              });
 
               if (
                 p.browserPushEnabled &&
@@ -193,7 +207,7 @@ export function GlobalNotificationBell({
     return () => {
       es?.close();
     };
-  }, [fetchList, open, tab]);
+  }, [fetchList, open, tab, isAr, router, locale, notificationText]);
 
   async function quickAction(
     notificationId: string,
@@ -307,9 +321,7 @@ export function GlobalNotificationBell({
             {/* Rows */}
             <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
               {loading && rows.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  {isAr ? 'جاري التحميل...' : 'Loading...'}
-                </div>
+                <LoadingSkeleton rows={2} />
               ) : rows.length === 0 ? (
                 <div className="py-10 px-6 text-center">
                   <p className="m-0 text-sm font-semibold text-slate-800">
@@ -355,11 +367,11 @@ export function GlobalNotificationBell({
                           </span>
                         ) : null}
                         <span className="truncate text-[13px] font-semibold text-slate-900">
-                          {item.title}
+                          {localizeNotification(notificationText, locale, item).title}
                         </span>
                       </div>
                       <p className="mt-0.5 mb-0 text-[12px] text-slate-600 line-clamp-2">
-                        {item.body}
+                        {localizeNotification(notificationText, locale, item).body}
                       </p>
                       <span className="mt-1 block text-[11px] text-slate-400">
                         {relativeTime(item.createdAt, isAr)}
@@ -406,42 +418,6 @@ export function GlobalNotificationBell({
         ) : null}
       </div>
 
-      {/* Live Real-Time Toast Popups */}
-      {toasts.length > 0 ? (
-        <div
-          dir={isAr ? 'rtl' : 'ltr'}
-          className="fixed bottom-4 end-4 z-[60] flex flex-col gap-2 w-[330px] max-w-[calc(100vw-2rem)]"
-        >
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className="flex items-start gap-3 rounded-2xl border border-emerald-900/15 bg-white p-3.5 shadow-2xl"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#e8f5ee] text-[#18442e]">
-                <BellIcon className="h-4 w-4" />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setToasts((prev) => prev.filter((t) => t.id !== toast.id));
-                  router.push(toast.href);
-                }}
-                className="flex-1 min-w-0 text-start"
-              >
-                <div className="text-[13px] font-bold text-slate-900 truncate">{toast.title}</div>
-                <div className="text-[12px] text-slate-600 line-clamp-2 mt-0.5">{toast.body}</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-                className="text-slate-400 hover:text-slate-700"
-              >
-                <XMarkIcon className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : null}
     </>
   );
 }

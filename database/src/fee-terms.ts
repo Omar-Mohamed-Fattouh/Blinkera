@@ -1,14 +1,49 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { authorizeOrganizationAction } from './access';
-import { agreements, feeTermAcceptances } from './schema';
+import { agreements, feeTermAcceptances, opportunities, projects, proposals } from './schema';
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,
   TSchema extends TablesRelationalConfig
 > = PgDatabase<TQueryResult, TFullSchema, TSchema>;
+
+async function findPartyAgreement<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  agreementId: string,
+  organizationId: string
+) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(agreementId)) {
+    return null;
+  }
+  const [agreement] = await db
+    .select({
+      id: agreements.id,
+      status: agreements.status,
+      buyerOrganizationId: projects.organizationId,
+      providerOrganizationId: proposals.providerOrganizationId
+    })
+    .from(agreements)
+    .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
+    .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+    .innerJoin(projects, eq(projects.id, opportunities.projectId))
+    .where(eq(agreements.id, agreementId))
+    .limit(1);
+  if (
+    !agreement ||
+    (agreement.buyerOrganizationId !== organizationId &&
+      agreement.providerOrganizationId !== organizationId)
+  ) {
+    return null;
+  }
+  return agreement;
+}
 
 export async function acceptFeeTermsForAgreement<
   TQueryResult extends PgQueryResultHKT,
@@ -26,7 +61,8 @@ export async function acceptFeeTermsForAgreement<
   const membership = await authorizeOrganizationAction(db, {
     userId: input.userId,
     organizationId: input.organizationId,
-    permission: 'finance:self:read'
+    permission: 'agreement:manage',
+    expectedKind: ['customer', 'provider']
   });
   if (!membership) {
     return { status: 'forbidden' as const };
@@ -37,13 +73,12 @@ export async function acceptFeeTermsForAgreement<
     return { status: 'invalid' as const };
   }
 
-  const [agreement] = await db
-    .select()
-    .from(agreements)
-    .where(eq(agreements.id, input.agreementId))
-    .limit(1);
+  const agreement = await findPartyAgreement(db, input.agreementId, input.organizationId);
   if (!agreement) {
     return { status: 'not_found' as const };
+  }
+  if (agreement.status === 'cancelled') {
+    return { status: 'invalid' as const };
   }
 
   const [row] = await db
@@ -76,10 +111,19 @@ export async function listFeeTermAcceptancesForAgreement<
     return { status: 'forbidden' as const };
   }
 
+  const agreement = await findPartyAgreement(db, input.agreementId, input.organizationId);
+  if (!agreement) {
+    return { status: 'not_found' as const };
+  }
+
+  // Buyer and provider fees are separate; each party sees only its own fee terms.
   const rows = await db
     .select()
     .from(feeTermAcceptances)
-    .where(eq(feeTermAcceptances.agreementId, input.agreementId))
+    .where(and(
+      eq(feeTermAcceptances.agreementId, input.agreementId),
+      eq(feeTermAcceptances.organizationId, input.organizationId)
+    ))
     .orderBy(desc(feeTermAcceptances.acceptedAt));
 
   return { status: 'ok' as const, rows };

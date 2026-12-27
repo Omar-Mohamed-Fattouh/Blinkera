@@ -31,6 +31,7 @@ import {
   confirmBriefAndCreateProjectAction,
   generateBlueprintAction
 } from '@/lib/server/discovery-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export type ClientDiscoveryMessage = {
   id: string;
@@ -387,16 +388,7 @@ export function ConversationalDiscoveryWorkspace({
 
       <main className="mx-auto max-w-[1160px] px-6 py-8 lg:px-10">
         {errorMsg ? (
-          <div className="mb-6 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            <span>{errorMsg}</span>
-            <button
-              type="button"
-              onClick={() => setErrorMsg(null)}
-              className="border-0 bg-transparent p-1 text-rose-500 hover:text-rose-800"
-            >
-              <XMarkIcon className="h-4 w-4" />
-            </button>
-          </div>
+          <ToastMessage kind="error" message={errorMsg} onDismiss={() => setErrorMsg(null)} />
         ) : null}
 
         {/* Minimalist Metrics Strip */}

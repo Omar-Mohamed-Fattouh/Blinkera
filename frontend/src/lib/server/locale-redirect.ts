@@ -1,5 +1,6 @@
 import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
+import { userMessage } from '@/lib/user-message';
 
 export async function redirectLocalized(href: string): Promise<never> {
   const locale = await getLocale();
@@ -12,6 +13,14 @@ export async function redirectWithMessage(
   key: 'error' | 'notice',
   message: string
 ): Promise<never> {
-  const separator = path.includes('?') ? '&' : '?';
-  return redirectLocalized(`${path}${separator}${key}=${encodeURIComponent(message.slice(0, 180))}`);
+  const locale = await getLocale();
+  const safe = message.startsWith('flash.')
+    ? message
+    : userMessage(message, locale, key === 'error' ? 'error' : 'success');
+
+  const hashIndex = path.indexOf('#');
+  const base = hashIndex >= 0 ? path.slice(0, hashIndex) : path;
+  const hash = hashIndex >= 0 ? path.slice(hashIndex) : '';
+  const separator = base.includes('?') ? (base.endsWith('?') || base.endsWith('&') ? '' : '&') : '?';
+  return redirectLocalized(`${base}${separator}${key}=${encodeURIComponent(safe.slice(0, 300))}${hash}`);
 }

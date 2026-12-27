@@ -535,7 +535,7 @@ export async function recordAgreementAction(formData: FormData) {
   try {
     const nest = await recordOpsAgreementViaMarketplaceApi({ proposalId, agreementId });
     if (nest.status === 'ok') {
-      await redirectWithMessage(path, 'notice', 'flash.agreementRecorded');
+      await redirectWithMessage(path, 'notice', 'flash.agreementSentForApproval');
     }
     if (nest.status === 'forbidden') {
       await redirectWithMessage(path, 'error', 'flash.agreementForbidden');
@@ -560,8 +560,8 @@ export async function recordAgreementAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.agreementInvalid');
     }
-    if (result.status === 'recorded') {
-      await redirectWithMessage(path, 'notice', 'flash.agreementRecorded');
+    if (result.status === 'pending_review') {
+      await redirectWithMessage(path, 'notice', 'flash.agreementSentForApproval');
     }
   } catch (error) {
     unstable_rethrow(error);

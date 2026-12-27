@@ -39,6 +39,8 @@ import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { organizationPathForIntent, readSignupIntent } from '@/lib/server/signup-intent';
+import { ToastMessage } from '@/components/ToastMessage';
+import { ProviderEntryCard } from '@/components/provider-ecosystem/ProviderEntryCard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -155,7 +157,7 @@ export default async function AccountPage({
     activeOrganization && isOrganizationOwnerRole(activeOrganization.role)
   );
 
-  if (canCreateOrg && organizations.length === 0 && intent) {
+  if (canCreateOrg && organizations.length === 0 && intent && !query.switch) {
     await redirectLocalized(organizationPathForIntent(intent));
   }
 
@@ -213,9 +215,9 @@ export default async function AccountPage({
       />
 
       {organizationsUnavailable ? (
-        <p className="error auth-alert" role="alert">
+        <ToastMessage kind="error">
           {t('orgsUnavailable')}
-        </p>
+        </ToastMessage>
       ) : null}
 
       {/* Email Verification Alert */}
@@ -228,7 +230,7 @@ export default async function AccountPage({
           </div>
           <Link
             className="button primary shrink-0"
-            href={`/account/verify-email?email=${encodeURIComponent(session.user.email)}`}
+            href="/account/verify-email"
           >
             {t('enterVerifyCode')}
           </Link>
@@ -252,6 +254,8 @@ export default async function AccountPage({
           </Link>
         </div>
       ) : null}
+
+      <ProviderEntryCard locale={locale} />
 
       {/* Workspaces Switcher Grid */}
       {customerOrgs.length > 0 || providerOrgs.length > 0 || platformOrgs.length > 0 ? (
@@ -314,7 +318,7 @@ export default async function AccountPage({
                   </div>
                   <form action={setActiveOrganizationAction}>
                     <input type="hidden" name="organizationId" value={org.id} />
-                    <input type="hidden" name="next" value="/opportunities" />
+                    <input type="hidden" name="next" value="/provider/workspace/overview" />
                     <button className="primary w-full" type="submit">{t('enterProvider')}</button>
                   </form>
                 </div>

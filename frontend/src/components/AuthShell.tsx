@@ -1,4 +1,7 @@
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { FlashToasts } from '@/components/FlashToasts';
+import { genericFeedback, userMessage } from '@/lib/user-message';
+import { BrandLogo } from '@/components/BrandLogo';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { workspaceLabels, type WorkspaceArea } from '@/components/workspace';
@@ -22,8 +25,10 @@ export async function AuthShell({
   panel?: 'login' | 'register' | 'join' | 'none';
 }) {
   const tWorkspace = await getTranslations('Workspace');
+  const tCommon = await getTranslations('Common');
   const identity = await readDashboardIdentity();
   const signedIn = Boolean(identity);
+  const hideInternalLabel = area === 'ops' && identity?.workspaceArea !== 'ops';
 
   const isAuthStage = area === 'auth' || area === 'ops';
   const isDashboard = layout === 'dashboard';
@@ -51,7 +56,7 @@ export async function AuthShell({
         >
           {isDashboard ? (
             <header className="hub-hero reveal">
-              {area !== 'auth' && area !== 'marketing' ? (
+              {area !== 'auth' && area !== 'marketing' && !hideInternalLabel ? (
                 <p className="auth-eyebrow">{tWorkspace(workspaceLabels[area])}</p>
               ) : null}
               <h1 className="hub-title">{title}</h1>
@@ -59,12 +64,13 @@ export async function AuthShell({
             </header>
           ) : isAuthStage ? (
             <div className="auth-card-head">
+              <BrandLogo label={tCommon('brand')} size="sm" className="pub-auth-brand" />
               <h1 className="auth-title">{title}</h1>
               <p className="auth-lede">{lede}</p>
             </div>
           ) : (
             <>
-              {area !== 'marketing' ? (
+              {area !== 'marketing' && !hideInternalLabel ? (
                 <p className="kicker text-accent">{tWorkspace(workspaceLabels[area])}</p>
               ) : null}
               <h1 className="auth-title">{title}</h1>
@@ -89,27 +95,32 @@ export async function FormMessage({
   notice?: string;
 }) {
   const t = await getTranslations('Flash');
+  const locale = await getLocale();
 
-  function resolve(raw?: string): string | undefined {
-    if (!raw) {
+  function resolve(raw: unknown, kind: 'error' | 'success'): string | undefined {
+    if (raw === undefined || raw === null || raw === '') {
       return undefined;
+    }
+    if (typeof raw !== 'string') {
+      return genericFeedback(locale, kind);
     }
     if (raw.startsWith(flashKeyPrefix)) {
       const key = raw.slice(flashKeyPrefix.length);
       if (t.has(key)) {
-        return t(key);
+        try {
+          return userMessage(t(key), locale, kind);
+        } catch {
+          return genericFeedback(locale, kind);
+        }
       }
+      return genericFeedback(locale, kind);
     }
-    return raw;
+    return userMessage(raw, locale, kind);
   }
 
-  const resolvedError = resolve(error);
-  const resolvedNotice = resolve(notice);
+  const resolvedError = resolve(error, 'error');
+  const resolvedNotice = resolve(notice, 'success');
 
-  return (
-    <>
-      {resolvedError ? <p className="error auth-alert" role="alert">{resolvedError}</p> : null}
-      {resolvedNotice ? <p className="auth-notice" role="status">{resolvedNotice}</p> : null}
-    </>
-  );
+  if (!resolvedError && !resolvedNotice) return null;
+  return <FlashToasts error={resolvedError} notice={resolvedNotice} />;
 }

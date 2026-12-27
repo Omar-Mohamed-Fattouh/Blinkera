@@ -51,7 +51,6 @@ export default async function JoinPage({
       <div className="join-grid">
         <form action={selectSignupIntentAction} className="join-path">
           <input type="hidden" name="intent" value="customer" />
-          <p className="join-kicker">{t('customerKicker')}</p>
           <h2>{t('customerTitle')}</h2>
           <p>{t('customerBody')}</p>
           <ul>
@@ -64,7 +63,6 @@ export default async function JoinPage({
 
         <form action={selectSignupIntentAction} className="join-path">
           <input type="hidden" name="intent" value="provider" />
-          <p className="join-kicker">{t('providerKicker')}</p>
           <h2>{t('providerTitle')}</h2>
           <p>{t('providerBody')}</p>
           <ul>
@@ -79,10 +77,6 @@ export default async function JoinPage({
       <p className="auth-switch">
         {t('haveAccount')}{' '}
         <Link href="/login" className="text-link">{tCommon('signIn')}</Link>
-      </p>
-      <p className="auth-switch">
-        {t('staffHint')}{' '}
-        <Link href="/ops" className="text-link">{t('staffLink')}</Link>
       </p>
     </AuthShell>
   );

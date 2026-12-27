@@ -11,6 +11,7 @@ import {
   type ConversationType,
   type MessageVisibility
 } from '@blinkera/domain/conversations';
+import { sanitizeOpportunityText } from '@blinkera/domain/provider-commercial';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { createOrganizationNotifications } from './notifications';
 import {
@@ -28,10 +29,14 @@ import {
   messageReports,
   messageStars,
   negotiationThreads,
+  opportunities,
   organization,
   paymentIntents,
   projects,
+  providerOpportunityRequirements,
   proposals,
+  supportTicketEvents,
+  supportTickets,
   user,
   userPresence,
   userProfiles
@@ -81,7 +86,37 @@ async function loadConversationAccess<
 
   const orgId = input.organizationId;
   if (!orgId) {
-    return { status: 'forbidden' as const };
+    // Personal conversations are available only to their direct participants.
+    if (
+      conversation.organizationId !== null ||
+      conversation.counterpartyOrganizationId !== null ||
+      conversation.type === 'INTERNAL_OPERATIONS' ||
+      conversation.type === 'BUYER_PROVIDER_TRANSACTION'
+    ) {
+      return { status: 'forbidden' as const };
+    }
+    const [directParticipant] = await db
+      .select({ id: conversationParticipants.id })
+      .from(conversationParticipants)
+      .where(and(
+        eq(conversationParticipants.conversationId, conversation.id),
+        eq(conversationParticipants.userId, input.userId)
+      ))
+      .limit(1);
+    if (!directParticipant) {
+      return { status: 'forbidden' as const };
+    }
+    if (conversation.status === 'locked') {
+      return { status: 'locked' as const, conversation };
+    }
+    return {
+      status: 'ok' as const,
+      conversation,
+      isStaff: false,
+      isExternal: true,
+      canPost: canPostToConversationStatus(conversation.status as ConversationStatus),
+      canSeeInternal: false
+    };
   }
 
   const membership = await authorizeOrganizationAction(db, {
@@ -272,7 +307,7 @@ export async function listConversationsForOrganization<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; organizationId: string; limit?: number; query?: string | null }
+  input: { userId: string; organizationId: string; limit?: number | null; query?: string | null }
 ) {
   const membership = await authorizeOrganizationAction(db, {
     userId: input.userId,
@@ -284,7 +319,7 @@ export async function listConversationsForOrganization<
   }
 
   const q = input.query?.trim();
-  const rows = await db
+  const query = db
     .select()
     .from(conversations)
     .where(and(
@@ -300,8 +335,8 @@ export async function listConversationsForOrganization<
           )
         : undefined
     ))
-    .orderBy(desc(conversations.updatedAt))
-    .limit(input.limit ?? 50);
+    .orderBy(desc(conversations.updatedAt));
+  const rows = input.limit === null ? await query : await query.limit(input.limit ?? 50);
 
   return { status: 'ok' as const, rows };
 }
@@ -312,7 +347,7 @@ export async function listConversationsForOps<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; limit?: number }
+  input: { userId: string; limit?: number | null }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -322,11 +357,11 @@ export async function listConversationsForOps<
     return { status: 'forbidden' as const };
   }
 
-  const rows = await db
+  const query = db
     .select()
     .from(conversations)
-    .orderBy(desc(conversations.updatedAt))
-    .limit(input.limit ?? 100);
+    .orderBy(desc(conversations.updatedAt));
+  const rows = input.limit === null ? await query : await query.limit(input.limit ?? 100);
 
   return { status: 'ok' as const, rows };
 }
@@ -440,6 +475,46 @@ export async function postConversationMessage<
     .update(conversations)
     .set({ updatedAt: new Date() })
     .where(eq(conversations.id, access.conversation.id));
+
+  if (!input.isSystemEvent && visibility === 'customer_visible' &&
+      ['SUPPORT_TICKET', 'DISPUTE_CASE'].includes(access.conversation.type)) {
+    const [ticket] = await db.select().from(supportTickets)
+      .where(eq(supportTickets.conversationId, access.conversation.id)).limit(1);
+    if (ticket) {
+      const now = new Date();
+      let nextStatus: string | null = null;
+      let firstResponseAt = ticket.firstResponseAt;
+      if (input.userId === ticket.requesterUserId) {
+        if (ticket.status === 'WAITING_FOR_CUSTOMER') nextStatus = 'IN_PROGRESS';
+      } else {
+        const staff = await authorizePlatformAction(db, { userId: input.userId, permission: 'support:ticket:act' });
+        if (staff) {
+          firstResponseAt ??= now;
+          if (['NEW', 'OPEN', 'ASSIGNED', 'REOPENED'].includes(ticket.status)) nextStatus = 'IN_PROGRESS';
+        }
+      }
+      if (nextStatus || firstResponseAt !== ticket.firstResponseAt) {
+        await db.transaction(async (tx) => {
+          const updated = await tx.update(supportTickets).set({
+            status: nextStatus ?? ticket.status,
+            firstResponseAt,
+            updatedAt: now
+          }).where(and(eq(supportTickets.id, ticket.id), eq(supportTickets.status, ticket.status)))
+            .returning({ id: supportTickets.id });
+          if (updated.length && nextStatus) {
+            await tx.insert(supportTicketEvents).values({
+              ticketId: ticket.id,
+              actorUserId: input.userId,
+              previousStatus: ticket.status,
+              newStatus: nextStatus,
+              reason: input.userId === ticket.requesterUserId ? 'Customer replied.' : 'Support replied to the customer.',
+              visibility: 'customer_visible'
+            });
+          }
+        });
+      }
+    }
+  }
 
   // Clear typing indicator for sender & unarchive thread if archived
   await db
@@ -742,7 +817,7 @@ export async function getMessageAttachmentForDownload<
     .from(conversationMessages)
     .where(eq(conversationMessages.id, attachment.messageId))
     .limit(1);
-  if (!message) {
+  if (!message || message.deletedAt) {
     return { status: 'not_found' as const };
   }
 
@@ -855,8 +930,7 @@ export async function listOrganizationsForMessaging<
   const rows = await db
     .select({ id: organization.id, name: organization.name, kind: organization.kind })
     .from(organization)
-    .orderBy(asc(organization.kind), asc(organization.name))
-    .limit(100);
+    .orderBy(asc(organization.kind), asc(organization.name));
   return { status: 'ok' as const, rows };
 }
 
@@ -1239,6 +1313,90 @@ function buildWelcomeCopy(kind: 'customer' | 'provider', locale: string): {
   };
 }
 
+const PERSONAL_BUYER_WELCOME_SUBJECTS = [
+  'Welcome to Blinkera — Your getting started guide',
+  'أهلاً بك في بلينكيرا — خطوات البداية'
+];
+const PERSONAL_PROVIDER_WELCOME_SUBJECTS = [
+  'Welcome to Blinkera — Provider Onboarding',
+  'أهلاً بك كشريك ومزود في بلينكيرا'
+];
+
+function isUntouchedPersonalWelcome(
+  subject: string,
+  messages: Array<typeof conversationMessages.$inferSelect>
+): boolean {
+  if (messages.length !== 1) return false;
+  const m = messages[0]!;
+  if (!m.isSystemEvent || m.editedAt || m.deletedAt) return false;
+  if (subject === PERSONAL_BUYER_WELCOME_SUBJECTS[0]) {
+    return m.body.startsWith('Welcome to Blinkera')
+      && m.body.includes('2. Create your first project by describing your need in AI Discovery');
+  }
+  if (subject === PERSONAL_BUYER_WELCOME_SUBJECTS[1]) {
+    return m.body.includes('في بلينكيرا!')
+      && m.body.includes('2. ابدأ أول مشروع لك بوصف احتياجك عبر AI Discovery');
+  }
+  if (PERSONAL_PROVIDER_WELCOME_SUBJECTS.includes(subject)) {
+    return m.body === buildWelcomeCopy('provider', 'en').body
+      || m.body === buildWelcomeCopy('provider', 'ar').body;
+  }
+  return false;
+}
+
+/** Corrects unanswered automated buyer welcomes sent to users who are providers. */
+export async function repairLegacyProviderWelcomes<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, userId?: string) {
+  const candidates = await db.selectDistinct({
+    id: conversations.id,
+    subject: conversations.subject,
+    userId: conversationParticipants.userId
+  }).from(conversations)
+    .innerJoin(conversationParticipants, eq(conversationParticipants.conversationId, conversations.id))
+    .innerJoin(member, eq(member.userId, conversationParticipants.userId))
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(and(
+      isNull(conversations.organizationId),
+      isNull(conversations.counterpartyOrganizationId),
+      eq(conversations.type, 'PROJECT_BUYER_OPERATIONS'),
+      inArray(conversations.subject, PERSONAL_BUYER_WELCOME_SUBJECTS),
+      eq(conversationParticipants.participantRole, 'buyer'),
+      eq(organization.kind, 'provider'),
+      userId ? eq(conversationParticipants.userId, userId) : undefined
+    ));
+
+  for (const candidate of candidates) {
+    if (!candidate.userId) continue;
+    const recipient = candidate.userId;
+    await db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(conversations)
+        .where(eq(conversations.id, candidate.id)).for('update');
+      if (!locked || locked.organizationId || locked.type !== 'PROJECT_BUYER_OPERATIONS') return;
+      const memberships = await tx.select({ kind: organization.kind }).from(member)
+        .innerJoin(organization, eq(organization.id, member.organizationId))
+        .where(eq(member.userId, recipient));
+      if (!memberships.length || memberships.some((m) => m.kind !== 'provider')) return;
+      const messages = await tx.select().from(conversationMessages)
+        .where(eq(conversationMessages.conversationId, candidate.id));
+      if (!isUntouchedPersonalWelcome(locked.subject, messages)) return;
+      const copy = buildWelcomeCopy('provider', locked.subject === PERSONAL_BUYER_WELCOME_SUBJECTS[1] ? 'ar' : 'en');
+      await tx.update(conversations).set({ type: 'PROJECT_PROVIDER_OPERATIONS', subject: copy.subject })
+        .where(eq(conversations.id, candidate.id));
+      await tx.update(conversationMessages).set({ body: copy.body })
+        .where(eq(conversationMessages.id, messages[0]!.id));
+      await tx.update(conversationParticipants).set({ participantRole: 'provider' })
+        .where(and(
+          eq(conversationParticipants.conversationId, candidate.id),
+          eq(conversationParticipants.userId, recipient),
+          eq(conversationParticipants.participantRole, 'buyer')
+        ));
+    });
+  }
+}
+
 /**
  * Idempotently creates a Blinkera Welcome conversation for a Buyer or Provider organization
  * when they have no conversations yet (called on org creation and first inbox visit).
@@ -1277,15 +1435,70 @@ export async function ensureWelcomeConversationForOrganization<
       )
     )
     .limit(1);
+  if (org.kind === 'provider') {
+    await repairLegacyProviderWelcomes(db, input.userId);
+  }
   if (existing) {
     return { status: 'exists' as const, conversationId: existing.id };
+  }
+
+  // Carry an unanswered personal welcome into the user's first organization.
+  const memberships = await db.select({ organizationId: member.organizationId, role: member.role })
+    .from(member).where(eq(member.userId, input.userId));
+  if (memberships.length === 1 && memberships[0]!.organizationId === org.id
+      && memberships[0]!.role.split(',').includes('owner')) {
+    const personal = await db.select({ conversation: conversations }).from(conversations)
+      .innerJoin(conversationParticipants, eq(conversationParticipants.conversationId, conversations.id))
+      .where(and(
+        eq(conversationParticipants.userId, input.userId),
+        inArray(conversationParticipants.participantRole, ['buyer', 'provider']),
+        isNull(conversations.organizationId),
+        isNull(conversations.counterpartyOrganizationId),
+        inArray(conversations.type, ['PROJECT_BUYER_OPERATIONS', 'PROJECT_PROVIDER_OPERATIONS']),
+        inArray(conversations.subject, [...PERSONAL_BUYER_WELCOME_SUBJECTS, ...PERSONAL_PROVIDER_WELCOME_SUBJECTS])
+      ));
+    for (const { conversation } of personal) {
+      const role: ConversationParticipantRole = org.kind === 'provider' ? 'provider' : 'buyer';
+      const adopted = await db.transaction(async (tx) => {
+        const [locked] = await tx.select().from(conversations)
+          .where(eq(conversations.id, conversation.id)).for('update');
+        if (!locked || locked.organizationId) return false;
+        const messages = await tx.select().from(conversationMessages)
+          .where(eq(conversationMessages.conversationId, locked.id));
+        if (!isUntouchedPersonalWelcome(locked.subject, messages)) return false;
+        const locale = input.locale ?? (/[\u0600-\u06ff]/.test(locked.subject) ? 'ar' : 'en');
+        const copy = buildWelcomeCopy(org.kind === 'provider' ? 'provider' : 'customer', locale);
+        await tx.update(conversations).set({
+          organizationId: org.id,
+          type: org.kind === 'provider' ? 'PROJECT_PROVIDER_OPERATIONS' : 'PROJECT_BUYER_OPERATIONS',
+          subject: copy.subject
+        }).where(eq(conversations.id, locked.id));
+        await tx.update(conversationMessages).set({ body: copy.body })
+          .where(eq(conversationMessages.id, messages[0]!.id));
+        await tx.update(conversationParticipants).set({ participantRole: role })
+          .where(and(
+            eq(conversationParticipants.conversationId, locked.id),
+            eq(conversationParticipants.userId, input.userId),
+            inArray(conversationParticipants.participantRole, ['buyer', 'provider'])
+          ));
+        await tx.insert(conversationParticipants).values({
+          conversationId: locked.id,
+          organizationId: org.id,
+          participantRole: role
+        });
+        return true;
+      });
+      if (adopted) return { status: 'exists' as const, conversationId: conversation.id };
+    }
   }
 
   const [platformStaff] = await db
     .select({ userId: member.userId })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
+    .innerJoin(user, eq(user.id, member.userId))
     .where(eq(organization.kind, 'platform'))
+    .orderBy(sql`case when lower(${user.email}) like '%@example.com' or lower(${user.email}) like '%@%.example.com' then 1 else 0 end`, asc(member.createdAt))
     .limit(1);
 
   const authorUserId = platformStaff?.userId ?? input.userId;
@@ -1337,8 +1550,27 @@ export async function ensureWelcomeConversationForUser<
     userName?: string | null;
     userEmail?: string | null;
     locale?: string;
+    intent?: 'customer' | 'provider' | null;
   }
 ) {
+  const memberships = await db
+    .select({ id: organization.id, kind: organization.kind })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(eq(member.userId, input.userId));
+  if (memberships.length === 1) {
+    const membership = memberships[0]!;
+    if (membership.kind === 'platform') return { status: 'skipped' as const };
+    if (membership.kind === 'customer' || membership.kind === 'provider') {
+      return ensureWelcomeConversationForOrganization(db, {
+        userId: input.userId,
+        organizationId: membership.id,
+        locale: input.locale
+      });
+    }
+  }
+  if (memberships.length > 1) return { status: 'skipped' as const };
+
   const [existing] = await db
     .select({ id: conversations.id })
     .from(conversations)
@@ -1363,7 +1595,9 @@ export async function ensureWelcomeConversationForUser<
     .select({ userId: member.userId })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
+    .innerJoin(user, eq(user.id, member.userId))
     .where(eq(organization.kind, 'platform'))
+    .orderBy(sql`case when lower(${user.email}) like '%@example.com' or lower(${user.email}) like '%@%.example.com' then 1 else 0 end`, asc(member.createdAt))
     .limit(1);
 
   const authorUserId = platformStaff?.userId ?? input.userId;
@@ -1394,13 +1628,15 @@ export async function ensureWelcomeConversationForUser<
         'Have any questions along the way? Reply right here anytime and the Blinkera team will help you directly.'
       ].join('\n');
 
+  const isProvider = input.intent === 'provider';
+  const providerCopy = buildWelcomeCopy('provider', input.locale ?? 'en');
   const created = await createConversation(db, {
     userId: authorUserId,
-    type: 'PROJECT_BUYER_OPERATIONS',
-    subject,
+    type: isProvider ? 'PROJECT_PROVIDER_OPERATIONS' : 'PROJECT_BUYER_OPERATIONS',
+    subject: isProvider ? providerCopy.subject : subject,
     status: 'open',
     participants: [
-      { userId: input.userId, participantRole: 'buyer' },
+      { userId: input.userId, participantRole: isProvider ? 'provider' : 'buyer' },
       ...(platformStaff ? [{ userId: platformStaff.userId, participantRole: 'ops' as const }] : [])
     ]
   });
@@ -1410,7 +1646,7 @@ export async function ensureWelcomeConversationForUser<
       conversationId: created.conversation.id,
       authorUserId,
       visibility: 'customer_visible',
-      body,
+      body: isProvider ? providerCopy.body : body,
       isSystemEvent: true
     });
   }
@@ -1446,7 +1682,9 @@ export async function listUserDirectInbox<
     .where(
       and(
         eq(conversationParticipants.userId, input.userId),
-        isNull(conversations.organizationId)
+        isNull(conversations.organizationId),
+        isNull(conversations.counterpartyOrganizationId),
+        sql`${conversations.type} not in ('INTERNAL_OPERATIONS', 'BUYER_PROVIDER_TRANSACTION')`
       )
     )
     .orderBy(desc(conversations.updatedAt))
@@ -1466,7 +1704,10 @@ export async function listUserDirectInbox<
       deletedAt: conversationMessages.deletedAt
     })
     .from(conversationMessages)
-    .where(inArray(conversationMessages.conversationId, ids))
+    .where(and(
+      inArray(conversationMessages.conversationId, ids),
+      eq(conversationMessages.visibility, 'customer_visible')
+    ))
     .orderBy(desc(conversationMessages.createdAt));
 
   const lastByConv = new Map<string, (typeof msgRows)[number]>();
@@ -1505,7 +1746,8 @@ export async function listUserDirectInbox<
     };
   });
 
-  return { status: 'ok', rows };
+  const roles = await loadConversationRoles(db, ids);
+  return { status: 'ok', rows: rows.map((row) => ({ ...row, audience: roles.get(row.id)?.audience ?? 'unknown' })) };
 }
 
 /**
@@ -1561,12 +1803,19 @@ export async function getUserDirectThread<
     .where(eq(conversationMessages.conversationId, conv.id))
     .orderBy(asc(conversationMessages.createdAt));
 
+  const roles = (await loadConversationRoles(
+    db,
+    [conv.id],
+    Array.from(new Set(msgs.map((m) => m.authorUserId)))
+  )).get(conv.id);
+
   return {
     status: 'ok' as const,
     thread: {
       conversation: {
         id: conv.id,
         type: conv.type,
+        audience: roles?.audience ?? 'unknown',
         status: conv.status,
         subject: conv.subject,
         organizationId: null,
@@ -1609,9 +1858,10 @@ export async function getUserDirectThread<
         id: m.id,
         body: m.body,
         authorUserId: m.authorUserId,
-        authorName: m.authorName ?? 'Blinkera Operations',
+        authorName: m.isSystemEvent ? 'Blinkera' : m.authorName ?? 'Blinkera Operations',
         authorAvatarUrl: null,
-        authorRole: (m.authorUserId === input.userId ? 'user' : 'blinkera') as 'blinkera' | 'user',
+        authorRole: (m.isSystemEvent || roles?.senderRole(m.authorUserId) === 'ops' ? 'blinkera' : 'user') as 'blinkera' | 'user',
+        senderRole: roles?.senderRole(m.authorUserId, m.isSystemEvent) ?? null,
         visibility: m.visibility,
         isSystemEvent: Boolean(m.isSystemEvent),
         createdAt: m.createdAt.toISOString(),
@@ -1631,7 +1881,101 @@ export async function getUserDirectThread<
   };
 }
 
+export type ConversationAudience = 'buyer' | 'provider' | 'both' | 'internal' | 'unknown';
+export type MessageSenderRole = 'buyer' | 'provider' | 'ops' | 'system';
+
+function organizationSide(kind: string | null | undefined): 'buyer' | 'provider' | null {
+  if (kind === 'customer') return 'buyer';
+  if (kind === 'provider') return 'provider';
+  return null;
+}
+
+async function loadConversationRoles<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, conversationIds: string[], extraAuthorIds: string[] = []) {
+  const result = new Map<string, {
+    audience: ConversationAudience;
+    senderRole: (userId: string, isSystem?: boolean) => MessageSenderRole | null;
+  }>();
+  if (!conversationIds.length) return result;
+
+  const convs = await db.select().from(conversations).where(inArray(conversations.id, conversationIds));
+  const participants = await db.select().from(conversationParticipants)
+    .where(inArray(conversationParticipants.conversationId, conversationIds));
+  const userIds = Array.from(new Set([
+    ...participants.map((p) => p.userId).filter((id): id is string => Boolean(id)),
+    ...extraAuthorIds
+  ]));
+  const memberships = userIds.length
+    ? await db.select({ userId: member.userId, organizationId: member.organizationId, kind: organization.kind })
+      .from(member).innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(inArray(member.userId, userIds))
+    : [];
+  const orgIds = Array.from(new Set(convs.flatMap((c) => [c.organizationId, c.counterpartyOrganizationId])
+    .filter((id): id is string => Boolean(id))));
+  const orgs = orgIds.length
+    ? await db.select({ id: organization.id, kind: organization.kind }).from(organization).where(inArray(organization.id, orgIds))
+    : [];
+  const orgKinds = new Map(orgs.map((o) => [o.id, o.kind]));
+
+  for (const c of convs) {
+    const parts = participants.filter((p) => p.conversationId === c.id);
+    const ownSide = organizationSide(c.organizationId ? orgKinds.get(c.organizationId) : null);
+    const otherSide = organizationSide(c.counterpartyOrganizationId ? orgKinds.get(c.counterpartyOrganizationId) : null);
+
+    const personalSide = (userId: string): 'buyer' | 'provider' | null => {
+      const sides = new Set(memberships.filter((m) => m.userId === userId)
+        .map((m) => organizationSide(m.kind)).filter((s): s is 'buyer' | 'provider' => Boolean(s)));
+      return sides.size === 1 ? [...sides][0]! : null;
+    };
+
+    let audience: ConversationAudience = 'unknown';
+    if (c.type === 'BUYER_PROVIDER_TRANSACTION') audience = 'both';
+    else if (c.type === 'INTERNAL_OPERATIONS') audience = 'internal';
+    else if (ownSide) audience = ownSide;
+    else if (c.type === 'PROJECT_PROVIDER_OPERATIONS') audience = 'provider';
+    else {
+      const sides = new Set<'buyer' | 'provider'>();
+      for (const p of parts) {
+        if (p.participantRole === 'ops' || p.participantRole === 'support' || p.participantRole === 'finance') continue;
+        const side = p.userId ? personalSide(p.userId) : null;
+        if (side) sides.add(side);
+        else if (p.participantRole === 'buyer' || p.participantRole === 'provider') sides.add(p.participantRole);
+      }
+      if (sides.size > 1) audience = 'both';
+      else if (sides.size === 1) audience = [...sides][0]!;
+      else if (c.type === 'PROJECT_BUYER_OPERATIONS') audience = 'buyer';
+    }
+
+    result.set(c.id, {
+      audience,
+      senderRole(userId, isSystem = false) {
+        if (isSystem) return 'system';
+        const userMemberships = memberships.filter((m) => m.userId === userId);
+        const explicit = parts.filter((p) => p.userId === userId);
+        const inOwn = Boolean(c.organizationId && userMemberships.some((m) => m.organizationId === c.organizationId));
+        const inOther = Boolean(c.counterpartyOrganizationId && userMemberships.some((m) => m.organizationId === c.counterpartyOrganizationId));
+        if (inOwn && ownSide) return ownSide;
+        if (inOther && otherSide) return otherSide;
+        if (explicit.some((p) => ['ops', 'support', 'finance'].includes(p.participantRole))) return 'ops';
+        if (!c.organizationId && explicit.length) {
+          const side = personalSide(userId);
+          if (side) return side;
+          const role = explicit.find((p) => p.participantRole === 'buyer' || p.participantRole === 'provider')?.participantRole;
+          if (role === 'buyer' || role === 'provider') return role;
+        }
+        if (userMemberships.some((m) => m.kind === 'platform')) return 'ops';
+        return personalSide(userId);
+      }
+    });
+  }
+  return result;
+}
+
 export type MessagingInboxItem = {
+  audience?: ConversationAudience;
   id: string;
   type: string;
   status: string;
@@ -1675,15 +2019,15 @@ export async function listMessagingInbox<
     userId: string;
     organizationId: string;
     isStaff: boolean;
-    limit?: number;
+    limit?: number | null;
   }
 ): Promise<{ status: 'ok'; rows: MessagingInboxItem[] } | { status: 'forbidden'; rows: [] }> {
   const base = input.isStaff
-    ? await listConversationsForOps(db, { userId: input.userId, limit: input.limit ?? 80 })
+    ? await listConversationsForOps(db, { userId: input.userId, limit: input.limit === undefined ? 80 : input.limit })
     : await listConversationsForOrganization(db, {
         userId: input.userId,
         organizationId: input.organizationId,
-        limit: input.limit ?? 80
+        limit: input.limit === undefined ? 80 : input.limit
       });
 
   if (base.status !== 'ok') {
@@ -1863,6 +2207,7 @@ export async function listMessagingInbox<
     }
   }
 
+  const conversationRoles = await loadConversationRoles(db, convIds);
   const nowMs = Date.now();
   const enriched: MessagingInboxItem[] = base.rows.map((row) => {
     const last = lastByConv.get(row.id);
@@ -1890,6 +2235,7 @@ export async function listMessagingInbox<
     return {
       id: row.id,
       type: row.type,
+      audience: conversationRoles.get(row.id)?.audience ?? 'unknown',
       status: row.status,
       subject: row.subject,
       organizationId: row.organizationId,
@@ -1959,6 +2305,7 @@ export type MessagingThreadMessage = {
   authorName: string;
   authorAvatarUrl: string | null;
   authorRole: 'blinkera' | 'user';
+  senderRole?: MessageSenderRole | null;
   visibility: string;
   body: string;
   isSystemEvent: boolean;
@@ -2012,6 +2359,7 @@ export type MessagingThreadPayload = {
   conversation: {
     id: string;
     type: string;
+    audience?: ConversationAudience;
     status: string;
     subject: string;
     organizationId: string | null;
@@ -2086,7 +2434,6 @@ export async function getMessagingThread<
 
   const [
     authorRows,
-    platformMembers,
     orgRows,
     orgMembers,
     reactionRows,
@@ -2108,13 +2455,6 @@ export async function getMessagingThread<
           .leftJoin(userProfiles, eq(userProfiles.userId, user.id))
           .where(inArray(user.id, authorIds))
       : Promise.resolve([] as Array<{ id: string; name: string; avatarStorageKey: string | null }>),
-    authorIds.length
-      ? db
-          .select({ userId: member.userId })
-          .from(member)
-          .innerJoin(organization, eq(organization.id, member.organizationId))
-          .where(and(inArray(member.userId, authorIds), eq(organization.kind, 'platform')))
-      : Promise.resolve([] as Array<{ userId: string }>),
     detail.conversation.organizationId
       ? db
           .select({ name: organization.name })
@@ -2186,7 +2526,7 @@ export async function getMessagingThread<
           .from(projects)
           .where(eq(projects.id, detail.conversation.projectId))
           .limit(1)
-      : detail.conversation.organizationId
+      : detail.conversation.proposalId
         ? db
             .select({
               id: projects.id,
@@ -2195,10 +2535,39 @@ export async function getMessagingThread<
               budget: projects.budget,
               buyerServiceFeeStatus: projects.buyerServiceFeeStatus
             })
-            .from(projects)
-            .where(eq(projects.organizationId, detail.conversation.organizationId))
-            .orderBy(desc(projects.createdAt))
+            .from(proposals)
+            .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+            .innerJoin(projects, eq(projects.id, opportunities.projectId))
+            .where(eq(proposals.id, detail.conversation.proposalId))
             .limit(1)
+        : detail.conversation.opportunityId
+          ? db
+              .select({
+                id: projects.id,
+                title: projects.name,
+                status: projects.status,
+                budget: projects.budget,
+                buyerServiceFeeStatus: projects.buyerServiceFeeStatus
+              })
+              .from(opportunities)
+              .innerJoin(projects, eq(projects.id, opportunities.projectId))
+              .where(eq(opportunities.id, detail.conversation.opportunityId))
+              .limit(1)
+          : detail.conversation.agreementId
+            ? db
+                .select({
+                  id: projects.id,
+                  title: projects.name,
+                  status: projects.status,
+                  budget: projects.budget,
+                  buyerServiceFeeStatus: projects.buyerServiceFeeStatus
+                })
+                .from(agreements)
+                .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
+                .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+                .innerJoin(projects, eq(projects.id, opportunities.projectId))
+                .where(eq(agreements.id, detail.conversation.agreementId))
+                .limit(1)
         : Promise.resolve(
             [] as Array<{
               id: string;
@@ -2265,7 +2634,6 @@ export async function getMessagingThread<
   }
 
   const authorById = new Map(authorRows.map((a) => [a.id, a]));
-  const platformUserIds = new Set(platformMembers.map((p) => p.userId));
   const attachmentsByMsg = new Map<
     string,
     Array<{ id: string; fileName: string; mimeType: string; sizeBytes: number }>
@@ -2310,9 +2678,11 @@ export async function getMessagingThread<
     ? true
     : Boolean(contactLastSeen && Date.now() - contactLastSeen.getTime() <= ONLINE_WINDOW_MS);
 
+  const roles = (await loadConversationRoles(db, [detail.conversation.id], authorIds)).get(detail.conversation.id);
   const mappedMessages: MessagingThreadMessage[] = detail.messages.map((m) => {
     const author = authorById.get(m.authorUserId);
-    const isBlinkeraAuthor = m.isSystemEvent || platformUserIds.has(m.authorUserId);
+    const senderRole = roles?.senderRole(m.authorUserId, m.isSystemEvent) ?? null;
+    const isBlinkeraAuthor = senderRole === 'system' || senderRole === 'ops';
     const parent = m.replyToMessageId ? msgById.get(m.replyToMessageId) : undefined;
     const parentAuthor = parent ? authorById.get(parent.authorUserId) : undefined;
     const emojiMap = reactionsByMsg.get(m.id);
@@ -2332,6 +2702,7 @@ export async function getMessagingThread<
         ? null
         : buildAvatarUrl(m.authorUserId, author?.avatarStorageKey),
       authorRole: isBlinkeraAuthor ? 'blinkera' : 'user',
+      senderRole,
       visibility: m.visibility,
       body: m.deletedAt ? '' : m.body,
       isSystemEvent: m.isSystemEvent,
@@ -2356,6 +2727,85 @@ export async function getMessagingThread<
     };
   });
 
+  let contextProject: MessagingDealContext['project'] = null;
+  const contextRow = projectRows[0];
+  if (contextRow) {
+    const [owner] = await db
+      .select({ organizationId: projects.organizationId })
+      .from(projects)
+      .where(eq(projects.id, contextRow.id))
+      .limit(1);
+    const buyerAccess = owner && input.organizationId === owner.organizationId
+      ? await authorizeOrganizationAction(db, {
+          userId: input.userId,
+          organizationId: owner.organizationId,
+          permission: 'project:read'
+        })
+      : null;
+    const staffAccess = detail.canSeeInternal
+      ? await authorizePlatformAction(db, { userId: input.userId, permission: 'project:review' })
+      : null;
+    if (buyerAccess || staffAccess) {
+      contextProject = contextRow;
+    } else {
+      let opportunityId = detail.conversation.opportunityId;
+      if (detail.conversation.proposalId) {
+        const [proposal] = await db
+          .select({ opportunityId: proposals.opportunityId })
+          .from(proposals)
+          .where(eq(proposals.id, detail.conversation.proposalId))
+          .limit(1);
+        opportunityId = proposal?.opportunityId ?? opportunityId;
+      } else if (!opportunityId && detail.conversation.agreementId) {
+        const [agreement] = await db
+          .select({ opportunityId: proposals.opportunityId })
+          .from(agreements)
+          .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
+          .where(eq(agreements.id, detail.conversation.agreementId))
+          .limit(1);
+        opportunityId = agreement?.opportunityId ?? null;
+      }
+      let disclosedBudget: string | null = null;
+      let title = '';
+      if (opportunityId) {
+        const [opportunity] = await db
+          .select({
+            title: opportunities.title,
+            projectId: opportunities.projectId,
+            budgetVisible: providerOpportunityRequirements.budgetVisible,
+            budgetMin: providerOpportunityRequirements.budgetMin,
+            budgetMax: providerOpportunityRequirements.budgetMax,
+            currency: providerOpportunityRequirements.currency
+          })
+          .from(opportunities)
+          .leftJoin(
+            providerOpportunityRequirements,
+            eq(providerOpportunityRequirements.opportunityId, opportunities.id)
+          )
+          .where(eq(opportunities.id, opportunityId))
+          .limit(1);
+        if (opportunity && opportunity.projectId === contextRow.id) {
+          title = sanitizeOpportunityText(opportunity.title);
+          if (opportunity.budgetVisible) {
+            const range = [opportunity.budgetMin, opportunity.budgetMax]
+              .filter((value): value is string => value !== null)
+              .filter((value, index, all) => all.indexOf(value) === index);
+            if (range.length) disclosedBudget = `${range.join(' – ')} ${opportunity.currency}`.trim();
+          }
+        }
+      }
+      if (title) {
+        contextProject = {
+          id: contextRow.id,
+          title,
+          status: contextRow.status,
+          budget: disclosedBudget,
+          buyerServiceFeeStatus: null
+        };
+      }
+    }
+  }
+
   const pinnedMessages = mappedMessages
     .filter((m) => Boolean(m.pinnedAt) && !m.deletedAt)
     .map((m) => ({
@@ -2371,6 +2821,7 @@ export async function getMessagingThread<
       conversation: {
         id: detail.conversation.id,
         type: detail.conversation.type,
+        audience: roles?.audience ?? 'unknown',
         status: detail.conversation.status,
         subject: detail.conversation.subject,
         organizationId: detail.conversation.organizationId,
@@ -2394,7 +2845,7 @@ export async function getMessagingThread<
         markedUnread: false
       },
       dealContext: {
-        project: projectRows[0] ?? null,
+        project: contextProject,
         proposal: proposalRows[0] ?? null,
         agreement: agreementRows[0] ?? null
       },
@@ -2438,7 +2889,7 @@ export async function editConversationMessage<
     )
     .limit(1);
   if (!existing || existing.deletedAt) return { status: 'not_found' as const };
-  if (existing.authorUserId !== input.userId) return { status: 'forbidden' as const };
+  if (existing.authorUserId !== input.userId || !access.canPost) return { status: 'forbidden' as const };
 
   const [updated] = await db
     .update(conversationMessages)
@@ -2481,7 +2932,10 @@ export async function deleteConversationMessage<
     )
     .limit(1);
   if (!existing) return { status: 'not_found' as const };
-  if (existing.authorUserId !== input.userId && !access.canSeeInternal) {
+  if (
+    !access.canSeeInternal &&
+    (existing.authorUserId !== input.userId || !access.canPost)
+  ) {
     return { status: 'forbidden' as const };
   }
 
@@ -2654,6 +3108,29 @@ export async function forwardConversationMessage<
     )
     .limit(1);
   if (!sourceMsg || sourceMsg.deletedAt) return { status: 'not_found' as const };
+  if (!canExternalParticipantSeeMessage(sourceMsg.visibility as MessageVisibility, sourceAccess.isExternal)) {
+    return { status: 'not_found' as const };
+  }
+  if (
+    sourceMsg.visibility !== 'customer_visible' ||
+    sourceAccess.conversation.type === 'INTERNAL_OPERATIONS'
+  ) {
+    const targetAccess = await loadConversationAccess(db, {
+      userId: input.userId,
+      conversationId: input.targetConversationId,
+      organizationId: input.organizationId
+    });
+    if (targetAccess.status !== 'ok') return targetAccess;
+    if (!targetAccess.canSeeInternal) return { status: 'forbidden' as const };
+    return postConversationMessage(db, {
+      userId: input.userId,
+      conversationId: input.targetConversationId,
+      organizationId: input.organizationId,
+      body: sourceMsg.body,
+      visibility: 'internal',
+      forwardedFromMessageId: sourceMsg.id
+    });
+  }
 
   return postConversationMessage(db, {
     userId: input.userId,

@@ -91,6 +91,7 @@ import {
   transitionProjectAction,
   updateRequirementBuyerAction
 } from '@/lib/server/workspace-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -246,7 +247,7 @@ export default async function ProjectPage({
         unreadNotificationCount={identity.unreadNotificationCount}
         hero={false}
       >
-        <p className="error auth-alert" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }
@@ -1001,7 +1002,7 @@ export default async function ProjectPage({
     <DashboardShell
       area="customer"
       title={view.project.name}
-      lede={t('detailLedeSimple')}
+      lede={t(view.statusLabel === 'completed' ? 'detailLedeCompleted' : view.statusLabel === 'active' ? 'detailLedePublished' : 'detailLedeSimple')}
       userName={identity.userName}
       userEmail={identity.userEmail}
       organizationName={identity.organizationName}
@@ -1026,6 +1027,12 @@ export default async function ProjectPage({
           <span>{t('backToProjects')}</span>
         </Link>
 
+        <p>
+          <Link href="/provider-deals" className="text-sm font-medium text-[#0f5c4c]">
+            {locale === 'ar' ? 'العروض والصفقات ومتطلبات الفرص' : 'Proposals, deals, and opportunity requirements'}
+          </Link>
+        </p>
+
         <header className="pw-header">
           <div className="pw-header-main">
             <div className="pw-header-kicker">
@@ -1040,7 +1047,7 @@ export default async function ProjectPage({
               {suggestedCategory ? <span className="pw-category">{suggestedCategory}</span> : null}
             </div>
             <h1 className="pw-title">{view.project.name}</h1>
-            <p className="pw-lede">{t('detailLedeSimple')}</p>
+            <p className="pw-lede">{t(view.statusLabel === 'completed' ? 'detailLedeCompleted' : view.statusLabel === 'active' ? 'detailLedePublished' : 'detailLedeSimple')}</p>
           </div>
           <div className="pw-header-actions">
             {linkedDiscovery ? (
@@ -1111,7 +1118,7 @@ export default async function ProjectPage({
               <span className="pw-metric-label">{t('metricReview')}</span>
             </div>
             <strong>{pendingCount}</strong>
-            <span className="pw-metric-hint">{t('metricReviewHint')}</span>
+            <span className="pw-metric-hint">{t(pendingCount === 0 ? 'metricReviewNoneHint' : 'metricReviewHint')}</span>
           </article>
           <article className="pw-metric">
             <div className="pw-metric-top">
@@ -1282,12 +1289,13 @@ export default async function ProjectPage({
 
 function nextHintKey(
   status: ProjectStatus
-): 'nextDraft' | 'nextSubmitted' | 'nextAwaitingReview' | 'nextApproved' | 'nextActive' | 'nextCancelled' | 'nextDefault' {
+): 'nextDraft' | 'nextSubmitted' | 'nextAwaitingReview' | 'nextApproved' | 'nextActive' | 'nextCancelled' | 'nextCompleted' | 'nextDefault' {
   if (status === 'draft') return 'nextDraft';
   if (status === 'submitted' || status === 'under_analysis') return 'nextSubmitted';
   if (status === 'awaiting_review') return 'nextAwaitingReview';
   if (status === 'approved') return 'nextApproved';
   if (status === 'active') return 'nextActive';
   if (status === 'cancelled') return 'nextCancelled';
+  if (status === 'completed') return 'nextCompleted';
   return 'nextDefault';
 }

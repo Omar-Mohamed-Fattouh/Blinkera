@@ -29,6 +29,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import type { DiscoverySessionCardItem } from '@/components/discovery/DiscoverySessionList';
 import { Link } from '@/i18n/navigation';
 import { deleteDiscoverySessionAction } from '@/lib/server/discovery-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 interface StarterSuggestion {
   label: string;
@@ -651,7 +652,7 @@ export function DiscoveryChatHome({
           ) : null}
         </div>
 
-        {errorMsg ? <p className="dch-history-error">{errorMsg}</p> : null}
+        {errorMsg ? <ToastMessage kind="error">{errorMsg}</ToastMessage> : null}
 
         <div className="dch-history-list">
           {filteredSessions.length === 0 ? (
@@ -997,6 +998,15 @@ export function DiscoveryChatHome({
                 </button>
               ))}
             </div>
+            <section className="dch-mobile-guide" aria-label={isAr ? 'خطوات العمل' : 'How discovery works'}>
+              <h2>{isAr ? 'من فكرتك إلى اختيار المورد' : 'From your idea to the right provider'}</h2>
+              <ol>
+                <li><span>1</span><div>{isAr ? 'صف احتياجك' : 'Describe your need'}</div></li>
+                <li><span>2</span><div>{isAr ? 'راجع تفاصيل المشروع' : 'Review your project brief'}</div></li>
+                <li><span>3</span><div>{isAr ? 'قارن عروض الموردين' : 'Compare provider proposals'}</div></li>
+              </ol>
+              <Link href="/providers">{isAr ? 'تصفح دليل الموردين' : 'Browse the supplier directory'}</Link>
+            </section>
           </div>
         ) : (
           <div className="dch-active-wrap">
@@ -1147,9 +1157,7 @@ export function DiscoveryChatHome({
                 ) : null}
 
                 {chatError ? (
-                  <div className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
-                    {chatError}
-                  </div>
+                  <ToastMessage kind="error" message={chatError} />
                 ) : null}
               </div>
             </div>

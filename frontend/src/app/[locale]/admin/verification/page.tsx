@@ -25,6 +25,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -65,7 +66,7 @@ export default async function AdminVerificationPage({
   try {
     const result = await listVerificationDocumentsForOps(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-      { userId: identity.userId, limit: 50 }
+      { userId: identity.userId, limit: null }
     );
     if (result.status === 'ok') {
       rows = result.rows;
@@ -95,6 +96,15 @@ export default async function AdminVerificationPage({
     >
       <FormMessage error={query.error} notice={query.notice} />
 
+      <div className="mb-4 flex justify-end">
+        <Link
+          href="/admin/providers"
+          className="inline-flex items-center rounded border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-[#0f5c4c] no-underline"
+        >
+          {locale === 'ar' ? 'إدارة الموردين' : 'Provider management'}
+        </Link>
+      </div>
+
       <ExecutiveHero
         eyebrow="Trust & Compliance"
         title={t('title')}
@@ -110,9 +120,9 @@ export default async function AdminVerificationPage({
       />
 
       {unavailable ? (
-        <p className="error auth-alert" role="alert">
+        <ToastMessage kind="error">
           {t('unavailable')}
-        </p>
+        </ToastMessage>
       ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">

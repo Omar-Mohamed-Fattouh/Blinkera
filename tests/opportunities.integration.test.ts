@@ -154,7 +154,7 @@ describe('opportunity prepare, publish, and provider matching', () => {
       expect.objectContaining({
         kind: 'opportunity_matched',
         organizationId: 'org-provider',
-        href: `/opportunities/${prepared.opportunity.id}`
+        href: `/provider/workspace/opportunities?id=${prepared.opportunity.id}`
       })
     ]);
 
@@ -283,4 +283,170 @@ describe('opportunity prepare, publish, and provider matching', () => {
       expect(inbox.rows.some((row) => row.id === prepared.opportunity.id)).toBe(true);
     }
   });
+  it('notifies a fabric supplier when a clothing manufacturing opportunity is published', async () => {
+    const created = await createProject(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      name: 'Cotton clothing brand',
+      objective: 'Manufacture cotton shirts for a new clothing brand.',
+      budget: 'EGP 120000',
+      deadline: 'Q3'
+    });
+    expect(created.status).toBe('created');
+    if (created.status !== 'created') {
+      return;
+    }
+
+    await expect(submitProjectForAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: this flow is not about billing. Mark the project as a pre-gate legacy project
+    // so approval is not blocked. The buyer fee gate itself is covered by buyer-service-fee-gate.test.ts.
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
+    await expect(approveProjectAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'approved' });
+
+    const requirements = await db.select().from(schema.projectRequirements)
+      .where(eq(schema.projectRequirements.projectId, created.project.id));
+    const requirement = requirements.find((row) => row.categorySlug === 'software-development')
+      ?? requirements[0]!;
+
+    const prepared = await prepareOpportunityFromProject(db, {
+      userId: 'user-staff',
+      projectId: created.project.id,
+      requirementId: requirement.id,
+      categorySlug: 'manufacturing'
+    });
+    expect(prepared.status).toBe('created');
+    if (prepared.status !== 'created') {
+      return;
+    }
+
+    await expect(saveProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      summary: 'We supply Egyptian cotton fabrics to clothing manufacturers.',
+      serviceArea: 'Cairo',
+      categorySlugs: ['raw-materials'],
+      capabilities: ['Cotton fabric sourcing']
+    })).resolves.toMatchObject({ status: 'saved' });
+    await expect(transitionProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      nextStatus: 'listed'
+    })).resolves.toHaveProperty('matchCount');
+    const published = await publishOpportunity(db, {
+      userId: 'user-staff',
+      opportunityId: prepared.opportunity.id
+    });
+    expect(published).toMatchObject({ status: 'published', matchCount: 1 });
+    for (let i = 0; i < 2; i++) {
+      const inbox = await listMatchedOpportunitiesForProvider(db, {
+        userId: 'user-provider',
+        organizationId: 'org-provider',
+        limit: 20
+      });
+      expect(inbox.status).toBe('ok');
+      if (inbox.status === 'ok') {
+        expect(inbox.rows.map((row) => row.id)).toEqual([prepared.opportunity.id]);
+      }
+    }
+    const received = await db.select().from(schema.notifications)
+      .where(eq(schema.notifications.recipientUserId, 'user-provider'));
+    expect(received.filter((n) => n.title === 'New matched opportunity')).toEqual([
+      expect.objectContaining({
+        organizationId: 'org-provider',
+        href: `/provider/workspace/opportunities?id=${prepared.opportunity.id}`
+      })
+    ]);
+  });
+
+  it('backfills a published clothing opportunity for a fabric supplier and notifies once', async () => {
+    const created = await createProject(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      name: 'Cotton clothing brand',
+      objective: 'Manufacture cotton shirts for a new clothing brand.',
+      budget: 'EGP 120000',
+      deadline: 'Q3'
+    });
+    expect(created.status).toBe('created');
+    if (created.status !== 'created') {
+      return;
+    }
+
+    await expect(submitProjectForAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'analyzed' });
+    // Fixture: this flow is not about billing. Mark the project as a pre-gate legacy project
+    // so approval is not blocked. The buyer fee gate itself is covered by buyer-service-fee-gate.test.ts.
+    await db.update(schema.projects).set({ buyerServiceFeeStatus: 'not_required_legacy' }).where(eq(schema.projects.id, created.project.id));
+    await expect(approveProjectAnalysis(db, {
+      userId: 'user-customer',
+      organizationId: 'org-customer',
+      projectId: created.project.id
+    })).resolves.toMatchObject({ status: 'approved' });
+
+    const requirements = await db.select().from(schema.projectRequirements)
+      .where(eq(schema.projectRequirements.projectId, created.project.id));
+    const requirement = requirements.find((row) => row.categorySlug === 'software-development')
+      ?? requirements[0]!;
+
+    const prepared = await prepareOpportunityFromProject(db, {
+      userId: 'user-staff',
+      projectId: created.project.id,
+      requirementId: requirement.id,
+      categorySlug: 'manufacturing'
+    });
+    expect(prepared.status).toBe('created');
+    if (prepared.status !== 'created') {
+      return;
+    }
+
+    const published = await publishOpportunity(db, {
+      userId: 'user-staff',
+      opportunityId: prepared.opportunity.id
+    });
+    expect(published).toMatchObject({ status: 'published', matchCount: 0 });
+    await expect(saveProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      summary: 'We supply Egyptian cotton fabrics to clothing manufacturers.',
+      serviceArea: 'Cairo',
+      categorySlugs: ['raw-materials'],
+      capabilities: ['Cotton fabric sourcing']
+    })).resolves.toMatchObject({ status: 'saved' });
+    await expect(transitionProviderProfile(db, {
+      userId: 'user-provider',
+      organizationId: 'org-provider',
+      nextStatus: 'listed'
+    })).resolves.toHaveProperty('matchCount');
+    for (let i = 0; i < 2; i++) {
+      const inbox = await listMatchedOpportunitiesForProvider(db, {
+        userId: 'user-provider',
+        organizationId: 'org-provider',
+        limit: 20
+      });
+      expect(inbox.status).toBe('ok');
+      if (inbox.status === 'ok') {
+        expect(inbox.rows.map((row) => row.id)).toEqual([prepared.opportunity.id]);
+      }
+    }
+    const received = await db.select().from(schema.notifications)
+      .where(eq(schema.notifications.recipientUserId, 'user-provider'));
+    expect(received.filter((n) => n.title === 'New matched opportunity')).toEqual([
+      expect.objectContaining({
+        organizationId: 'org-provider',
+        href: `/provider/workspace/opportunities?id=${prepared.opportunity.id}`
+      })
+    ]);
+  });
+
 });

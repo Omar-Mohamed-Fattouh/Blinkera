@@ -6,6 +6,8 @@ import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { authSchema } from '@blinkera/database/schema';
 import { blinkeraOrgAc, blinkeraOrgRoles } from './organization-access';
+import { googleAuthPlugin } from './google-auth';
+import { recordVerificationDelivery } from './verification-delivery';
 import {
   authEmailPurposes,
   deliverAuthEmail,
@@ -60,6 +62,8 @@ export type BlinkeraAuthOptions<
   smtpPass?: string | null;
   /** From address, e.g. `Blinkera <you@gmail.com>`. */
   emailFrom?: string | null;
+  /** Public OAuth web client ID. Enables Google Identity Services sign-in when set. */
+  googleClientId?: string | null;
   plugins?: BetterAuthPlugin[];
 };
 
@@ -158,19 +162,30 @@ export function createBlinkeraAuth<
         overrideDefaultEmailVerification: true,
         sendVerificationOTP: async ({ email, otp, type }) => {
           const purpose = mapOtpTypeToPurpose(type);
-          const logo = loadBlinkeraLogoAttachment();
-          await deliverAuthEmail(options.db, deliveryOptions, {
-            recipient: email,
-            purpose,
-            subject: otpEmailSubject(purpose),
-            body: otpEmailBody(otp, purpose),
-            html: otpEmailHtml(otp, purpose, {
-              appOrigin: options.baseURL,
-              includeLogo: Boolean(logo),
-              recipientEmail: email
-            }),
-            attachments: logo ? [logo] : undefined
-          });
+          try {
+            const logo = loadBlinkeraLogoAttachment();
+            const result = await deliverAuthEmail(options.db, deliveryOptions, {
+              recipient: email,
+              purpose,
+              subject: otpEmailSubject(purpose),
+              body: otpEmailBody(otp, purpose),
+              html: otpEmailHtml(otp, purpose, {
+                appOrigin: options.baseURL,
+                includeLogo: Boolean(logo),
+                recipientEmail: email
+              }),
+              attachments: logo ? [logo] : undefined
+            });
+            if (type === 'email-verification') {
+              recordVerificationDelivery(
+                email,
+                result.failed ? 'failed' : result.status === 'outbox' || result.sandbox ? 'local' : 'sent'
+              );
+            }
+          } catch (error) {
+            if (type === 'email-verification') recordVerificationDelivery(email, 'failed');
+            throw error;
+          }
         }
       }),
       organization({
@@ -193,6 +208,9 @@ export function createBlinkeraAuth<
           });
         }
       }),
+      ...(options.googleClientId
+        ? [googleAuthPlugin({ db: options.db, clientId: options.googleClientId, baseURL: options.baseURL })]
+        : []),
       ...(options.plugins ?? [])
     ]
   });

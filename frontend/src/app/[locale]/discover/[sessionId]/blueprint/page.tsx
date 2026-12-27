@@ -15,6 +15,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { requireBuyerDiscoveryAccess } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -59,7 +60,7 @@ export default async function DiscoverBlueprintPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error">{t('unavailable')}</p>
+        <ToastMessage kind="error">{t('unavailable')}</ToastMessage>
       </DashboardShell>
     );
   }
@@ -82,7 +83,7 @@ export default async function DiscoverBlueprintPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error">{t('invalid')}</p>
+        <ToastMessage kind="error">{t('invalid')}</ToastMessage>
       </DashboardShell>
     );
   }

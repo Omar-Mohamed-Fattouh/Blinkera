@@ -179,7 +179,7 @@ export async function deliverAuthEmail<
     emailFrom?: string | null;
   },
   message: DeliverAuthEmailInput
-): Promise<{ status: 'outbox' | 'resend' | 'mailtrap' | 'smtp' }> {
+): Promise<{ status: 'outbox' | 'resend' | 'mailtrap' | 'smtp'; failed?: boolean; sandbox?: boolean }> {
   if (options.mode === 'unconfigured') {
     throw new EmailDeliveryNotConfiguredError();
   }
@@ -188,7 +188,9 @@ export async function deliverAuthEmail<
   const body = message.body?.trim() || buildTextBody(message);
   const html = message.html?.trim() || undefined;
 
-  if (options.mode === 'outbox') {
+  const recipientDomain = message.recipient.trim().toLowerCase().split('@').pop() ?? '';
+  const reservedRecipient = recipientDomain === 'example.com' || recipientDomain.endsWith('.example.com');
+  if (options.mode === 'outbox' || reservedRecipient) {
     await db.insert(emailMessages).values({
       recipient: message.recipient,
       purpose: message.purpose,
@@ -236,7 +238,7 @@ export async function deliverAuthEmail<
           link: link || `otp:${message.purpose}`,
           body: `[smtp-fallback] ${detail}\n\n${body}`
         });
-        return { status: 'outbox' };
+        return { status: 'outbox', failed: true };
       }
       throw new EmailDeliveryFailedError(`SMTP email failed: ${detail.slice(0, 200)}`);
     }
@@ -276,7 +278,7 @@ export async function deliverAuthEmail<
           link: link || `otp:${message.purpose}`,
           body: `[mailtrap-smtp:${messageId}] ${body}`
         });
-        return { status: 'mailtrap' };
+        return { status: 'mailtrap', sandbox: useSandbox };
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         if (process.env.NODE_ENV !== 'production') {
@@ -286,7 +288,7 @@ export async function deliverAuthEmail<
             link: link || `otp:${message.purpose}`,
             body: `[mailtrap-smtp-fallback] ${detail}\n\n${body}`
           });
-          return { status: 'outbox' };
+          return { status: 'outbox', failed: true };
         }
         throw new EmailDeliveryFailedError(`Mailtrap SMTP failed: ${detail.slice(0, 200)}`);
       }
@@ -341,7 +343,7 @@ export async function deliverAuthEmail<
         link: link || `otp:${message.purpose}`,
         body: `[mailtrap${useSandbox ? '-sandbox' : ''}:${messageId}] ${body}`
       });
-      return { status: 'mailtrap' };
+      return { status: 'mailtrap', sandbox: useSandbox };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       if (process.env.NODE_ENV !== 'production') {
@@ -351,7 +353,7 @@ export async function deliverAuthEmail<
           link: link || `otp:${message.purpose}`,
           body: `[mailtrap-fallback] ${detail}\n\n${body}`
         });
-        return { status: 'outbox' };
+        return { status: 'outbox', failed: true };
       }
       throw new EmailDeliveryFailedError(`Mailtrap email failed: ${detail.slice(0, 200)}`);
     }
@@ -399,7 +401,7 @@ export async function deliverAuthEmail<
         link: link || `otp:${message.purpose}`,
         body: `[resend-fallback] ${failure}\n\n${body}`
       });
-      return { status: 'outbox' };
+      return { status: 'outbox', failed: true };
     }
     throw new EmailDeliveryFailedError(failure);
   }

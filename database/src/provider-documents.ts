@@ -141,7 +141,7 @@ export async function listVerificationDocumentsForOps<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; limit: number }
+  input: { userId: string; limit: number | null }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -151,7 +151,7 @@ export async function listVerificationDocumentsForOps<
     return { status: 'forbidden' as const };
   }
 
-  const rows = await db
+  const query = db
     .select({
       id: providerVerificationDocuments.id,
       organizationId: providerVerificationDocuments.organizationId,
@@ -167,8 +167,8 @@ export async function listVerificationDocumentsForOps<
     .from(providerVerificationDocuments)
     .innerJoin(organization, eq(organization.id, providerVerificationDocuments.organizationId))
     .where(inArray(providerVerificationDocuments.status, ['submitted', 'under_review']))
-    .orderBy(desc(providerVerificationDocuments.createdAt))
-    .limit(input.limit);
+    .orderBy(desc(providerVerificationDocuments.createdAt));
+  const rows = input.limit === null ? await query : await query.limit(input.limit);
 
   return { status: 'ok' as const, rows };
 }
@@ -208,6 +208,20 @@ export async function reviewProviderVerificationDocument<
     return { status: 'not_found' as const };
   }
   if (doc.status !== 'submitted' && doc.status !== 'under_review') {
+    return { status: 'invalid' as const };
+  }
+
+  const core = await import('./provider-eco-core');
+  const ecoDb = db as unknown as import('./provider-eco-core').EcoDb;
+  if (await core.membershipOf(ecoDb, input.userId, doc.organizationId)) {
+    return { status: 'forbidden' as const };
+  }
+  const bundle = await core.loadProviderBundle(ecoDb, doc.organizationId);
+  const hasFile = bundle.files.some((f) => f.entityType === 'documents' && f.entityId === doc.id);
+  if (input.decision === 'accepted' && (!hasFile || (doc.expiresAt && doc.expiresAt.getTime() < Date.now()))) {
+    return { status: 'invalid' as const };
+  }
+  if (input.decision === 'rejected' && input.reviewNotes.trim().length < 3) {
     return { status: 'invalid' as const };
   }
 
@@ -251,6 +265,32 @@ export async function reviewProviderVerificationDocument<
         .where(eq(providerProfiles.organizationId, doc.organizationId));
     }
   }
+
+  await core.ensureProvider(ecoDb, doc.organizationId, input.userId);
+  const remaining = await db.select({ id: providerVerificationDocuments.id })
+    .from(providerVerificationDocuments)
+    .where(and(
+      eq(providerVerificationDocuments.organizationId, doc.organizationId),
+      eq(providerVerificationDocuments.status, 'accepted')
+    ));
+  const nextStatus = input.decision === 'accepted' ? 'verified'
+    : remaining.length ? bundle.state.verificationStatus : 'rejected';
+  const { providerEcosystemState } = await import('./schema');
+  await db.update(providerEcosystemState).set({
+    verificationStatus: nextStatus,
+    verificationReviewedBy: input.userId,
+    verificationReviewedAt: new Date(),
+    verificationReason: input.reviewNotes.trim().slice(0, 500),
+    updatedAt: new Date()
+  }).where(eq(providerEcosystemState.organizationId, doc.organizationId));
+  await core.audit(ecoDb, {
+    organizationId: doc.organizationId,
+    actorUserId: input.userId,
+    action: `review_decision.${input.decision}`,
+    entityType: 'documents',
+    entityId: doc.id,
+    reason: input.reviewNotes.trim()
+  });
 
   await recomputeProviderCompleteness(db, doc.organizationId, input.userId);
   return { status: 'reviewed' as const, decision: input.decision };

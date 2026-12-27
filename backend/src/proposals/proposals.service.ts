@@ -786,12 +786,12 @@ export class ProposalsService {
     if (result.status === 'invalid_transition') {
       throw new BadRequestException('Agreement cannot be recorded from its current status.');
     }
-    if (result.status !== 'recorded') {
-      throw new BadRequestException('Agreement could not be recorded.');
+    if (result.status !== 'pending_review') {
+      throw new BadRequestException('Agreement could not be sent for approval.');
     }
 
     return {
-      status: 'recorded' as const,
+      status: 'pending_review' as const,
       source: 'nest' as const,
       agreementId
     };

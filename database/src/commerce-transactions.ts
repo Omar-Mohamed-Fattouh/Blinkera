@@ -384,6 +384,15 @@ export async function getCommerceTransactionDetail<
     ) {
       return { status: 'forbidden' as const };
     }
+    const membership = await authorizeOrganizationAction(db, {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      permission: 'finance:self:read',
+      expectedKind: ['customer', 'provider']
+    });
+    if (!membership) {
+      return { status: 'forbidden' as const };
+    }
   }
 
   const milestones = await db

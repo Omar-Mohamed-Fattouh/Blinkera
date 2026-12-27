@@ -51,6 +51,7 @@ function AccountMenuBody({
   userImage,
   initials,
   companyProfileHref,
+  providerLink,
   hideLanguage = false,
   onNavigate
 }: {
@@ -59,6 +60,7 @@ function AccountMenuBody({
   userImage?: string | null;
   initials: string;
   companyProfileHref?: string | null;
+  providerLink?: { href: string; label: string } | null;
   hideLanguage?: boolean;
   onNavigate?: () => void;
 }) {
@@ -85,10 +87,16 @@ function AccountMenuBody({
           <UserCircleIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navProfile')}</span>
         </Link>
-        {companyProfileHref ? (
+        {companyProfileHref && companyProfileHref !== providerLink?.href ? (
           <Link href={companyProfileHref} role="menuitem" className="account-menu-item" onClick={onNavigate}>
             <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
             <span>{tHub('navCompanyProfile')}</span>
+          </Link>
+        ) : null}
+        {providerLink ? (
+          <Link href={providerLink.href} role="menuitem" className="account-menu-item" onClick={onNavigate}>
+            <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
+            <span>{providerLink.label}</span>
           </Link>
         ) : null}
         <Link href="/account/preferences" role="menuitem" className="account-menu-item" onClick={onNavigate}>
@@ -124,6 +132,7 @@ export function AccountMenu({
   userEmail,
   userImage,
   companyProfileHref = '/account/company-profile',
+  providerLink = null,
   variant = 'avatar',
   hideLanguage = false,
   profileIncomplete = false,
@@ -135,6 +144,7 @@ export function AccountMenu({
   userImage?: string | null;
   /** Destination for the Company profile link, or `null` to hide it (e.g. Platform Ops). */
   companyProfileHref?: string | null;
+  providerLink?: { href: string; label: string } | null;
   /** `avatar` topbar; `rail` sidebar footer; `inline` single mobile menu section (no nested popover). */
   variant?: 'avatar' | 'rail' | 'inline';
   /** When language is already shown outside this menu (e.g. drawer segment). */
@@ -158,7 +168,11 @@ export function AccountMenu({
       return;
     }
     function onPointerDown(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Element;
+      if (target instanceof Element && target.closest('[data-language-menu]')) {
+        return;
+      }
+      if (!rootRef.current?.contains(target)) {
         setOpen(false);
       }
     }
@@ -187,6 +201,7 @@ export function AccountMenu({
       userImage={userImage}
       initials={initials}
       companyProfileHref={companyProfileHref}
+      providerLink={providerLink}
       hideLanguage={hideLanguage}
       onNavigate={closeAll}
     />

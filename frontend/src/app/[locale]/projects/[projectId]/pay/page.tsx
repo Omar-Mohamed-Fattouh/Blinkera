@@ -22,6 +22,8 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { WorkspaceNotice } from '@/components/WorkspaceNotice';
+import { ToastMessage } from '@/components/ToastMessage';
+import { userMessage } from '@/lib/user-message';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,7 +85,10 @@ export default async function ProjectServiceFeePayPage({
         hero={false}
         pageHead
       >
-        <p className="notice is-error" role="alert">{quote.reason}</p>
+        <ToastMessage kind="error">{quote.reason}</ToastMessage>
+        <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {userMessage(quote.reason, locale, 'error')}
+        </p>
         <Link href={`/projects/${projectId}`}>{t('backToProject')}</Link>
       </DashboardShell>
     );

@@ -14,6 +14,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { getCustomerNegotiationViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -114,7 +115,7 @@ export default async function NegotiationThreadPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error" role="alert">{t('unavailable')}</p>
+        <ToastMessage kind="error">{t('unavailable')}</ToastMessage>
       </DashboardShell>
     );
   }

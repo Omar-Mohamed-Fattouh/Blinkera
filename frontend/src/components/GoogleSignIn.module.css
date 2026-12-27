@@ -1,0 +1,153 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  color: #5f6368;
+  font-size: 13px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: #dadce0;
+}
+
+.buttonArea {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+.localizedButton {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  min-width: 0;
+  height: 46px;
+  border: 1px solid #d5ddd9;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  transition: background-color 160ms, border-color 160ms, box-shadow 160ms;
+}
+
+.localizedButton:hover {
+  background: #f6f9f7;
+  border-color: #a9bcb2;
+}
+
+.localizedButton:focus-within {
+  outline: 2px solid #18442e;
+  outline-offset: 2px;
+}
+
+.localizedLabel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 12px;
+  color: #24332c;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+
+.localizedLabel svg { flex: none; }
+
+.button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 400px;
+  overflow: hidden;
+  opacity: 0.01;
+  direction: ltr;
+}
+
+.button > :global(div),
+.button :global(iframe) {
+  flex: none;
+}
+
+.pending {
+  display: none;
+}
+
+.hidden {
+  display: none;
+}
+
+.status {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #3c4043;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f1b8b5;
+  border-radius: 8px;
+  background: #fce8e6;
+  color: #a50e0e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.success {
+  color: #137333;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.actions a,
+.retry {
+  color: #174ea6;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.actions a:focus-visible,
+.retry:focus-visible {
+  outline: 2px solid #174ea6;
+  outline-offset: 2px;
+}

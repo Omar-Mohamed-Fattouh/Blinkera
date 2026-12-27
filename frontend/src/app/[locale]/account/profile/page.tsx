@@ -14,6 +14,7 @@ import { getDatabase } from '@blinkera/database';
 import { getUserProfileBundle } from '@blinkera/database/user-profiles';
 import { FormMessage } from '@/components/AuthShell';
 import { DashboardShell } from '@/components/DashboardShell';
+import { ProviderEntryCard } from '@/components/provider-ecosystem/ProviderEntryCard';
 import { FormField } from '@/components/FormField';
 import { ProfilePhotoField } from '@/components/ProfilePhotoField';
 import {
@@ -110,6 +111,8 @@ export default async function PersonalProfilePage({
           </>
         }
       />
+
+      <ProviderEntryCard locale={locale} />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <form action={saveUserProfileAction} className="xl:col-span-8 space-y-6">
@@ -329,7 +332,7 @@ export default async function PersonalProfilePage({
             />
           </ExecutiveCard>
 
-          <div className="sticky bottom-4 z-10 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-5 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] flex flex-wrap items-center justify-between gap-3">
+          <div className="relative md:sticky md:bottom-4 z-10 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-5 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] flex flex-wrap items-center justify-between gap-3">
             <p className="m-0 text-xs text-slate-500">{t('saveHint')}</p>
             <div className="flex items-center gap-2.5">
               <Link className="button ghost !py-2 !px-4 !text-xs !rounded-xl" href="/account">

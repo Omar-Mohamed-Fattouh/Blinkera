@@ -1,11 +1,14 @@
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
+import { providerSections, type ProviderSection } from '@/components/provider-ecosystem/sections';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLogo } from '@/components/BrandLogo';
 import { type DashboardNavItem } from '@/components/DashboardNav';
 import { DashboardSidebarChrome } from '@/components/DashboardSidebarChrome';
 import type { WorkspaceArea } from '@/components/workspace';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
+import { readProviderEntry } from '@/lib/server/provider-entry';
+import { readSignupIntent } from '@/lib/server/signup-intent';
 
 export async function DashboardShell({
   title,
@@ -20,8 +23,10 @@ export async function DashboardShell({
   hero = true,
   pageHead = true,
   flush = false,
+  providerSetup = false,
   children
 }: {
+  providerSetup?: boolean;
   title: string;
   lede: string;
   area?: Exclude<WorkspaceArea, 'marketing' | 'auth'>;
@@ -46,11 +51,19 @@ export async function DashboardShell({
   const t = await getTranslations('Hub');
   const tCommon = await getTranslations('Common');
   const tNav = await getTranslations('Nav');
+  const currentLocale = await getLocale();
 
   // Always resolve from DB when possible — gives us fresh avatar AND the user's true workspace area
   // so shared pages (profile, settings, security, support, etc.) never switch Ops/Provider to a Buyer sidebar.
   // Buyers without a company yet still keep the full customer sidebar on shared pages.
   const identity = await readDashboardIdentity();
+  const ar = currentLocale === 'ar';
+  const providerEntry = identity ? await readProviderEntry() : null;
+  const signupIntent = identity && !identity.organizationId ? await readSignupIntent() : null;
+  const pendingProvider = Boolean(
+    providerEntry && !providerEntry.exists &&
+    (providerSetup || (area === 'hub' && !identity?.organizationId && signupIntent === 'provider'))
+  );
   const resolvedArea =
     area === 'hub'
       ? identity?.workspaceArea === 'hub' || !identity?.workspaceArea
@@ -62,6 +75,17 @@ export async function DashboardShell({
   const resolvedUnreadMessages = identity?.unreadMessageCount ?? 0;
 
   const navItems: DashboardNavItem[] = (() => {
+    if (pendingProvider) {
+      return [
+        { type: 'section', label: ar ? 'مساحة عمل المورد' : 'Provider workspace' },
+        { href: '/provider-start', label: ar ? 'التسجيل كمورد' : 'Register as a provider', icon: 'onboarding' },
+        { href: '/account/profile', label: ar ? 'الملف الشخصي' : 'Personal profile', icon: 'company' },
+        { type: 'section', label: t('navSectionInbox') },
+        { href: '/notifications', label: t('navNotifications'), badge: resolvedUnreadNotifications, icon: 'notifications' },
+        { href: '/support', label: tNav('support'), icon: 'support' },
+        { href: '/account?switch=1', label: ar ? 'كل مساحات العمل' : 'All workspaces', icon: 'home' }
+      ];
+    }
     if (resolvedArea === 'customer') {
       return [
         { type: 'section', label: t('navSectionWorkspace') },
@@ -70,6 +94,7 @@ export async function DashboardShell({
         { href: '/projects/new', label: t('navStartProject'), icon: 'newProject' },
         { type: 'section', label: t('navSectionDecisions') },
         { href: '/recommendations', label: tNav('recommendations'), icon: 'recommendations' },
+        { href: '/provider-deals', label: currentLocale === 'ar' ? 'عروض الموردين والتعاون' : 'Provider proposals and engagements', icon: 'proposals' },
         { href: '/clarifications', label: tNav('clarifications'), icon: 'clarifications' },
         { href: '/negotiations', label: tNav('negotiations'), icon: 'negotiations' },
         { href: '/agreements', label: tNav('agreements'), icon: 'agreements' },
@@ -92,18 +117,26 @@ export async function DashboardShell({
       ];
     }
     if (resolvedArea === 'provider') {
+      const providerLabel = (key: ProviderSection) => {
+        const section = providerSections.find((item) => item.key === key)!;
+        return currentLocale === 'ar' ? section.ar : section.en;
+      };
       return [
         { type: 'section', label: t('navSectionWorkspace') },
-        { href: '/provider/overview', label: t('navOverview'), exact: true, icon: 'overview' },
+        { href: '/provider/workspace/overview', label: providerLabel('overview'), exact: true, icon: 'overview' },
         { type: 'section', label: t('navSectionMarketplace') },
-        { href: '/opportunities', label: tNav('opportunities'), icon: 'opportunities' },
-        { href: '/provider/recommendations', label: tNav('aiOpportunities'), icon: 'aiOpportunities' },
-        { href: '/proposals', label: tNav('myProposals'), icon: 'proposals' },
+        { href: '/provider/workspace/opportunities', label: providerLabel('opportunities'), icon: 'opportunities' },
+        { href: '/provider/workspace/assistant', label: providerLabel('assistant'), icon: 'aiOpportunities' },
+        { href: '/provider/workspace/deals', label: providerLabel('deals'), icon: 'proposals' },
         { type: 'section', label: t('navSectionCompany') },
-        { href: '/provider/onboarding', label: tNav('providerOnboarding'), icon: 'onboarding' },
-        { href: '/provider', label: tNav('companyProfile'), exact: true, icon: 'company' },
-        { href: '/provider/portfolio', label: tNav('providerPortfolio'), icon: 'portfolio' },
-        { href: '/provider/documents', label: tNav('providerDocuments'), icon: 'documents' },
+        { href: '/provider/workspace/onboarding', label: providerLabel('onboarding'), icon: 'onboarding' },
+        { href: '/provider/workspace/profile', label: providerLabel('profile'), exact: true, icon: 'company' },
+        { href: '/provider/workspace/catalog', label: providerLabel('catalog'), icon: 'company' },
+        { href: '/provider/workspace/capabilities', label: providerLabel('capabilities'), icon: 'company' },
+        { href: '/provider/workspace/experience', label: providerLabel('experience'), icon: 'portfolio' },
+        { href: '/provider/workspace/portfolio', label: providerLabel('portfolio'), icon: 'portfolio' },
+        { href: '/provider/workspace/verification', label: providerLabel('verification'), icon: 'documents' },
+        { href: '/provider/workspace/reputation', label: providerLabel('reputation'), icon: 'portfolio' },
         { type: 'section', label: t('navSectionInbox') },
         {
           href: '/messages',
@@ -112,7 +145,7 @@ export async function DashboardShell({
           icon: 'messages'
         },
         { href: '/support', label: tNav('support'), icon: 'support' },
-        { href: '/billing', label: tNav('billing'), icon: 'billing' },
+        { href: '/provider/workspace/billing', label: providerLabel('billing'), icon: 'billing' },
         { href: '/account/finance', label: tNav('accountFinance'), icon: 'finance' },
         {
           href: '/notifications',
@@ -192,6 +225,7 @@ export async function DashboardShell({
         { href: '/admin/platform', label: tNav('platformAdmin'), icon: 'platform' },
         { href: '/finance', label: tNav('finance'), icon: 'finance' },
         { href: '/admin/verification', label: tNav('adminVerification'), icon: 'verification' },
+        { href: '/admin/providers', label: currentLocale === 'ar' ? 'إدارة الموردين' : 'Provider management', icon: 'company' },
         { href: '/blinkera-ceo', label: tNav('ceoCenter'), icon: 'ceo' },
         { type: 'section', label: t('navSectionInbox') },
         {
@@ -211,16 +245,41 @@ export async function DashboardShell({
     ];
   })();
 
+  if (identity && providerEntry && !pendingProvider) {
+    if (resolvedArea === 'customer') {
+      const entry: DashboardNavItem[] = [
+        { type: 'section', label: ar ? 'الموردون' : 'Providers' },
+        {
+          href: providerEntry.href,
+          label: providerEntry.exists
+            ? (ar ? 'مساحة عمل المورد' : 'Provider workspace')
+            : (ar ? 'التسجيل كمورد' : 'Register as a provider'),
+          icon: 'company'
+        }
+      ];
+      if (!identity.organizationId) navItems.unshift(...entry);
+      else navItems.push(...entry);
+    } else if (resolvedArea === 'provider') {
+      navItems.push({
+        href: '/account?switch=1',
+        label: ar ? 'تبديل مساحة العمل' : 'Switch workspace',
+        icon: 'home'
+      });
+    }
+  }
+
   const resolvedImage = userImage ?? identity?.userImage ?? null;
-  const companyProfileHref =
-    resolvedArea === 'customer'
+  const companyProfileHref = pendingProvider
+    ? '/provider-start'
+    : resolvedArea === 'customer'
       ? '/account/company-profile'
       : resolvedArea === 'provider'
-        ? '/provider'
+        ? (providerEntry?.exists ? providerEntry.profileHref : '/provider/workspace/profile')
         : null;
 
-  const brandHref =
-    resolvedArea === 'ops'
+  const brandHref = pendingProvider
+    ? '/provider-start'
+    : resolvedArea === 'ops'
       ? resolvedStaffMode === 'ceo'
         ? '/blinkera-ceo'
         : resolvedStaffMode === 'finance'
@@ -253,7 +312,13 @@ export async function DashboardShell({
       userEmail={userEmail}
       userImage={resolvedImage}
       companyProfileHref={companyProfileHref}
-      profileIncomplete={resolvedArea === 'customer' && !identity?.organizationId}
+      providerLink={providerEntry && !providerEntry.platform ? {
+        href: providerEntry.exists ? providerEntry.profileHref : providerEntry.href,
+        label: providerEntry.exists
+          ? (ar ? 'ملف نشاط المورد' : 'Provider business profile')
+          : (ar ? 'التسجيل كمورد' : 'Register as a provider')
+      } : null}
+      profileIncomplete={!pendingProvider && resolvedArea === 'customer' && !identity?.organizationId}
     />
   );
 

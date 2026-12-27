@@ -89,11 +89,11 @@ export default async function OpsInboxPage({
       categorySlug: query.category || null,
       unassignedOnly: query.unassigned === '1',
       query: query.q || null,
-      limit: 100
+      limit: null
     }),
-    listConversationsForOps(db, { userId: access.userId, limit: 50 }),
+    listConversationsForOps(db, { userId: access.userId, limit: null }),
     listOrganizationsForMessaging(db, { userId: access.userId }),
-    listDisputesForOps(db, { userId: access.userId, limit: 50 }),
+    listDisputesForOps(db, { userId: access.userId, limit: null }),
     listSlaTargets(db, { userId: access.userId })
   ]);
 

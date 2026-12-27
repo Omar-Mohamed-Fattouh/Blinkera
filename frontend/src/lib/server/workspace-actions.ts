@@ -387,7 +387,7 @@ export async function submitProjectAnalysisAction(formData: FormData) {
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.projectSubmitInvalid');
     }
-    await redirectLocalized(`${path}?notice=${encodeURIComponent('Project submitted. Sourcing analysis is ready for review: needs extracted, gaps flagged, and a provider-matching category suggested. Live OpenAI runs only when configured; otherwise a labeled structured analyzer is used.')}`);
+    await redirectLocalized(`${path}?notice=${encodeURIComponent('Project submitted. Your analysis is ready for review.')}`);
   } catch (error) {
     unstable_rethrow(error);
     const detail =

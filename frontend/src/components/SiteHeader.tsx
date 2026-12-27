@@ -100,7 +100,7 @@ export async function SiteHeader({
               wordmarkClassName="text-[1.35rem]"
             />
           </Link>
-          {area !== 'marketing' && area !== 'auth' ? (
+          {identity && area !== 'marketing' && area !== 'auth' && (area !== 'ops' || identity.workspaceArea === 'ops') ? (
             <span className="area-badge hidden sm:inline-flex">
               {tWorkspace(workspaceLabels[area])}
             </span>

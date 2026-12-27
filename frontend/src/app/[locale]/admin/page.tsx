@@ -43,6 +43,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { getOpsOverviewViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -319,9 +320,9 @@ export default async function AdminPage({
       />
 
       {unavailable ? (
-        <p className="error auth-alert" role="alert">
+        <ToastMessage kind="error">
           {t('dataFailed')}
-        </p>
+        </ToastMessage>
       ) : null}
 
       {/* Always-visible 4-card Operations Queue KPIs */}

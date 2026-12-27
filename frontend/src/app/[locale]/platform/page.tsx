@@ -36,6 +36,7 @@ import { signInAction } from '@/lib/server/auth-actions';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized, redirectWithMessage } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -61,7 +62,7 @@ export default async function PlatformPage({
   if (readAuthEnvironment(process.env).status !== 'configured') {
     return (
       <AuthShell area="ops" title={t('signInTitle')} lede={t('signInLede')}>
-        <p className="error" role="alert">{t('unconfigured')}</p>
+        <ToastMessage kind="error">{t('unconfigured')}</ToastMessage>
       </AuthShell>
     );
   }
@@ -75,7 +76,7 @@ export default async function PlatformPage({
 
   if (!session?.user) {
     return (
-      <AuthShell area="ops" title={t('signInTitle')} lede={t('signInLede')}>
+      <AuthShell area="auth" title={tAuth('signInTitle')} lede={tAuth('signInLede')}>
         <FormMessage error={query.error} notice={query.notice} />
         {showLocalPrefill ? (
           <p className="auth-notice">

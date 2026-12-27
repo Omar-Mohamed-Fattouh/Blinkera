@@ -13,3 +13,7 @@ export {
   otpEmailSubject
 } from './email-delivery';
 export { blinkeraOrgAc, blinkeraOrgRoles } from './organization-access';
+export {
+  captureVerificationDelivery,
+  type VerificationDelivery
+} from './verification-delivery';

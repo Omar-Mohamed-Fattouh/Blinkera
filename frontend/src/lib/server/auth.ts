@@ -1,7 +1,8 @@
 import 'server-only';
 import { nextCookies } from 'better-auth/next-js';
 import { createBlinkeraAuth } from '@blinkera/auth';
-import { parseAuthEnvironment, parseDatabaseEnvironment } from '@blinkera/config/env';
+import { parseAuthEnvironment, parseDatabaseEnvironment, parseGoogleClientId } from '@blinkera/config/env';
+import { logServerError } from './logger';
 import { getDatabase } from '@blinkera/database';
 
 type BlinkeraAuth = ReturnType<typeof createBlinkeraAuth>;
@@ -10,12 +11,32 @@ const globalForAuth = globalThis as typeof globalThis & {
   blinkeraAuth?: BlinkeraAuth;
 };
 
+export function getGoogleClientId(): string | null {
+  try {
+    return parseGoogleClientId(process.env);
+  } catch (error) {
+    logServerError('auth.google_configuration_invalid', 'auth', error);
+    return null;
+  }
+}
+
 export function getAuth(): BlinkeraAuth {
   // Recreate if delivery mode changed (dev restarts / .env flips). Production
   // still caches a single instance after first successful configure.
   const configuredMode = process.env.EMAIL_DELIVERY?.trim();
   const cachedMode = (globalForAuth.blinkeraAuth as { __emailDelivery?: string } | undefined)?.__emailDelivery;
   if (globalForAuth.blinkeraAuth && configuredMode && cachedMode && cachedMode !== configuredMode) {
+    globalForAuth.blinkeraAuth = undefined;
+  }
+  const googleClientId = getGoogleClientId();
+  const cachedGoogle = (globalForAuth.blinkeraAuth as { __googleClientId?: string | null } | undefined)?.__googleClientId;
+  if (globalForAuth.blinkeraAuth && (cachedGoogle ?? null) !== googleClientId) {
+    globalForAuth.blinkeraAuth = undefined;
+  }
+
+  // Recreate development instances created before delivery tracking was added.
+  const trackedAuth = globalForAuth.blinkeraAuth as { __verificationDeliveryTracking?: boolean } | undefined;
+  if (globalForAuth.blinkeraAuth && !trackedAuth?.__verificationDeliveryTracking) {
     globalForAuth.blinkeraAuth = undefined;
   }
 
@@ -49,9 +70,12 @@ export function getAuth(): BlinkeraAuth {
       smtpUser: authEnvironment.SMTP_USER || process.env.SMTP_USER || null,
       smtpPass: authEnvironment.SMTP_PASS || process.env.SMTP_PASS || null,
       emailFrom: authEnvironment.EMAIL_FROM || process.env.EMAIL_FROM || null,
+      googleClientId,
       plugins: [nextCookies()]
     });
     (auth as { __emailDelivery?: string }).__emailDelivery = emailDelivery;
+    (auth as { __verificationDeliveryTracking?: boolean }).__verificationDeliveryTracking = true;
+    (auth as { __googleClientId?: string | null }).__googleClientId = googleClientId;
     globalForAuth.blinkeraAuth = auth;
   }
 

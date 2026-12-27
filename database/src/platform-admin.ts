@@ -35,7 +35,14 @@ export async function getPlatformAdminDirectory<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; organizationLimit?: number; userLimit?: number }
+  input: {
+    userId: string;
+    organizationLimit?: number;
+    userLimit?: number;
+    search?: string;
+    kind?: 'customer' | 'provider' | 'platform';
+    page?: number;
+  }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -59,6 +66,8 @@ export async function getPlatformAdminDirectory<
     .from(organization);
 
   const [userTotal] = await db.select({ value: count() }).from(user);
+  const [importedSimulation] = await db.select({ value: count() }).from(user)
+    .where(sql`lower(${user.email}) like '%@example.com' or lower(${user.email}) like '%@%.example.com'`);
   const [synthUsers] = await db
     .select({ value: count() })
     .from(user)
@@ -86,6 +95,24 @@ export async function getPlatformAdminDirectory<
     .from(providerProfiles)
     .where(eq(providerProfiles.status, 'listed'));
 
+  const search = input.search?.trim().slice(0, 200) ?? '';
+  const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+  const page = Math.max(1, Math.floor(Number.isFinite(input.page) ? input.page! : 1));
+  const organizationFilter = and(
+    input.kind ? eq(organization.kind, input.kind) : undefined,
+    search ? sql`(${organization.name} ilike ${pattern} or ${organization.slug} ilike ${pattern})` : undefined
+  );
+  const userFilter = and(
+    search ? sql`(${user.name} ilike ${pattern} or ${user.email} ilike ${pattern})` : undefined,
+    input.kind ? sql`exists (
+      select 1 from ${member}
+      inner join ${organization} on ${organization.id} = ${member.organizationId}
+      where ${member.userId} = ${user.id} and ${organization.kind} = ${input.kind}
+    )` : undefined
+  );
+  const [matchingOrganizations] = await db.select({ value: count() }).from(organization).where(organizationFilter);
+  const [matchingUsers] = await db.select({ value: count() }).from(user).where(userFilter);
+
   const organizations = await db
     .select({
       id: organization.id,
@@ -95,8 +122,10 @@ export async function getPlatformAdminDirectory<
       createdAt: organization.createdAt
     })
     .from(organization)
-    .orderBy(desc(organization.createdAt))
-    .limit(organizationLimit);
+    .where(organizationFilter)
+    .orderBy(desc(organization.createdAt), organization.id)
+    .limit(organizationLimit)
+    .offset((page - 1) * organizationLimit);
 
   const users = await db
     .select({
@@ -107,8 +136,10 @@ export async function getPlatformAdminDirectory<
       createdAt: user.createdAt
     })
     .from(user)
-    .orderBy(desc(user.createdAt))
-    .limit(userLimit);
+    .where(userFilter)
+    .orderBy(desc(user.createdAt), user.id)
+    .limit(userLimit)
+    .offset((page - 1) * userLimit);
 
   const platformMembers = await db
     .select({
@@ -177,7 +208,15 @@ export async function getPlatformAdminDirectory<
     awaitingReviewSample,
     organizations,
     users,
-    platformMembers
+    platformMembers,
+    simulatedAccountCount: Number(importedSimulation?.value ?? 0),
+    directoryPagination: {
+      page,
+      organizations: Number(matchingOrganizations?.value ?? 0),
+      users: Number(matchingUsers?.value ?? 0),
+      pages: Math.max(1, Math.ceil(Number(matchingOrganizations?.value ?? 0) / organizationLimit),
+        Math.ceil(Number(matchingUsers?.value ?? 0) / userLimit))
+    }
   };
 }
 

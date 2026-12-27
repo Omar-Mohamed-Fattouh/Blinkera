@@ -60,25 +60,44 @@ export function evaluateProviderEligibility(input: ProviderEligibilityInput): Pr
   };
 }
 
+/** Categories that may be related; the intelligence matcher still checks the actual scope. */
+export function mayHaveRelatedCategory(providerCategories: string[], opportunityCategory: string | null): boolean {
+  if (!opportunityCategory) return false;
+  const suppliers = ['raw-materials', 'suppliers', 'group-materials-supply'];
+  const relations: Record<string, string[]> = {
+    manufacturing: ['apparel-manufacturing', 'food-processing', ...suppliers],
+    'group-manufacturing-industrial': ['apparel-manufacturing', 'food-processing', ...suppliers],
+    'apparel-manufacturing': ['manufacturing', ...suppliers],
+    'food-processing': ['manufacturing', ...suppliers],
+    construction: suppliers,
+    'fashion-product-development': suppliers,
+    'raw-materials': suppliers,
+    suppliers,
+    'group-materials-supply': suppliers,
+    technology: ['software-development', 'ui-ux-design'],
+    'group-technology': ['software-development', 'ui-ux-design'],
+    'software-development': ['technology'],
+    logistics: ['cold-chain-logistics'],
+    'group-logistics': ['logistics', 'cold-chain-logistics']
+  };
+  return providerCategories.some((category) => relations[opportunityCategory]?.includes(category));
+}
+
 export function buildOpportunityPublicBrief(input: {
   projectName: string;
   objective: string;
-  budget: string;
+  budget?: string;
   deadline: string;
-  analysisSummary: string | null;
+  analysisSummary?: string | null;
 }): string {
   const parts = [
     `المشروع: ${input.projectName.trim()}`,
     `الاحتياج: ${input.objective.trim()}`
   ];
-  if (input.budget.trim()) {
-    parts.push(`الميزانية: ${input.budget.trim()}`);
-  }
   if (input.deadline.trim()) {
     parts.push(`الجدول: ${input.deadline.trim()}`);
   }
-  if (input.analysisSummary?.trim()) {
-    parts.push(`ملاحظة تحليل داخلية: ${input.analysisSummary.trim()}`);
-  }
+  // Budgets are disclosed only through the buyer's explicit opportunity settings.
+  // Internal analysis remains available to Operations on the project itself.
   return parts.join('\n').slice(0, 2000);
 }

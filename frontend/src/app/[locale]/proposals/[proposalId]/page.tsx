@@ -19,6 +19,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { logServerError } from '@/lib/server/logger';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -85,7 +86,7 @@ export default async function ProposalDetailPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }
@@ -135,6 +136,11 @@ export default async function ProposalDetailPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
+      <p className="mb-4">
+        <Link className="button ghost" href={`/provider-deals/${proposalId}`}>
+          {locale === 'ar' ? 'فتح تفاصيل الصفقة والاتفاقية' : 'Open deal and agreement details'}
+        </Link>
+      </p>
       <ul className="summary-list">
         <li><strong>{t('status')}:</strong> {result.proposal.status}</li>
         <li><strong>{t('currentVersion')}:</strong> v{result.proposal.currentVersion}</li>

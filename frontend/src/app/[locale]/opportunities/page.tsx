@@ -17,6 +17,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { listOpportunitiesViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -50,7 +51,6 @@ export default async function ProviderOpportunitiesPage({
 
   let unavailable = false;
   let forbidden = false;
-  let listSource: 'nest' | 'bff' = 'bff';
   let profileStatus: string | null = null;
   let categoryLabels: string[] = [];
   let rows: Array<{
@@ -74,7 +74,6 @@ export default async function ProviderOpportunitiesPage({
     ]);
 
     if (apiResult.status === 'ok') {
-      listSource = 'nest';
       rows = apiResult.rows.map((row) => ({
         id: row.id,
         title: row.title,
@@ -123,13 +122,9 @@ export default async function ProviderOpportunitiesPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
-      {forbidden ? <p className="error" role="alert">{t('listForbidden')}</p> : null}
-      {!unavailable && !forbidden && listSource === 'nest' ? (
-        <p className="muted" role="status">{t('loadedViaApi')}</p>
-      ) : !unavailable && !forbidden ? (
-        <p className="muted" role="status">{t('loadedViaBff')}</p>
-      ) : null}
+      {unavailable ? <ToastMessage kind="error">{t('listUnavailable')}</ToastMessage> : null}
+      {forbidden ? <ToastMessage kind="error">{t('listForbidden')}</ToastMessage> : null}
+
 
       <section className="dash-metrics" aria-label={t('queueLabel')}>
         <article className="dash-metric-card">

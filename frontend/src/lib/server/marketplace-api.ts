@@ -2342,7 +2342,7 @@ async function postOpsRequirementMutation(
       requirementId: payload.requirementId
     } as MarketplaceRequirementWriteResult;
   } catch (error) {
-    logServerError(`marketplace_api.${logKey}_unreachable`, 'admin', error);
+    logMarketplaceUnreachable(`marketplace_api.${logKey}_unreachable`, 'admin', error);
     return { status: 'unavailable' };
   }
 }

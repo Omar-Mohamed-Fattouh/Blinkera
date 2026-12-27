@@ -12,7 +12,7 @@ import {
   NotificationsCenter,
   type SerializedNotification
 } from '@/components/notifications/NotificationsCenter';
-import { notificationBody, notificationTitle } from '@/lib/i18n/notification-copy';
+import { localizeNotification } from '@/lib/i18n/notification-arabic';
 import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
@@ -68,8 +68,7 @@ export default async function NotificationsPage({
     initialRows = result.rows.map((row) => ({
       id: row.id,
       kind: row.kind,
-      title: notificationTitle(t, row.kind, row.title),
-      body: notificationBody(t, row.kind, row.body),
+      ...localizeNotification(t, locale, row),
       href: row.href,
       priority: row.priority,
       actorName: row.actorName,

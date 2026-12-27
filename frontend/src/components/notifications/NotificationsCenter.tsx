@@ -38,6 +38,10 @@ import type {
   NotificationViewCounts
 } from '@blinkera/database/notifications';
 import { useRouter } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
+import { localizeNotification } from '@/lib/i18n/notification-arabic';
+import { ToastMessage } from '@/components/ToastMessage';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 
 export type SerializedNotification = {
   id: string;
@@ -219,6 +223,7 @@ export function NotificationsCenter({
 }) {
   const router = useRouter();
   const isAr = locale === 'ar';
+  const notificationText = useTranslations('Notifications');
 
   const [view, setView] = useState<NotificationView>('inbox');
   const [rows, setRows] = useState<SerializedNotification[]>(initialRows);
@@ -254,7 +259,7 @@ export function NotificationsCenter({
         rows: SerializedNotification[];
         counts: NotificationViewCounts;
       };
-      setRows(data.rows);
+      setRows(data.rows.map((row) => ({ ...row, ...localizeNotification(notificationText, locale, row) })));
       setCounts(data.counts);
       setSelectedIds(new Set());
       setFocusIndex(-1);
@@ -263,7 +268,7 @@ export function NotificationsCenter({
     } finally {
       setLoadingView(false);
     }
-  }, [isAr]);
+  }, [isAr, locale, notificationText]);
 
   function switchView(next: NotificationView) {
     setView(next);
@@ -484,24 +489,22 @@ export function NotificationsCenter({
   const allSelected = flatVisible.length > 0 && selectedIds.size === flatVisible.length;
 
   return (
-    <div className="space-y-4" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="notifications-center space-y-4" dir={isAr ? 'rtl' : 'ltr'}>
       {unavailable || errorBanner ? (
-        <div
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-          role="alert"
-        >
-          {errorBanner ??
+        <ToastMessage
+          kind="error"
+          message={errorBanner ??
             (isAr
               ? 'تعذر تحميل الإشعارات حالياً. حاول مرة أخرى.'
               : 'Notifications are temporarily unavailable. Please refresh.')}
-        </div>
+        />
       ) : null}
 
       {/* Top Navigation & Controls Card */}
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
         {/* Primary Views Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
-          <div className="flex items-center gap-1 overflow-x-auto">
+        <div className="notifications-toolbar flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <div className="notifications-tabs flex items-center gap-1 overflow-x-auto">
             {(
               [
                 { key: 'inbox', label: isAr ? 'الوارد' : 'Inbox', count: counts.inbox, Icon: InboxIcon },
@@ -518,6 +521,7 @@ export function NotificationsCenter({
                   key={tab.key}
                   type="button"
                   onClick={() => switchView(tab.key)}
+                  aria-pressed={active}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] font-semibold transition shrink-0 ${
                     active
                       ? 'bg-[#18442e] text-white shadow-2xs'
@@ -576,8 +580,8 @@ export function NotificationsCenter({
         </div>
 
         {/* Secondary Filter & Search Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-slate-50/50">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="notifications-filters flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-slate-50/50">
+          <div className="notifications-filter-list flex flex-wrap items-center gap-1.5">
             {/* Select all checkbox */}
             <label className="inline-flex items-center gap-1.5 me-2 cursor-pointer text-xs font-medium text-slate-500">
               <input
@@ -732,9 +736,7 @@ export function NotificationsCenter({
 
       {/* Feed */}
       {loadingView && flatVisible.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white px-6 py-14 text-center text-sm text-slate-400">
-          {isAr ? 'جاري تحميل الإشعارات...' : 'Loading notifications...'}
-        </div>
+        <LoadingSkeleton label={isAr ? 'جاري تحميل الإشعارات...' : 'Loading notifications...'} />
       ) : grouped.length === 0 ? (
         <div className="rounded-2xl border border-slate-200/80 bg-white px-6 py-14 text-center shadow-xs">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e8f5ee] text-[#18442e]">
@@ -783,7 +785,7 @@ export function NotificationsCenter({
                     <div
                       key={item.id}
                       onMouseEnter={() => setFocusIndex(idxInFlat)}
-                      className={`group relative flex items-start gap-3 px-4 py-3.5 transition ${
+                      className={`notification-item group relative flex items-start gap-3 px-4 py-3.5 transition ${
                         isFocused ? 'ring-1 ring-inset ring-[#18442e]/35' : ''
                       } ${
                         isSelected
@@ -803,7 +805,7 @@ export function NotificationsCenter({
                       />
 
                       {/* Actor Avatar OR Category Icon */}
-                      <div className="relative mt-0.5 shrink-0">
+                      <div className="notification-avatar relative mt-0.5 shrink-0">
                         {item.actorAvatarUrl ? (
                           <img
                             src={item.actorAvatarUrl}
@@ -824,7 +826,7 @@ export function NotificationsCenter({
 
                       {/* Main Content */}
                       <div
-                        className="flex-1 min-w-0 cursor-pointer"
+                        className="notification-body flex-1 min-w-0 cursor-pointer"
                         onClick={() => openNotification(item)}
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -910,7 +912,7 @@ export function NotificationsCenter({
                       </div>
 
                       {/* Inline Action Buttons */}
-                      <div className="flex items-center gap-1 shrink-0 self-center relative">
+                      <div className="notification-actions flex items-center gap-1 shrink-0 self-center relative">
                         <button
                           type="button"
                           onClick={() =>
@@ -1090,9 +1092,7 @@ export function NotificationsCenter({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
               {!prefs ? (
-                <div className="py-12 text-center text-sm text-slate-400">
-                  {isAr ? 'جاري التحميل...' : 'Loading preferences...'}
-                </div>
+                <LoadingSkeleton label={isAr ? 'جاري التحميل...' : 'Loading preferences...'} rows={2} />
               ) : (
                 <>
                   {/* Per-category Matrix */}
@@ -1101,7 +1101,7 @@ export function NotificationsCenter({
                       {isAr ? 'قنوات الإشعار حسب التصنيف' : 'Channels by Category'}
                     </h4>
                     <div className="rounded-2xl border border-slate-200 overflow-x-auto">
-                      <table className="w-full text-xs">
+                      <table className="w-full text-xs" data-table-native>
                         <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
                           <tr>
                             <th className="py-2.5 px-3 text-start font-semibold">

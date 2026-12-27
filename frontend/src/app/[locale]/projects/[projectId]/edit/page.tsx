@@ -16,6 +16,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { logServerError } from '@/lib/server/logger';
 import { updateProjectAction } from '@/lib/server/workspace-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -75,7 +76,7 @@ export default async function EditProjectPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error auth-alert" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }

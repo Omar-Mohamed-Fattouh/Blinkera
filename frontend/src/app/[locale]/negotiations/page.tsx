@@ -10,6 +10,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { listCustomerNegotiationsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 class NoCompanyYet extends Error {}
 
@@ -107,7 +108,7 @@ export default async function NegotiationsPage({
         <p><Link href="/account">{t('openAccount')}</Link></p>
       ) : (
         <>
-          {unavailable ? <p className="error" role="alert">{t('unavailable')}</p> : null}
+          {unavailable ? <ToastMessage kind="error">{t('unavailable')}</ToastMessage> : null}
           {rows.length === 0 ? (
             <p className="notice">{t('empty')}</p>
           ) : (

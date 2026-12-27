@@ -3,6 +3,8 @@
  * Matching still uses category leaf slugs; type drives onboarding questions and UI only.
  */
 
+import { additionalProviderTypes } from './provider-ecosystem';
+
 export const providerVerificationStatuses = [
   'unverified',
   'profile_incomplete',
@@ -147,6 +149,7 @@ export const providerTypeCatalog: readonly ProviderTypeDefinition[] = [
     suggestedCategorySlugs: ['accounting', 'legal-services', 'consulting', 'recruitment', 'professional-services'],
     sortOrder: 110
   },
+  ...additionalProviderTypes.map((entry) => ({ ...entry, suggestedCategorySlugs: [...entry.suggestedCategorySlugs] })),
   {
     slug: 'other',
     label: 'Other Business Provider',

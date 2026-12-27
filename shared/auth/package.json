@@ -14,6 +14,7 @@
     "@blinkera/database": "workspace:*",
     "better-auth": "1.7.18",
     "drizzle-orm": "^0.45.4",
+    "google-auth-library": "^11.4.1",
     "mailtrap": "^6.2.1",
     "nodemailer": "^10.6.3"
   },

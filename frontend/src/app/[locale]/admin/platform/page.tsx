@@ -29,6 +29,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -45,7 +46,7 @@ export default async function PlatformAdminConsolePage({
   searchParams
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string; notice?: string; tab?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; tab?: string; q?: string; kind?: string; page?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -59,11 +60,22 @@ export default async function PlatformAdminConsolePage({
     throw new Error('Expected identity.');
   }
 
+  const search = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : '';
+  const kind = query.kind === 'customer' || query.kind === 'provider' || query.kind === 'platform' ? query.kind : undefined;
+  const requestedPage = typeof query.page === 'string' && /^\d{1,6}$/.test(query.page) ? Math.max(1, Number(query.page)) : 1;
+  const isAr = locale === 'ar';
+  const directoryHref = (page: number) => {
+    const p = new URLSearchParams({ tab: 'directory', page: String(page) });
+    if (search) p.set('q', search);
+    if (kind) p.set('kind', kind);
+    return `/admin/platform?${p.toString()}`;
+  };
+
   let directory: Awaited<ReturnType<typeof getPlatformAdminDirectory>> | { status: 'unavailable' };
   try {
     directory = await getPlatformAdminDirectory(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-      { userId: access.userId }
+      { userId: access.userId, search, kind, page: requestedPage }
     );
   } catch (error) {
     logServerError('platform_admin.directory_failed', 'admin', error);
@@ -97,7 +109,7 @@ export default async function PlatformAdminConsolePage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error">{t('unavailable')}</p>
+        <ToastMessage kind="error">{t('unavailable')}</ToastMessage>
       </DashboardShell>
     );
   }
@@ -150,26 +162,40 @@ export default async function PlatformAdminConsolePage({
         }
       />
 
+      {directory.simulatedAccountCount > 0 ? (
+        <p role="note" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {isAr
+            ? `تتضمن بيانات هذه المنصة ${directory.simulatedAccountCount} حساباً من المحاكاة المحلية، بالإضافة إلى الحسابات الأخرى. هذه الحسابات ليست عملاء حقيقيين.`
+            : `This platform includes ${directory.simulatedAccountCount} accounts from the local simulation alongside other accounts. These simulated accounts are not real customers.`}
+        </p>
+      ) : null}
+
       {/* Always-visible 6-card platform inventory bar */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-6" aria-label={t('totalsLabel')}>
         <ExecutiveKpiCard
           label={t('customers')}
           value={directory.totals.customers}
-          hint={t('syntheticHint', { count: directory.totals.syntheticCustomers })}
+          hint={directory.simulatedAccountCount > 0
+            ? (isAr ? 'تشمل حسابات المحاكاة المحلية' : 'Includes local simulation accounts')
+            : t('syntheticHint', { count: directory.totals.syntheticCustomers })}
           icon={<BuildingOffice2Icon className="h-4 w-4" />}
           tone="emerald"
         />
         <ExecutiveKpiCard
           label={t('providers')}
           value={directory.totals.providers}
-          hint={t('syntheticHint', { count: directory.totals.syntheticProviders })}
+          hint={directory.simulatedAccountCount > 0
+            ? (isAr ? 'تشمل حسابات المحاكاة المحلية' : 'Includes local simulation accounts')
+            : t('syntheticHint', { count: directory.totals.syntheticProviders })}
           icon={<GlobeAltIcon className="h-4 w-4" />}
           tone="indigo"
         />
         <ExecutiveKpiCard
           label={t('users')}
           value={directory.totals.users}
-          hint={t('syntheticUsersHint', { count: directory.totals.syntheticUsers })}
+          hint={directory.simulatedAccountCount > 0
+            ? (isAr ? `منها ${directory.simulatedAccountCount} حساب محاكاة` : `Includes ${directory.simulatedAccountCount} simulation accounts`)
+            : t('syntheticUsersHint', { count: directory.totals.syntheticUsers })}
           icon={<UsersIcon className="h-4 w-4" />}
           tone="sky"
         />
@@ -212,7 +238,7 @@ export default async function PlatformAdminConsolePage({
             label: 'Organizations & Users',
             href: '/admin/platform?tab=directory',
             icon: <UsersIcon className="h-4 w-4" />,
-            badge: directory.organizations.length + directory.users.length,
+            badge: directory.directoryPagination.organizations + directory.directoryPagination.users,
             description:
               'Inspect recently onboarded customer companies, providers, and verified user accounts.'
           },
@@ -339,14 +365,36 @@ export default async function PlatformAdminConsolePage({
 
       {/* TAB 2: Organizations & Users */}
       {activeTab === 'directory' ? (
+        <div className="space-y-4">
+          <form method="get" action={`/${locale}/admin/platform`} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="tab" value="directory" />
+            <label className="flex-1 min-w-[200px] text-sm">
+              {isAr ? 'بحث' : 'Search'}
+              <input name="q" type="search" defaultValue={search} maxLength={200}
+                placeholder={isAr ? 'الاسم أو البريد الإلكتروني أو المؤسسة' : 'Name, email, or organization'}
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+            </label>
+            <label className="text-sm">
+              {isAr ? 'نوع الحساب' : 'Account type'}
+              <select name="kind" defaultValue={kind ?? ''} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2">
+                <option value="">{isAr ? 'الكل' : 'All'}</option>
+                <option value="customer">{isAr ? 'المشترون' : 'Buyers'}</option>
+                <option value="provider">{isAr ? 'الموردون' : 'Providers'}</option>
+                <option value="platform">{isAr ? 'فريق بلينكيرا' : 'Blinkera team'}</option>
+              </select>
+            </label>
+            <button type="submit" className="button primary">{isAr ? 'بحث' : 'Search'}</button>
+            {search || kind ? <Link href="/admin/platform?tab=directory" className="button ghost">{isAr ? 'مسح التصفية' : 'Clear filters'}</Link> : null}
+          </form>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
           <ExecutiveCard
-            title={t('recentOrganizations')}
-            badge={directory.organizations.length}
+            title={isAr ? 'المؤسسات' : 'Organizations'}
+            badge={directory.directoryPagination.organizations}
             icon={<BuildingOffice2Icon className="h-5 w-5" />}
             flush
           >
             <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
+              {directory.organizations.length === 0 ? <p className="px-5 py-4 text-sm text-slate-500">{isAr ? 'لا توجد مؤسسات في هذه الصفحة' : 'No organizations on this page'}</p> : null}
               {directory.organizations.map((row) => (
                 <div key={row.id} className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/60 transition">
                   <div className="min-w-0">
@@ -363,12 +411,13 @@ export default async function PlatformAdminConsolePage({
           </ExecutiveCard>
 
           <ExecutiveCard
-            title={t('recentUsers')}
-            badge={directory.users.length}
+            title={t('users')}
+            badge={directory.directoryPagination.users}
             icon={<UsersIcon className="h-5 w-5" />}
             flush
           >
             <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
+              {directory.users.length === 0 ? <p className="px-5 py-4 text-sm text-slate-500">{isAr ? 'لا يوجد مستخدمون في هذه الصفحة' : 'No users on this page'}</p> : null}
               {directory.users.map((row) => (
                 <div key={row.id} className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/60 transition">
                   <div className="min-w-0">
@@ -383,6 +432,14 @@ export default async function PlatformAdminConsolePage({
               ))}
             </div>
           </ExecutiveCard>
+        </div>
+        <nav aria-label={isAr ? 'صفحات الدليل' : 'Directory pages'} className="flex items-center justify-between gap-3">
+          {requestedPage > 1 ? <Link className="button ghost" href={directoryHref(requestedPage - 1)}>{isAr ? 'السابق' : 'Previous'}</Link> : <span />}
+          <span className="text-sm text-slate-600">
+            {isAr ? `صفحة ${requestedPage} من ${directory.directoryPagination.pages}` : `Page ${requestedPage} of ${directory.directoryPagination.pages}`}
+          </span>
+          {requestedPage < directory.directoryPagination.pages ? <Link className="button ghost" href={directoryHref(requestedPage + 1)}>{isAr ? 'التالي' : 'Next'}</Link> : <span />}
+        </nav>
         </div>
       ) : null}
 

@@ -40,6 +40,7 @@ import {
   getOpsProposalViaMarketplaceApi
 } from '@/lib/server/marketplace-api';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -377,7 +378,7 @@ export default async function AdminProposalDetailPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }
@@ -425,6 +426,11 @@ export default async function AdminProposalDetailPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
+      <p className="mb-4">
+        <Link className="button ghost" href={`/provider-deals/${proposalId}`}>
+          {locale === 'ar' ? 'فتح تفاصيل الصفقة والاتفاقية' : 'Open deal and agreement details'}
+        </Link>
+      </p>
       <ul className="summary-list">
         <li>
           <strong>{t('status')}:</strong>{' '}
@@ -453,7 +459,12 @@ export default async function AdminProposalDetailPage({
             <li><strong>{t('proposalPrice')}:</strong> {currentVersion.currency} {currentVersion.priceAmount}</li>
             <li>
               <strong>{t('proposalDelivery')}:</strong>{' '}
-              {localizeProposalField(t, 'delivery', currentVersion.deliveryTimeline)}
+              {locale === 'ar' && /^\d+ days?$/.test(currentVersion.deliveryTimeline.trim())
+                ? `${parseInt(currentVersion.deliveryTimeline, 10).toLocaleString('ar-EG')} ${
+                    parseInt(currentVersion.deliveryTimeline, 10) >= 3 && parseInt(currentVersion.deliveryTimeline, 10) <= 10
+                      ? 'أيام' : parseInt(currentVersion.deliveryTimeline, 10) >= 11 ? 'يوماً' : 'يوم'
+                  }`
+                : localizeProposalField(t, 'delivery', currentVersion.deliveryTimeline)}
             </li>
             <li>
               <strong>{t('proposalTerms')}:</strong>{' '}
@@ -644,7 +655,7 @@ export default async function AdminProposalDetailPage({
               <div className="muted">
                 {intermediaryDisclosureLabel(tLabels, agreement.intermediaryDisclosure)}
               </div>
-              {agreement.status === 'draft' || agreement.status === 'pending_review' ? (
+              {agreement.status === 'draft' ? (
                 <form action={recordAgreementAction} className="mt-4">
                   <input type="hidden" name="proposalId" value={proposal.id} />
                   <input type="hidden" name="agreementId" value={agreement.id} />
@@ -652,6 +663,11 @@ export default async function AdminProposalDetailPage({
                     <button className="ghost" type="submit">{t('recordAgreement')}</button>
                   </div>
                 </form>
+              ) : null}
+              {agreement.status === 'pending_review' ? (
+                <div className="actions mt-4">
+                  <Link className="ghost" href={`/provider-deals/${proposal.id}`}>{t('openAgreementReview')}</Link>
+                </div>
               ) : null}
               {agreement.status === 'recorded' ? (
                 <div className="mt-4">

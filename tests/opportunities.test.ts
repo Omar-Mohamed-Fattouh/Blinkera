@@ -59,7 +59,9 @@ describe('opportunity rules', () => {
       analysisSummary: 'Deterministic development analysis only. This is not a live AI model result.'
     });
     expect(brief).toContain('Export cartons');
-    expect(brief).toContain('not a live AI model');
+    expect(brief).not.toContain('not a live AI model');
+    expect(brief).not.toContain('EGP 40k');
+    expect(brief).toContain('June');
     expect(platformRoleAllows('owner', 'opportunity:publish')).toBe(true);
     expect(platformRoleAllows('member', 'opportunity:publish')).toBe(false);
     expect(roleAllows('member', 'opportunity:respond')).toBe(true);

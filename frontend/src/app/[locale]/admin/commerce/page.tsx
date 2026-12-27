@@ -25,6 +25,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -106,9 +107,9 @@ export default async function AdminCommercePage({
       />
 
       {unavailable ? (
-        <p className="error auth-alert" role="alert">
+        <ToastMessage kind="error">
           {t('listUnavailable')}
-        </p>
+        </ToastMessage>
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">

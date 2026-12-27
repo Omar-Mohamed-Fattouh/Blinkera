@@ -36,14 +36,14 @@ function attachSessionCookie(response: NextResponse, token: string): NextRespons
 function databaseUnavailable(requestId: string, error: unknown): NextResponse {
   logServerError('request_drafts.database_unavailable', requestId, error);
   return NextResponse.json(
-    { error: 'Request drafts are temporarily unavailable. Check the database setup and try again.', requestId },
+    { error: 'Your drafts are temporarily unavailable. Please try again in a moment.', requestId },
     { status: 503 }
   );
 }
 
 function authMisconfigured(requestId: string): NextResponse {
   return NextResponse.json(
-    { error: 'Account access is not configured correctly.', requestId },
+    { error: 'Account access is temporarily unavailable. Please try again later.', requestId },
     { status: 503 }
   );
 }

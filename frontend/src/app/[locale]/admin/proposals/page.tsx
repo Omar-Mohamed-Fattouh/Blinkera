@@ -34,6 +34,7 @@ import { logServerError } from '@/lib/server/logger';
 import { listOpsProposalsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { OPS_LIST_PAGE_SIZE, opsListHref, parseOpsListPage } from '@/lib/ops-list-query';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -75,7 +76,6 @@ export default async function AdminProposalsPage({
   let unavailable = false;
   let rows: ProposalRow[] = [];
   let total = 0;
-  let dataSource: 'nest' | 'bff' = 'bff';
 
   try {
     const apiResult = await listOpsProposalsViaMarketplaceApi({
@@ -86,7 +86,6 @@ export default async function AdminProposalsPage({
     if (apiResult.status === 'ok') {
       rows = apiResult.rows as ProposalRow[];
       total = apiResult.total;
-      dataSource = 'nest';
     } else {
       const database = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
       const result = await listProposalsForOps(database, {
@@ -98,7 +97,6 @@ export default async function AdminProposalsPage({
       if (result.status === 'ok') {
         rows = result.rows as ProposalRow[];
         total = result.total;
-        dataSource = 'bff';
       } else if (result.status === 'forbidden') {
         unavailable = true;
       }
@@ -158,9 +156,9 @@ export default async function AdminProposalsPage({
       />
 
       {unavailable ? (
-        <p className="error auth-alert" role="alert">
+        <ToastMessage kind="error">
           {t('listUnavailable')}
-        </p>
+        </ToastMessage>
       ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
@@ -367,7 +365,6 @@ export default async function AdminProposalsPage({
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-xs text-slate-500">
         <span>
-          {!unavailable ? (dataSource === 'nest' ? t('proposalsLoadedViaApi') : t('proposalsLoadedViaBff')) : ''}
         </span>
         <nav className="flex items-center gap-2" aria-label={t('paginationLabel')}>
           {hasPrev ? (

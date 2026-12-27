@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
 import { MarketingShell } from '@/components/MarketingShell';
 
 export const dynamic = 'force-dynamic';
@@ -22,19 +23,29 @@ export default async function TermsPage({
 
   return (
     <MarketingShell
-      eyebrow={t('legalEyebrow')}
       title={t('termsTitle')}
       lede={t('termsLede')}
+      variant="reading"
     >
-      <section className="marketing-legal">
-        {sections.map((section) => (
-          <div key={section.title} className="grid gap-2">
-            <h2>{section.title}</h2>
-            <p>{section.body}</p>
-          </div>
-        ))}
-        <p className="marketing-note">{t('termsNote')}</p>
-      </section>
+      <div className="pub-legal-layout">
+        <nav className="pub-legal-toc" aria-label={locale === 'ar' ? 'محتويات الصفحة' : 'On this page'}>
+          <p className="pub-label">{locale === 'ar' ? 'في هذه الصفحة' : 'On this page'}</p>
+          <ol>
+            {sections.map((section, index) => (
+              <li key={section.title}><a href={`#section-${index + 1}`}>{section.title}</a></li>
+            ))}
+          </ol>
+          <Link href="/privacy" className="pub-link">{t('privacyTitle')}</Link>
+        </nav>
+        <section className="marketing-legal">
+          {sections.map((section, index) => (
+            <div key={section.title} id={`section-${index + 1}`} className="grid gap-3">
+              <h2>{section.title}</h2>
+              <p>{section.body}</p>
+            </div>
+          ))}
+        </section>
+      </div>
     </MarketingShell>
   );
 }

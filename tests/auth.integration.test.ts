@@ -40,7 +40,7 @@ describe('authentication and organization isolation', () => {
       await client.exec(readFileSync(join(migrationDirectory, migrationFile), 'utf8'));
     }
     db = drizzle(client, { schema });
-    await db.insert(schema.categories).values({ slug: 'technology', label: 'Technology' });
+    await db.insert(schema.categories).values({ slug: 'technology', label: 'Technology' }).onConflictDoNothing();
   });
 
   afterEach(async () => {

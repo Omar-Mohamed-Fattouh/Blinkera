@@ -405,14 +405,14 @@ describe('ProposalsService', () => {
     });
   });
 
-  it('records an ops agreement', async () => {
-    recordAgreementForOps.mockResolvedValue({ status: 'recorded' });
+  it('sends an ops agreement for approval by both parties', async () => {
+    recordAgreementForOps.mockResolvedValue({ status: 'pending_review' });
 
     await expect(service.recordAgreementForOps({
       userId: 'ops-1',
       agreementId: 'agr-1'
     })).resolves.toEqual({
-      status: 'recorded',
+      status: 'pending_review',
       source: 'nest',
       agreementId: 'agr-1'
     });

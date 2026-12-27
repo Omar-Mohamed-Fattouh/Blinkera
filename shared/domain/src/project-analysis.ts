@@ -1,4 +1,5 @@
 import { categoryCatalog, getCategorySourcingRole } from './categories';
+import { categoryLabels, classifyFocusedProduct } from './project-category-focus';
 
 export const analysisAdapters = ['deterministic_dev', 'openai', 'python_nlp', 'gemini'] as const;
 export type AnalysisAdapter = (typeof analysisAdapters)[number];
@@ -291,11 +292,11 @@ export function presentAnalysisItemContent(content: string): string {
 }
 
 const sectionPatterns: Array<{ key: keyof ParsedBrief; pattern: RegExp }> = [
-  { key: 'idea', pattern: /business idea:\s*([\s\S]*?)(?=\n\s*(?:product or service|key objectives|quantity|preferred location|materials|quality|additional requirements):|$)/i },
-  { key: 'product', pattern: /(?:product or service|key objectives):\s*([\s\S]*?)(?=\n\s*(?:quantity|preferred location|materials|quality|additional requirements):|$)/i },
-  { key: 'quantity', pattern: /quantity\s*\/\s*scope:\s*([\s\S]*?)(?=\n\s*(?:preferred location|materials|quality|additional requirements):|$)/i },
-  { key: 'location', pattern: /preferred location:\s*([\s\S]*?)(?=\n\s*(?:materials|quality|additional requirements):|$)/i },
-  { key: 'materials', pattern: /materials\s*\/\s*specifications:\s*([\s\S]*?)(?=\n\s*(?:quality|additional requirements):|$)/i },
+  { key: 'idea', pattern: /business idea:\s*([\s\S]*?)(?=\n\s*(?:product or service|key objectives|quantity(?:\s*\/\s*scope)?|preferred location|materials(?:\s*\/\s*specifications)?|quality(?:\s*\/\s*certifications)?|additional requirements):|$)/i },
+  { key: 'product', pattern: /(?:product or service|key objectives):\s*([\s\S]*?)(?=\n\s*(?:quantity(?:\s*\/\s*scope)?|preferred location|materials(?:\s*\/\s*specifications)?|quality(?:\s*\/\s*certifications)?|additional requirements):|$)/i },
+  { key: 'quantity', pattern: /quantity\s*\/\s*scope:\s*([\s\S]*?)(?=\n\s*(?:preferred location|materials(?:\s*\/\s*specifications)?|quality(?:\s*\/\s*certifications)?|additional requirements):|$)/i },
+  { key: 'location', pattern: /preferred location:\s*([\s\S]*?)(?=\n\s*(?:materials(?:\s*\/\s*specifications)?|quality(?:\s*\/\s*certifications)?|additional requirements):|$)/i },
+  { key: 'materials', pattern: /materials\s*\/\s*specifications:\s*([\s\S]*?)(?=\n\s*(?:quality(?:\s*\/\s*certifications)?|additional requirements):|$)/i },
   { key: 'quality', pattern: /quality\s*\/\s*certifications:\s*([\s\S]*?)(?=\n\s*(?:additional requirements):|$)/i },
   { key: 'extras', pattern: /additional requirements:\s*([\s\S]*)$/i }
 ];
@@ -502,6 +503,26 @@ function scoringCorpus(text: string): string {
     .toLowerCase();
 }
 
+const signalPatterns = new Map<string, RegExp>();
+
+/** Match word starts so short signals such as "ري" do not match unrelated words like "مصري". */
+function containsCategorySignal(text: string, signal: string): boolean {
+  if (!text.includes(signal)) return false;
+  let pattern = signalPatterns.get(signal);
+  if (!pattern) {
+    const escaped = signal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const arabic = /[\u0600-\u06ff]/.test(signal);
+    const short = signal.length <= 4;
+    const prefix = arabic
+      ? '(?:^|[^\\p{L}\\p{N}])(?:وال|بال|فال|كال|لل|ال|و|ب|ل|ف)?'
+      : '(?:^|[^\\p{L}\\p{N}])';
+    const suffix = short ? (arabic ? '(?=$|[^\\p{L}\\p{N}])' : '(?:s|es)?(?=$|[^\\p{L}\\p{N}])') : '';
+    pattern = new RegExp(prefix + escaped + suffix, 'iu');
+    signalPatterns.set(signal, pattern);
+  }
+  return pattern.test(text);
+}
+
 function scoreCategories(text: string): Array<{ slug: string; label: string; hits: number }> {
   const normalized = scoringCorpus(text);
   const hospitalityWithoutBrand = isHospitalityContext(normalized)
@@ -513,7 +534,7 @@ function scoreCategories(text: string): Array<{ slug: string; label: string; hit
       .split(/\s+/)
       .filter((token) => token.length > 3 && !blockedLabelTokens.has(token));
     let hits = [...signals, ...labelTokens].reduce((count, signal) => (
-      normalized.includes(signal) ? count + 1 : count
+      containsCategorySignal(normalized, signal) ? count + 1 : count
     ), 0);
     // Hotel/restaurant uniforms are procurement line-items, not apparel-brand launches.
     if (
@@ -618,9 +639,10 @@ function composeNeedTitle(input: {
     suppliers: { en: 'Finished-goods wholesale', ar: 'تجارة جملة للمنتج النهائي' },
     'professional-services': { en: 'Specialized professional help', ar: 'خدمة مهنية متخصصة' }
   };
-  const short = roleShort[slug]?.[locale] ?? (locale === 'ar' ? 'احتياج تشغيلي' : 'Operational need');
-  const focusBit = focus.trim().slice(0, 48);
-  return clip(`${short}${focusBit ? ` for ${focusBit}` : ''}`, 160);
+  const short = roleShort[slug]?.[locale] ?? categoryLabels[slug]?.[locale]
+    ?? (locale === 'ar' ? 'احتياج تشغيلي' : 'Operational need');
+  const focusBit = clip(focus, 100);
+  return clip(`${short}${focusBit ? `${locale === 'ar' ? ' — ' : ' for '}${focusBit}` : ''}`, 160);
 }
 
 const digitalFamily = new Set([
@@ -985,8 +1007,8 @@ function buildGenericRequirementPack(input: {
       title: composeNeedTitle({ slug: entry.slug, focus, locale, apparel }),
       description: clip(
         locale === 'ar'
-          ? `احتياج تشغيلي لبلينكيرا لمشروع «${focus}»: البحث عن مزودين في دور «${role}» كفرصة منفصلة لاحقًا.`
-          : `Blinkera operational need for “${focus}”: find providers who ${role.toLowerCase()} as a separate opportunity later.`
+          ? `احتياج لمشروع «${focus}»: مزودون في مجال ${categoryLabels[entry.slug]?.ar ?? role}.`
+          : `Need for “${focus}”: providers who ${role.toLowerCase()}.`
       ),
       categorySlug: entry.slug,
       priority:
@@ -1000,8 +1022,8 @@ function buildGenericRequirementPack(input: {
       missingInformation: '',
       reason: clip(
         locale === 'ar'
-          ? `من سياق المشروع («${focus}») يظهر احتياج مرتبط بـ ${entry.label}. فئة المزود للمطابقة: ${entry.slug} — وليست عنوان الاحتياج.`
-          : `From project context (“${focus}”), a need linked to ${entry.label} is justified. Provider category for matching: ${entry.slug} — that slug is not the customer-facing need title.`
+          ? `وصف المشروع «${focus}» يشير إلى احتياج في مجال ${categoryLabels[entry.slug]?.ar ?? entry.label}.`
+          : `The description of “${focus}” indicates a need in ${entry.label}.`
       ),
       dependsOnIndexes: index > 0 && requiredness === 'required' ? [0] : []
     };
@@ -1166,16 +1188,44 @@ export function buildDeterministicProjectAnalysis(input: ProjectAnalysisInput): 
 
   const rankedCategories = filterCoherentCategories(scoreCategories(corpus), corpus);
   const focus = brief.product || brief.idea || input.name.trim() || 'this project';
-  const apparel = isApparelContext(corpus);
-  const hospitality = !apparel && isHospitalityContext(corpus);
-  const suggestedRequirements: SuggestedProjectRequirement[] = apparel
+  const broadLaunch = /clothing brand|apparel brand|fashion brand|private label|hotel opening|open(?:ing)? (?:a |an )?(?:new )?(?:boutique )?(?:hotel|cafe|restaurant|coffee shop)|multi-vendor|براند ملابس|علامه ملابس|علامة ملابس|افتتاح (?:فندق|مطعم|كافيه|مقهى)/i
+    .test(`${input.name}\n${brief.idea}\n${brief.product}`);
+  const multipleProducts = brief.product.split(/[,،;؛\n]/).filter((part) => part.trim()).length >= 3;
+  const focused = brief.product && !broadLaunch && !multipleProducts
+    ? classifyFocusedProduct(brief.product)
+    : null;
+  const apparel = !focused && isApparelContext(corpus);
+  const hospitality = !focused && !apparel && isHospitalityContext(corpus);
+  const suggestedRequirements: SuggestedProjectRequirement[] = focused
+    ? [{
+        title: clip(brief.product, 160),
+        description: clip([
+          brief.product,
+          brief.quantity ? `${locale === 'ar' ? 'الكمية أو نطاق العمل' : 'Quantity / scope'}: ${brief.quantity}` : '',
+          brief.location ? `${locale === 'ar' ? 'الموقع' : 'Location'}: ${brief.location}` : '',
+          brief.materials ? `${locale === 'ar' ? 'المواصفات' : 'Specifications'}: ${brief.materials}` : ''
+        ].filter(Boolean).join('\n'), 2000),
+        categorySlug: focused.slug,
+        priority: 'critical',
+        origin: 'customer_provided',
+        confidence: 85,
+        requiredness: 'required',
+        missingInformation: '',
+        reason: locale === 'ar'
+          ? `التصنيف المقترح «${focused.ar}» مبني على المنتج أو الخدمة التي حددتها.`
+          : `The suggested category “${focused.en}” is based on the product or service you specified.`,
+        dependsOnIndexes: []
+      }]
+    : apparel
     ? buildApparelRequirementPack({ focus, locale, corpus, brief })
     : hospitality
       ? buildHospitalityRequirementPack({ focus, locale, corpus, brief })
       : buildGenericRequirementPack({ ranked: rankedCategories, focus, locale, corpus });
 
   // Overall project matching hint prefers apparel manufacturing for apparel packs; otherwise first need.
-  const suggestedCategorySlug = apparel
+  const suggestedCategorySlug = focused
+    ? focused.slug
+    : apparel
     ? (suggestedRequirements.find((row) => row.categorySlug === 'apparel-manufacturing')?.categorySlug
       ?? suggestedRequirements.find((row) => row.categorySlug === 'manufacturing')?.categorySlug
       ?? suggestedRequirements[0]?.categorySlug

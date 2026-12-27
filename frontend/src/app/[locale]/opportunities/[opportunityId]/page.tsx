@@ -23,6 +23,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { getMatchedOpportunityViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
 import { logServerError } from '@/lib/server/logger';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -129,7 +130,7 @@ export default async function ProviderOpportunityDetailPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }

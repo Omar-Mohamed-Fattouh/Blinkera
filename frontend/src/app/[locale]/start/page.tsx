@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { LockKeyhole } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { readAuthEnvironment } from '@blinkera/config/env';
 import { BusinessDiscoveryGuide } from '@/components/BusinessDiscoveryGuide';
@@ -31,15 +32,24 @@ export default async function StartPage({
   return (
     <>
       <SiteHeader area="marketing" signedIn={signedIn} />
-      <main className="page discovery-page">
-        <p className="kicker">{t('kicker')}</p>
-        <h1 className="page-title">{t('title')}</h1>
-        <p className="lede">{t('lede')}</p>
-        <p className="notice">{t('honesty')}</p>
-        <p className="notice">
+      <main className="page discovery-page pub-start">
+        <div className="pub-start-hero">
+          <div className="pub-start-copy">
+            <h1 className="page-title">{t('title')}</h1>
+            <p className="lede">{t('lede')}</p>
+            <p className="pub-start-note"><LockKeyhole aria-hidden="true" />{t('honesty')}</p>
+          </div>
+        </div>
+        <div className="pub-start-alternative">
+          <div>
+            <h2>{locale === 'ar' ? 'تفضّل أن تبدأ بمحادثة؟' : 'Prefer to start with a conversation?'}</h2>
+            <p>{locale === 'ar' ? 'اشرح ما تفكر فيه بكلماتك واستكشف أفكار المشاريع.' : 'Describe what you have in mind in your own words and explore business ideas.'}</p>
+          </div>
           <Link href="/discover" className="button primary">{t('aiDiscoveryCta')}</Link>
-        </p>
-        <BusinessDiscoveryGuide signedIn={signedIn} />
+        </div>
+        <div className="pub-start-guide">
+          <BusinessDiscoveryGuide signedIn={signedIn} />
+        </div>
       </main>
       <SiteFooter area="marketing" />
     </>

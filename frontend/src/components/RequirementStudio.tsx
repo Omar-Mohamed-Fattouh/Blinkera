@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useTranslations } from 'next-intl';
 import {
   getCategorySlug,
@@ -14,6 +15,7 @@ import {
 } from '@blinkera/contracts/requests';
 import { buildRequirementDraft, type RequirementDraft } from '@blinkera/domain/requirements';
 import { categoryLabel } from '@/lib/i18n/marketplace-labels';
+import { ToastMessage } from '@/components/ToastMessage';
 
 type FormState = {
   category: (typeof industryCategories)[number];
@@ -274,8 +276,8 @@ export default function RequirementStudio() {
             </div>
           </form>
 
-          {error ? <p className="error" role="alert">{error}</p> : null}
-          {saveMessage ? <p role="status">{saveMessage}</p> : null}
+          {error ? <ToastMessage kind="error">{error}</ToastMessage> : null}
+          {saveMessage ? <ToastMessage kind="success" message={saveMessage} /> : null}
         </div>
 
         <div className="panel form-panel" aria-live="polite">
@@ -322,8 +324,8 @@ export default function RequirementStudio() {
         <p className="muted">
           {draftScope === 'organization' ? t('savedOrgScope') : t('savedBrowserScope')}
         </p>
-        {draftsLoading ? <p className="muted" role="status">{t('loadingDrafts')}</p> : null}
-        {draftsError ? <p className="error" role="alert">{draftsError}</p> : null}
+        {draftsLoading ? <LoadingSkeleton label={t('loadingDrafts')} variant="compact" /> : null}
+        {draftsError ? <ToastMessage kind="error">{draftsError}</ToastMessage> : null}
         {!draftsLoading && !draftsError && savedDrafts.length === 0
           ? <p className="muted">{t('emptyDrafts')}</p>
           : null}

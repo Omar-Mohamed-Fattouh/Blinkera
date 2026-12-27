@@ -120,9 +120,12 @@ export async function upsertBuyerServiceFeeRuleAction(formData: FormData) {
     return;
   }
 
+  const currency = String(formData.get('currency') || 'USD').trim().toUpperCase();
+  const currencyOnly = formData.get('scope') === 'currency';
   const result = await upsertBuyerServiceFeePricingRule(database(), {
     userId: access.userId,
-    currency: String(formData.get('currency') || 'USD'),
+    currency,
+    ...(currencyOnly ? { code: `buyer_service_fee_currency_${currency.toLowerCase()}` } : {}),
     percentageRate: String(formData.get('percentageRate') || ''),
     minimumFee: String(formData.get('minimumFee') || '') || null,
     maximumFee: String(formData.get('maximumFee') || '') || null,

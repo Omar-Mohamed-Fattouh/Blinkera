@@ -1,16 +1,18 @@
 import { z } from 'zod';
 import {
   buildDeterministicProjectAnalysis,
+  parseProjectBrief,
   type DeterministicProjectAnalysis,
   type ProjectAnalysisInput
 } from '@blinkera/domain/project-analysis';
 import { categoryCatalog } from '@blinkera/domain/categories';
+import { categoryLabels } from '@blinkera/domain/project-category-focus';
 import { readAiEnvironment, sanitizeAiErrorMessage, type AiEnvironment } from './config';
 import { generateLiveJson, isLiveLlmConfigured, isLiveLlmProvider } from './live-llm';
 import { estimateUsdCost } from './pricing';
 import { createMemoryAiUsageRecorder, type AiUsageRecorder } from './usage';
 
-export const projectAnalysisPromptVersion = 'project-analysis.v2';
+export const projectAnalysisPromptVersion = 'project-analysis.v3';
 export const pythonNlpPromptVersion = 'python-nlp.category-v1';
 
 type StructuredAnalysis = {
@@ -268,7 +270,11 @@ export async function analyzeProjectRequest(
           'Always recommend one suggestedCategorySlug from the provided catalog for provider matching.',
           'Explain what providers must supply (MOQ, pricing, lead time, capability, certifications) so ops can publish a category-matched opportunity.',
           'Keep each item content under 2000 characters. Keep summary under 1000 characters.',
-          'completenessScore is 0-100 based on readiness for provider matching.'
+          'completenessScore is 0-100 based on readiness for provider matching.',
+          input.locale === 'ar'
+            ? 'Write the summary and all item content in Arabic.'
+            : 'Write the summary and all item content in English.',
+          'Prioritize the explicit Product or service field over the buyer company name, location, or secondary specifications.'
         ].join(' '),
         user: JSON.stringify({
           project: {
@@ -326,16 +332,50 @@ export async function analyzeProjectRequest(
         createdAt: new Date()
       });
 
-      const graftedRequirements = buildDeterministicProjectAnalysis(input).suggestedRequirements;
-      const graftNote =
-        `Requirement pack titles grafted from labeled deterministic rules; ${live.provider} analysis items Zod-validated.`;
+      const deterministic = buildDeterministicProjectAnalysis(input);
+      const graftedRequirements = [...deterministic.suggestedRequirements];
+      const explicitBrief = parseProjectBrief(input.objective);
+      const explicitProduct = deterministic.suggestedRequirements.find((requirement) =>
+        requirement.origin === 'customer_provided' && requirement.title === explicitBrief.product.slice(0, 160)
+      );
+      const liveCategory = categoryCatalog.find((category) =>
+        category.slug === (explicitProduct?.categorySlug ?? parsed.data.suggestedCategorySlug)
+      );
+      if (liveCategory && !graftedRequirements.some((requirement) => requirement.categorySlug === liveCategory.slug)) {
+        const brief = parseProjectBrief(input.objective);
+        const ar = input.locale === 'ar';
+        const label = categoryLabels[liveCategory.slug]?.[ar ? 'ar' : 'en'] ?? liveCategory.label;
+        graftedRequirements.unshift({
+          title: (brief.product || input.name || label).slice(0, 160),
+          description: ar
+            ? `احتياج مقترح في تصنيف ${label} بناءً على وصف المشروع.`
+            : `Suggested need in ${label}, based on the project description.`,
+          categorySlug: liveCategory.slug,
+          priority: 'high',
+          origin: 'ai_inferred',
+          confidence: 70,
+          reason: ar
+            ? `اقترح تحليل المشروع تصنيف ${label} لمراجعة المشتري.`
+            : `The project analysis suggested ${label} for the buyer to review.`,
+          requiredness: 'recommended',
+          dependsOnIndexes: []
+        });
+        for (const requirement of graftedRequirements.slice(1)) {
+          if (requirement.dependsOnIndexes) {
+            requirement.dependsOnIndexes = requirement.dependsOnIndexes.map((index) => index + 1);
+          }
+        }
+      }
       return {
         status: 'ok',
         analysis: {
           adapter: live.provider,
           ...parsed.data,
+          suggestedCategorySlug: liveCategory?.slug ?? deterministic.suggestedCategorySlug,
           analysisComplete: parsed.data.completenessScore >= 70,
-          summary: `${parsed.data.summary} ${graftNote}`.trim().slice(0, 1000),
+          summary: `${parsed.data.summary.slice(0, 850)} ${input.locale === 'ar'
+            ? 'تتضمن قائمة الاحتياجات مقترحات من قواعد تحليل منظمة لمراجعتها قبل الإرسال.'
+            : 'The list of needs includes suggestions from structured analysis rules for your review.'}`.trim(),
           suggestedRequirements: graftedRequirements
         },
         requestedProvider: env.provider,

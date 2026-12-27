@@ -8,6 +8,8 @@ import {
   ensureWelcomeConversationForOrganization,
   listMessagingInbox,
   listOrganizationsForMessaging,
+  listUserDirectInbox,
+  repairLegacyProviderWelcomes,
   startOrganizationOpsConversation
 } from '@blinkera/database/conversations';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
@@ -28,6 +30,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
   const active = await readActiveOrganization();
+  if (active.status === 'no_organization') {
+    const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const inbox = await listUserDirectInbox(db, { userId: access.userId });
+    return NextResponse.json({ conversations: inbox.rows, organizations: [] });
+  }
   if (active.status !== 'ready') {
     return NextResponse.json({ error: 'Organization required.' }, { status: 400 });
   }
@@ -47,10 +54,12 @@ export async function GET(request: Request) {
     }).catch(() => undefined);
   }
 
+  if (isStaff) await repairLegacyProviderWelcomes(db);
+
   const inbox = await listMessagingInbox(db, {
     userId: access.userId,
     organizationId: active.organizationId,
-    isStaff
+    isStaff, limit: null
   });
   if (inbox.status !== 'ok') {
     return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });

@@ -20,6 +20,7 @@
     "./embeddings": "./src/embeddings.ts",
     "./research": "./src/research.ts",
     "./buyer-assistant": "./src/buyer-assistant.ts",
+    "./provider-assistant": "./src/provider-assistant.ts",
     "./proposal-draft": "./src/proposal-draft.ts",
     "./ceo-insights": "./src/ceo-insights.ts",
     "./multimodal": "./src/multimodal.ts",

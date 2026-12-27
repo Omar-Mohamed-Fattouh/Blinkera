@@ -66,6 +66,16 @@ const authEnvironmentSchema = z.object({
 
 export type AuthEnvironment = z.infer<typeof authEnvironmentSchema>;
 
+/** The Google OAuth client ID is public. ID-token sign-in does not require a client secret. */
+export function parseGoogleClientId(environment: Readonly<Record<string, string | undefined>>): string | null {
+  const value = environment.GOOGLE_CLIENT_ID?.trim();
+  if (!value) return null;
+  if (!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value)) {
+    throw new Error('GOOGLE_CLIENT_ID must be a valid Google OAuth client ID.');
+  }
+  return value;
+}
+
 const authEnvironmentKeys = ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'EMAIL_DELIVERY'] as const;
 
 export function readAuthEnvironment(

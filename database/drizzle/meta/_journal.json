@@ -295,6 +295,34 @@
       "when": 1796165058956,
       "tag": "0041_notification_preferences_matrix",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798306652868,
+      "tag": "0042_provider_intelligence_ecosystem",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798308368307,
+      "tag": "0043_provider_base_taxonomy",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798311705221,
+      "tag": "0044_provider_incomplete_proposal_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798325610838,
+      "tag": "0045_project_updated_event",
+      "breakpoints": true
     }
   ]
 }

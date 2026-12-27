@@ -1,11 +1,21 @@
 import '../globals.css';
-import type { Metadata } from 'next';
+import '../responsive.css';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Cairo } from 'next/font/google';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { isRtlLocale, routing } from '@/i18n/routing';
 import { readSiteOrigin } from '@/lib/site-url';
+import { AppToaster } from '@/components/AppToaster';
+import { GlobalFlashToasts } from '@/components/GlobalFlashToasts';
+import { MobileExperience } from '@/components/MobileExperience';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#ffffff'
+};
 
 /** Unified Arabic+Latin face — modern geometric sans matching the product UI target. */
 const appFont = Cairo({
@@ -141,7 +151,10 @@ export default async function LocaleLayout({
     >
       <body className={`font-sans ${locale === 'ar' ? 'font-arabic' : ''}`} suppressHydrationWarning>
         <NextIntlClientProvider messages={messages}>
+          <AppToaster dir={dir} />
+          <MobileExperience locale={locale} />
           {children}
+          <GlobalFlashToasts />
         </NextIntlClientProvider>
       </body>
     </html>

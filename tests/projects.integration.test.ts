@@ -251,7 +251,7 @@ describe('organization projects and provider profiles', () => {
         name: 'Cairo Cartons',
         slug: 'cairo-cartons',
         serviceArea: 'Cairo',
-        categories: ['Packaging and Printing'],
+        categories: ['packaging-and-printing'],
         capabilities: ['Carton printing']
       })
     ]);

@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { APIError } from 'better-auth/api';
-import { EmailDeliveryNotConfiguredError } from '@blinkera/auth';
+import { captureVerificationDelivery, EmailDeliveryNotConfiguredError } from '@blinkera/auth';
 import {
   createOrganizationFormSchema,
   emailOtpResendSchema,
@@ -29,7 +29,7 @@ import {
   removeOrganizationMember,
   transferOrganizationOwnership
 } from '@blinkera/database/membership';
-import { organization } from '@blinkera/database/schema';
+import { organization, session as authSession, user } from '@blinkera/database/schema';
 import { eq } from 'drizzle-orm';
 import { workspaceHomeForKind } from '@/components/workspace';
 import { getAuth } from './auth';
@@ -42,6 +42,40 @@ import {
   writeSignupIntent
 } from './signup-intent';
 import { readActiveOrganization, readVerifiedAccount } from './organization-session';
+import { readProviderEntry } from './provider-entry';
+import {
+  clearPendingVerification,
+  readPendingVerification,
+  writePendingVerification,
+  type PendingVerification
+} from './pending-verification';
+
+// The incoming request does not contain cookies issued during this server action.
+async function sessionAfterAuthentication(responseHeaders: Headers) {
+  const requestHeaders = new Headers(await headers());
+  const issued = responseHeaders.getSetCookie();
+  if (issued.length) {
+    const cookies = new Map<string, string>();
+    for (const part of (requestHeaders.get('cookie') ?? '').split(';')) {
+      const separator = part.indexOf('=');
+      if (separator > 0) cookies.set(part.slice(0, separator).trim(), part.slice(separator + 1).trim());
+    }
+    for (const cookie of issued) {
+      const pair = cookie.split(';')[0] ?? '';
+      const separator = pair.indexOf('=');
+      if (separator > 0) cookies.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+    }
+    requestHeaders.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
+  }
+  return getAuth().api.getSession({ headers: requestHeaders });
+}
+
+function normalizeOtp(value: string): string {
+  return value.trim().replace(/[٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
 
 function formString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -52,7 +86,7 @@ function formString(formData: FormData, key: string): string {
 
 function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof EmailDeliveryNotConfiguredError) {
-    return 'Email delivery is not configured, so this account action cannot be completed.';
+    return 'We couldn’t send the email right now. Please try again later.';
   }
   if (error instanceof APIError) {
     const code = error.body && typeof error.body === 'object' && 'code' in error.body
@@ -82,7 +116,7 @@ function failureMessage(error: unknown, fallback: string): string {
   }
   if (error instanceof Error && error.message === 'Authentication environment variables are missing or invalid.') {
     logServerError('auth.configuration_invalid', 'auth-action', error);
-    return 'Account access is not configured in this environment.';
+    return 'Account access is temporarily unavailable. Please try again later.';
   }
   if (!(error instanceof APIError)) {
     logServerError('auth.action_failed', 'auth-action', error);
@@ -96,8 +130,40 @@ export async function selectSignupIntentAction(formData: FormData) {
     await redirectWithMessage('/join', 'error', 'Choose whether you are starting a business or offering supply.');
     throw new Error('Invalid signup intent.');
   }
+  if (parsed.data === 'provider') {
+    const providerEntry = await readProviderEntry();
+    if (providerEntry) {
+      await writeSignupIntent(parsed.data);
+      await redirectLocalized(providerEntry.href);
+    }
+  }
   await writeSignupIntent(parsed.data);
   await redirectLocalized(`/register?intent=${parsed.data}`);
+}
+
+function authDatabase() {
+  return getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+}
+
+async function findUserByEmail(email: string) {
+  const [found] = await authDatabase().select().from(user).where(eq(user.email, email.toLowerCase())).limit(1);
+  return found;
+}
+
+async function continuePendingVerification(input: {
+  email: string;
+  intent: PendingVerification['intent'];
+  next?: string | null;
+  delivery: PendingVerification['delivery'];
+  path?: string;
+}): Promise<never> {
+  await writePendingVerification({
+    email: input.email,
+    intent: input.intent,
+    next: input.next ?? null,
+    delivery: input.delivery
+  });
+  return redirectLocalized(input.path ?? '/register/check-email');
 }
 
 export async function registerAction(formData: FormData) {
@@ -124,58 +190,83 @@ export async function registerAction(formData: FormData) {
     throw new Error('Invalid form input.');
   }
 
-  await writeSignupIntent(parsed.data.intent);
+  const email = parsed.data.email.trim().toLowerCase();
+  let delivery: PendingVerification['delivery'] = 'unknown';
+  let existingVerified = false;
 
   try {
-    await getAuth().api.signUpEmail({
-      body: {
-        name: parsed.data.name,
-        email: parsed.data.email,
-        password: parsed.data.password,
-        callbackURL: organizationPathForIntent(parsed.data.intent)
-      },
-      headers: await headers()
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    const alreadyExists = error instanceof APIError
-      && error.body
-      && typeof error.body === 'object'
-      && 'code' in error.body
-      && (String(error.body.code) === 'USER_ALREADY_EXISTS'
-        || String(error.body.code) === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
-    if (alreadyExists) {
-      // Account exists but may still need verification — resend OTP instead of a dead-end.
-      try {
-        await getAuth().api.sendVerificationOTP({
-          body: {
-            email: parsed.data.email,
-            type: 'email-verification'
-          },
-          headers: await headers()
-        });
-        await redirectLocalized(
-          `/register/check-email?intent=${parsed.data.intent}&email=${encodeURIComponent(parsed.data.email)}&notice=${encodeURIComponent('Account already exists. We sent a new verification code.')}`
-        );
-      } catch (resendError) {
-        unstable_rethrow(resendError);
-        await redirectWithMessage(
-          `/register?intent=${parsed.data.intent}`,
-          'error',
-          failureMessage(resendError, 'An account with that email already exists. Sign in or request a new code.')
-        );
+    const auth = getAuth();
+    const requestHeaders = await headers();
+    let existing = await findUserByEmail(email);
+
+    if (!existing) {
+      const signup = await captureVerificationDelivery(email, () => auth.api.signUpEmail({
+        body: {
+          name: parsed.data.name,
+          email,
+          password: parsed.data.password,
+          callbackURL: organizationPathForIntent(parsed.data.intent)
+        },
+        headers: requestHeaders
+      }));
+      if (!signup.ok) {
+        const error = signup.error;
+        const code = error instanceof APIError && error.body && typeof error.body === 'object' && 'code' in error.body
+          ? String(error.body.code)
+          : '';
+        if (code !== 'USER_ALREADY_EXISTS' && code !== 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+          throw error;
+        }
+        existing = await findUserByEmail(email);
+        if (!existing) throw error;
+      } else {
+        const created = await findUserByEmail(email);
+        if (!created) throw new Error('Registered account could not be found.');
+        // Better Auth returns a synthetic user when another request registered the same email.
+        if (created.id === signup.value.user.id) {
+          delivery = signup.delivery ?? 'failed';
+        } else {
+          existing = created;
+        }
       }
     }
+
+    if (existing) {
+      if (existing.emailVerified) {
+        existingVerified = true;
+      } else {
+        const resent = await captureVerificationDelivery(email, () => auth.api.sendVerificationOTP({
+          body: { email, type: 'email-verification' },
+          headers: requestHeaders
+        }));
+        if (!resent.ok) {
+          unstable_rethrow(resent.error);
+          logServerError('auth.verification_email_failed', 'auth-action', resent.error);
+        }
+        delivery = resent.delivery ?? 'failed';
+      }
+    }
+  } catch (error) {
+    unstable_rethrow(error);
     await redirectWithMessage(
       `/register?intent=${parsed.data.intent}`,
       'error',
       failureMessage(error, 'The account could not be created.')
     );
+    throw error;
   }
 
-  await redirectLocalized(
-    `/register/check-email?intent=${parsed.data.intent}&email=${encodeURIComponent(parsed.data.email)}`
-  );
+  if (existingVerified) {
+    await redirectWithMessage(
+      `/register?intent=${parsed.data.intent}`,
+      'error',
+      'An account with that email already exists. Sign in instead.'
+    );
+    return;
+  }
+
+  await writeSignupIntent(parsed.data.intent);
+  await continuePendingVerification({ email, intent: parsed.data.intent, delivery });
 }
 
 export async function signInAction(formData: FormData) {
@@ -189,43 +280,66 @@ export async function signInAction(formData: FormData) {
     throw new Error('Invalid form input.');
   }
 
+  let authenticationHeaders = new Headers();
   try {
-    await getAuth().api.signInEmail({
+    const auth = getAuth();
+    const requestHeaders = await headers();
+    const captured = await captureVerificationDelivery(parsed.data.email, () => auth.api.signInEmail({
       body: {
         email: parsed.data.email,
         password: parsed.data.password,
         callbackURL: nextPath ?? '/account'
       },
-      headers: await headers()
-    });
+      headers: requestHeaders,
+      returnHeaders: true
+    }));
+    if (!captured.ok) {
+      const error = captured.error;
+      if (
+        error instanceof APIError
+        && error.body
+        && typeof error.body === 'object'
+        && 'code' in error.body
+        && String(error.body.code) === 'EMAIL_NOT_VERIFIED'
+      ) {
+        const pending = await readPendingVerification();
+        const email = parsed.data.email.trim().toLowerCase();
+        await continuePendingVerification({
+          email,
+          intent: pending?.email === email ? pending.intent : await readSignupIntent(),
+          next: nextPath,
+          delivery: captured.delivery ?? 'failed',
+          path: '/account/verify-email'
+        });
+      }
+      throw error;
+    }
+    authenticationHeaders = captured.value.headers;
   } catch (error) {
+    unstable_rethrow(error);
     const loginPath = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
     const message = failureMessage(error, 'The email or password is incorrect.');
-    if (
-      error instanceof APIError
-      && error.body
-      && typeof error.body === 'object'
-      && 'code' in error.body
-      && String(error.body.code) === 'EMAIL_NOT_VERIFIED'
-    ) {
-      await redirectWithMessage(
-        `/account/verify-email?email=${encodeURIComponent(parsed.data.email)}`,
-        'error',
-        message
-      );
-    }
     await redirectWithMessage(loginPath, 'error', message);
   }
 
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  const session = await sessionAfterAuthentication(authenticationHeaders);
   if (!session) {
     await redirectLocalized(nextPath ?? '/account');
     throw new Error('Missing session after sign-in.');
   }
 
   if (!session.user.emailVerified) {
-    await redirectLocalized(`/account/verify-email?email=${encodeURIComponent(session.user.email)}`);
+    await continuePendingVerification({
+      email: session.user.email,
+      intent: await readSignupIntent(),
+      next: nextPath,
+      delivery: 'unknown',
+      path: '/account/verify-email'
+    });
+    return;
   }
+
+  await clearPendingVerification();
 
   const destination = await resolvePostAuthDestination({
     userId: session.user.id,
@@ -236,102 +350,189 @@ export async function signInAction(formData: FormData) {
   await redirectLocalized(destination);
 }
 
+async function verificationContext(formData: FormData): Promise<PendingVerification | 'conflict' | null> {
+  const displayed = formString(formData, 'verificationEmail').trim().toLowerCase();
+  let context = await readPendingVerification();
+  if (!context) {
+    const current = await getAuth().api.getSession({ headers: await headers() });
+    const email = current && !current.user.emailVerified ? current.user.email.toLowerCase() : '';
+    if (!email) return null;
+    context = {
+      email,
+      intent: await readSignupIntent(),
+      next: null,
+      delivery: 'unknown',
+      expiresAt: Date.now() + 60 * 60 * 1000
+    };
+  }
+  if (displayed && displayed !== context.email) return 'conflict';
+  return context;
+}
+
 export async function verifyEmailOtpAction(formData: FormData) {
   const returnTo = formString(formData, 'returnTo');
   const verifyPath = returnTo.startsWith('/register/check-email')
     ? '/register/check-email'
     : '/account/verify-email';
+  const context = await verificationContext(formData);
+  if (!context) {
+    await redirectWithMessage(verifyPath, 'error', 'Your verification session has expired. Sign in to receive a new code.');
+    return;
+  }
+  if (context === 'conflict') {
+    await redirectWithMessage(verifyPath, 'error', 'A different email is now awaiting verification. Enter the code sent to the email shown here.');
+    return;
+  }
+
   const parsed = emailOtpVerifySchema.safeParse({
-    email: formString(formData, 'email'),
-    otp: formString(formData, 'otp')
+    email: context.email,
+    otp: normalizeOtp(formString(formData, 'otp'))
   });
   if (!parsed.success) {
-    await redirectWithMessage(
-      `${verifyPath}?email=${encodeURIComponent(formString(formData, 'email'))}`,
-      'error',
-      parsed.error.issues[0]?.message ?? 'Enter your email and the 6-digit code.'
-    );
+    await redirectWithMessage(verifyPath, 'error', 'Enter the 6-digit code from your email.');
     throw new Error('Invalid form input.');
   }
 
+  let authenticationHeaders = new Headers();
+  let verifiedUserId = '';
   try {
-    await getAuth().api.verifyEmailOTP({
+    const result = await getAuth().api.verifyEmailOTP({
       body: {
         email: parsed.data.email,
         otp: parsed.data.otp
       },
-      headers: await headers()
+      headers: await headers(),
+      returnHeaders: true
     });
+    authenticationHeaders = result.headers;
+    verifiedUserId = result.response.user.id;
   } catch (error) {
+    unstable_rethrow(error);
     await redirectWithMessage(
-      `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
+      verifyPath,
       'error',
       failureMessage(error, 'The verification code could not be accepted.')
     );
+    return;
   }
 
-  const session = await getAuth().api.getSession({ headers: await headers() });
-  if (!session) {
+  const session = await sessionAfterAuthentication(authenticationHeaders);
+  if (
+    !session
+    || session.user.id !== verifiedUserId
+    || !session.user.emailVerified
+    || session.user.email.toLowerCase() !== context.email
+  ) {
     await redirectWithMessage('/login', 'notice', 'Email verified. Sign in to continue.');
     return;
   }
 
+  if (context.intent) {
+    await writeSignupIntent(context.intent);
+  }
+
+  const database = authDatabase();
+  const organizations = await listUserOrganizations(database, { userId: session.user.id });
+  const activeOrganization =
+    organizations.find((item) => item.kind === 'platform')
+    ?? organizations.find((item) => item.id === session.session.activeOrganizationId)
+    ?? organizations.find((item) => item.kind === context.intent)
+    ?? organizations[0];
+  if (activeOrganization) {
+    await database.update(authSession)
+      .set({ activeOrganizationId: activeOrganization.id })
+      .where(eq(authSession.id, session.session.id));
+  }
+
   const destination = await resolvePostAuthDestination({
     userId: session.user.id,
-    emailVerified: Boolean(session.user.emailVerified),
-    activeOrganizationId: session.session.activeOrganizationId
+    emailVerified: true,
+    activeOrganizationId: activeOrganization?.id ?? null,
+    preferredPath: context.next
   });
+  await clearPendingVerification();
   await redirectWithMessage(destination, 'notice', 'Email verified.');
 }
 
 export async function resendEmailOtpAction(formData: FormData) {
   const returnTo = formString(formData, 'returnTo');
-  const verifyPath = returnTo.startsWith('/register/check-email')
-    ? '/register/check-email'
-    : returnTo.startsWith('/account/password')
-      ? '/account/password'
-      : '/account/verify-email';
-  const parsed = emailOtpResendSchema.safeParse({
-    email: formString(formData, 'email'),
-    purpose: formString(formData, 'purpose') || 'email-verification'
-  });
-  if (!parsed.success) {
-    await redirectWithMessage(
-      `${verifyPath}?email=${encodeURIComponent(formString(formData, 'email'))}`,
-      'error',
-      'Enter the email address for the account.'
-    );
-    throw new Error('Invalid form input.');
-  }
-
-  try {
-    if (parsed.data.purpose === 'forget-password') {
+  if (returnTo.startsWith('/account/password')) {
+    const parsed = emailOtpResendSchema.safeParse({
+      email: formString(formData, 'email'),
+      purpose: 'forget-password'
+    });
+    if (!parsed.success) {
+      await redirectWithMessage('/account/password', 'error', 'Enter the email address for the account.');
+      return;
+    }
+    try {
       await getAuth().api.requestPasswordResetEmailOTP({
         body: { email: parsed.data.email },
         headers: await headers()
       });
-    } else {
-      await getAuth().api.sendVerificationOTP({
-        body: {
-          email: parsed.data.email,
-          type: 'email-verification'
-        },
-        headers: await headers()
-      });
+    } catch (error) {
+      unstable_rethrow(error);
+      await redirectWithMessage(
+        `/account/password?email=${encodeURIComponent(parsed.data.email)}`,
+        'error',
+        failureMessage(error, 'A new code could not be sent. Check email delivery configuration.')
+      );
     }
-  } catch (error) {
     await redirectWithMessage(
-      `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
-      'error',
-      failureMessage(error, 'A new code could not be sent. Check email delivery configuration.')
+      `/account/password?email=${encodeURIComponent(parsed.data.email)}`,
+      'notice',
+      'If an account exists for that email, a new 6-digit code was sent.'
     );
+    return;
   }
 
-  await redirectWithMessage(
-    `${verifyPath}?email=${encodeURIComponent(parsed.data.email)}`,
-    'notice',
-    'If an account exists for that email, a new 6-digit code was sent.'
-  );
+  const verifyPath = returnTo.startsWith('/register/check-email')
+    ? '/register/check-email'
+    : '/account/verify-email';
+  const context = await verificationContext(formData);
+  if (!context) {
+    await redirectWithMessage(verifyPath, 'error', 'Your verification session has expired. Sign in to receive a new code.');
+    return;
+  }
+  if (context === 'conflict') {
+    await redirectWithMessage(verifyPath, 'error', 'A different email is now awaiting verification. Enter the code sent to the email shown here.');
+    return;
+  }
+
+  const existing = await findUserByEmail(context.email);
+  if (existing?.emailVerified) {
+    await clearPendingVerification();
+    await redirectWithMessage('/login', 'notice', 'Email verified. Sign in to continue.');
+    return;
+  }
+
+  const auth = getAuth();
+  const requestHeaders = await headers();
+  const result = await captureVerificationDelivery(context.email, () => auth.api.sendVerificationOTP({
+    body: { email: context.email, type: 'email-verification' },
+    headers: requestHeaders
+  }));
+  if (!result.ok) {
+    unstable_rethrow(result.error);
+    logServerError('auth.verification_email_failed', 'auth-action', result.error);
+  }
+  const delivery = result.delivery ?? 'failed';
+  await writePendingVerification({
+    email: context.email,
+    intent: context.intent,
+    next: context.next,
+    delivery
+  });
+
+  if (delivery === 'failed') {
+    await redirectWithMessage(verifyPath, 'error', 'We couldn’t send the email right now. Please try again later.');
+    return;
+  }
+  if (delivery === 'local') {
+    await redirectLocalized(verifyPath);
+    return;
+  }
+  await redirectWithMessage(verifyPath, 'notice', 'A new verification code was sent.');
 }
 
 export async function signOutAction() {
@@ -339,6 +540,7 @@ export async function signOutAction() {
     await getAuth().api.signOut({
       headers: await headers()
     });
+    await clearPendingVerification();
   } catch (error) {
     await redirectWithMessage('/account', 'error', failureMessage(error, 'Sign out could not be completed.'));
   }
@@ -439,8 +641,11 @@ export async function resetPasswordAction(formData: FormData) {
 
 export async function createOrganizationAction(formData: FormData) {
   const intent = await readSignupIntent();
+  const submittedKind = formString(formData, 'kind');
   const preferredKind =
-    formString(formData, 'kind') === 'provider' || intent === 'provider' ? 'provider' : 'customer';
+    submittedKind === 'provider' || submittedKind === 'customer'
+      ? submittedKind
+      : intent === 'provider' ? 'provider' : 'customer';
   const requestedNext = safeWorkspacePath(formString(formData, 'next'));
   const formPath = requestedNext
     ? `/organizations/new?kind=${preferredKind}&next=${encodeURIComponent(requestedNext)}`
@@ -473,7 +678,12 @@ export async function createOrganizationAction(formData: FormData) {
     const session = await getAuth().api.getSession({ headers: requestHeaders });
     if (session?.user.id) {
       const owned = await listUserOrganizations(database, { userId: session.user.id });
-      const existing = owned.find((row) => row.slug === parsed.data.slug);
+      const existing = owned.find((row) =>
+        row.slug === parsed.data.slug &&
+        row.role.split(',').map((role) => role.trim()).includes('owner') &&
+        row.kind !== 'platform' &&
+        (row.kind === parsed.data.kind || (row.kind === 'customer' && parsed.data.kind === 'provider'))
+      );
       if (existing) {
         organizationId = existing.id;
       }

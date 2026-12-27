@@ -138,7 +138,7 @@ export async function listDisputesForOps<
   TSchema extends TablesRelationalConfig
 >(
   db: Database<TQueryResult, TFullSchema, TSchema>,
-  input: { userId: string; limit?: number }
+  input: { userId: string; limit?: number | null }
 ) {
   const staff = await authorizePlatformAction(db, {
     userId: input.userId,
@@ -148,11 +148,11 @@ export async function listDisputesForOps<
     return { status: 'forbidden' as const };
   }
 
-  const rows = await db
+  const query = db
     .select()
     .from(disputes)
-    .orderBy(desc(disputes.updatedAt))
-    .limit(input.limit ?? 100);
+    .orderBy(desc(disputes.updatedAt));
+  const rows = input.limit === null ? await query : await query.limit(input.limit ?? 100);
 
   return { status: 'ok' as const, rows };
 }

@@ -7,6 +7,7 @@ import { Link } from '@/i18n/navigation';
 import { acceptInvitationAction } from '@/lib/server/auth-actions';
 import { getAuth } from '@/lib/server/auth';
 import { logServerError } from '@/lib/server/logger';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -26,7 +27,7 @@ export default async function InvitationPage({
   if (!parsedId.success) {
     return (
       <AuthShell area="hub" title={t('invitationTitle')} lede={t('invitationInvalid')}>
-        <p className="error" role="alert">{t('checkLink')}</p>
+        <ToastMessage kind="error">{t('checkLink')}</ToastMessage>
       </AuthShell>
     );
   }
@@ -47,7 +48,7 @@ export default async function InvitationPage({
     logServerError('invitation.session_unavailable', parsedId.data, error);
     return (
       <AuthShell area="hub" title={t('invitationTitle')} lede={t('serviceUnavailable')}>
-        <p className="error" role="alert">{t('connectionHint')}</p>
+        <ToastMessage kind="error">{t('connectionHint')}</ToastMessage>
       </AuthShell>
     );
   }

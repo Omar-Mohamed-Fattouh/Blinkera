@@ -172,6 +172,26 @@ describe('provider ecosystem 2.0 slices', () => {
       documentId: queue.rows[0]!.id,
       decision: 'accepted',
       reviewNotes: 'Matches registry extract'
+    })).resolves.toMatchObject({ status: 'invalid' });
+
+    const { uploadProviderFile } = await import('../database/src/provider-eco-profile');
+    const previousSecret = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = 'test-secret-for-provider-document-encryption-only';
+    try {
+      await uploadProviderFile(db as unknown as import('../database/src/provider-eco-core').EcoDb,
+        { userId: 'user-owner', organizationId: 'org-provider' },
+        { entityType: 'documents', entityId: queue.rows[0]!.id, purpose: 'document', visibility: 'private' },
+        { name: 'register.pdf', bytes: new Uint8Array(Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF')) });
+    } finally {
+      if (previousSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+      else process.env.BETTER_AUTH_SECRET = previousSecret;
+    }
+
+    await expect(reviewProviderVerificationDocument(db, {
+      userId: 'user-ops',
+      documentId: queue.rows[0]!.id,
+      decision: 'accepted',
+      reviewNotes: 'Matches registry extract'
     })).resolves.toMatchObject({ status: 'reviewed', decision: 'accepted' });
 
     const verifiedPublic = await getListedProviderBySlug(db, { slug: 'cairo-cartons' });
@@ -309,7 +329,7 @@ describe('provider ecosystem 2.0 slices', () => {
     if (directory.status !== 'ok') {
       return;
     }
-    expect(directory.honesty).toMatch(/does not invent/i);
+    expect(directory.honesty).toMatch(/^Live directory from the platform database\./);
     expect(directory.totals.providers).toBeGreaterThanOrEqual(1);
     expect(directory.organizations.length).toBeGreaterThanOrEqual(1);
     expect(directory.users.length).toBeGreaterThanOrEqual(1);

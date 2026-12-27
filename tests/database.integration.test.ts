@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createOrganizationDraft, listOrganizationDrafts, listOrganizationMembers } from '../database/src/access';
 import { syncCategoryCatalog } from '../database/src/catalog';
+import { categoryTaxonomyCatalog } from '../shared/domain/src/categories';
 import * as schema from '../database/src/schema';
 
 const migrationDirectory = join(process.cwd(), 'database', 'drizzle');
@@ -31,7 +32,7 @@ describe('request draft database migration', () => {
     client = new PGlite();
     await applyMigrations(client);
     db = drizzle(client, { schema });
-    await db.insert(schema.categories).values({ slug: 'technology', label: 'Technology' });
+    await db.insert(schema.categories).values({ slug: 'technology', label: 'Technology' }).onConflictDoNothing();
   });
 
   afterEach(async () => {
@@ -131,7 +132,8 @@ describe('request draft database migration', () => {
     await expect(syncCategoryCatalog(db)).resolves.toBeGreaterThan(1);
 
     const storedCategories = await db.select().from(schema.categories);
-    expect(storedCategories).toHaveLength(27);
+    expect(storedCategories.map((category) => category.slug).sort())
+      .toEqual(categoryTaxonomyCatalog.map((category) => category.slug).sort());
     expect(storedCategories.find((category) => category.slug === 'technology')?.active).toBe(true);
   });
 

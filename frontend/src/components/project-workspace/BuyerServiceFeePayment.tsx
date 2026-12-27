@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import { unstable_rethrow } from 'next/navigation';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { createProjectServiceFeePaymentIntentAction } from '@/lib/server/platform-billing-actions';
+import { ToastMessage } from '@/components/ToastMessage';
 
 type Labels = {
   confirmLabel: string;
@@ -40,14 +42,22 @@ function PaymentForm({
     }
     setProcessing(true);
     setError(null);
-    const result = await stripe.confirmPayment({
+    const confirmation = stripe.confirmPayment({
       elements,
       confirmParams: {
         return_url: returnUrl
       },
       redirect: 'if_required'
     });
-    setProcessing(false);
+    let result: Awaited<typeof confirmation>;
+    try {
+      result = await confirmation;
+    } catch {
+      setError(labels.failureTitle);
+      return;
+    } finally {
+      setProcessing(false);
+    }
     if (result.error) {
       setError(result.error.message ?? labels.failureTitle);
       return;
@@ -70,9 +80,9 @@ function PaymentForm({
         }}
       />
       {error ? (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" role="alert">
+        <ToastMessage kind="error">
           {error}
-        </p>
+        </ToastMessage>
       ) : null}
       <button
         className="flex w-full items-center justify-center rounded-xl border-0 bg-[#18442e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123523] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
@@ -117,17 +127,22 @@ export function BuyerServiceFeePayment({
       const formData = new FormData();
       formData.set('projectId', projectId);
       formData.set('confirmed', confirmed ? 'yes' : 'no');
-      const result = await createProjectServiceFeePaymentIntentAction(formData);
-      if (result.status === 'error') {
-        setError(result.message);
-        return;
+      try {
+        const result = await createProjectServiceFeePaymentIntentAction(formData);
+        if (result.status === 'error') {
+          setError(result.message);
+          return;
+        }
+        if (!result.publishableKey) {
+          setError(labels.stripeUnavailable);
+          return;
+        }
+        setPublishableKey(result.publishableKey);
+        setClientSecret(result.clientSecret);
+      } catch (cause) {
+        unstable_rethrow(cause);
+        setError(labels.failureTitle);
       }
-      if (!result.publishableKey) {
-        setError(labels.stripeUnavailable);
-        return;
-      }
-      setPublishableKey(result.publishableKey);
-      setClientSecret(result.clientSecret);
     });
   }
 
@@ -226,9 +241,9 @@ export function BuyerServiceFeePayment({
         </span>
       </label>
       {error ? (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" role="alert">
+        <ToastMessage kind="error">
           {error}
-        </p>
+        </ToastMessage>
       ) : null}
       <button
         className="flex w-full items-center justify-center rounded-xl border-0 bg-[#18442e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123523] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"

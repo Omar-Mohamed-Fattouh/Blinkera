@@ -2,11 +2,15 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { signupIntentSchema } from '@blinkera/contracts/auth';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { FormField } from '@/components/FormField';
+import { GoogleSignIn } from '@/components/GoogleSignIn';
+import { getGoogleClientId } from '@/lib/server/auth';
 import { PasswordField } from '@/components/PasswordField';
+import { SubmitButton } from '@/components/SubmitButton';
 import { Link } from '@/i18n/navigation';
 import { registerAction } from '@/lib/server/auth-actions';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { readSignupIntent } from '@/lib/server/signup-intent';
+import { readProviderEntry } from '@/lib/server/provider-entry';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +33,13 @@ export default async function RegisterPage({
   if (!intent) {
     await redirectLocalized('/join');
     throw new Error('Signup intent required.');
+  }
+
+  if (intent === 'provider') {
+    const providerEntry = await readProviderEntry();
+    if (providerEntry) {
+      await redirectLocalized(providerEntry.href);
+    }
   }
 
   const isCustomer = intent === 'customer';
@@ -90,9 +101,17 @@ export default async function RegisterPage({
           placeholder={t('confirmPasswordPlaceholder')}
         />
         <div className="auth-actions auth-actions-stack">
-          <button className="primary auth-submit" type="submit">{tCommon('createAccount')}</button>
+          <SubmitButton
+            className="primary auth-submit"
+            pendingLabel={locale === 'ar' ? 'جارٍ إنشاء الحساب…' : 'Creating account…'}
+          >
+            {tCommon('createAccount')}
+          </SubmitButton>
         </div>
       </form>
+      {getGoogleClientId() ? (
+        <GoogleSignIn locale={locale} variant="signup" intent={isCustomer ? 'customer' : 'provider'} />
+      ) : null}
       <p className="auth-switch">
         {t('haveAccount')}{' '}
         <Link href="/login" className="text-link">{tCommon('signIn')}</Link>

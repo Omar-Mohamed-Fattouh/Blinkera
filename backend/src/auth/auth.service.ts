@@ -2,9 +2,23 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import type { Request } from 'express';
 import { createBlinkeraAuth } from '@blinkera/auth';
 import { getDatabase } from '@blinkera/database';
+import { parseGoogleClientId } from '@blinkera/config/env';
 import { ApiConfigService } from '../config/api-config.service.js';
 
 type BlinkeraAuth = ReturnType<typeof createBlinkeraAuth>;
+
+function googleClientId(): string | null {
+  try {
+    return parseGoogleClientId(process.env);
+  } catch {
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'auth.google_configuration_invalid',
+      message: 'GOOGLE_CLIENT_ID must be a valid Google OAuth client ID.'
+    }));
+    return null;
+  }
+}
 
 @Injectable()
 export class AuthService {
@@ -43,7 +57,8 @@ export class AuthService {
         smtpPort: smtpPortRaw ? Number(smtpPortRaw) : null,
         smtpUser: authValues.SMTP_USER,
         smtpPass: authValues.SMTP_PASS,
-        emailFrom: authValues.EMAIL_FROM
+        emailFrom: authValues.EMAIL_FROM,
+        googleClientId: googleClientId()
       });
     }
     return this.auth;

@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { PublicProductPreview } from '@/components/PublicProductPreview';
 import { MarketingShell } from '@/components/MarketingShell';
 import { Link } from '@/i18n/navigation';
 
@@ -16,37 +17,26 @@ export default async function HowItWorksPage({
   const steps = [
     {
       title: t('howStep1Title'),
-      body: t('howStep1Body'),
-      image: '/images/factory.jpg',
-      alt: t('howStep1Alt')
+      body: t('howStep1Body')
     },
     {
       title: t('howStep2Title'),
-      body: t('howStep2Body'),
-      image: '/images/logistics.jpg',
-      alt: t('howStep2Alt')
+      body: t('howStep2Body')
     },
     {
       title: t('howStep3Title'),
-      body: t('howStep3Body'),
-      image: '/images/engineering.jpg',
-      alt: t('howStep3Alt')
+      body: t('howStep3Body')
     },
     {
       title: t('howStep4Title'),
-      body: t('howStep4Body'),
-      image: '/images/logistics.jpg',
-      alt: t('howStep4Alt')
+      body: t('howStep4Body')
     }
   ];
 
   return (
     <MarketingShell
-      eyebrow={t('howEyebrow')}
       title={t('howTitle')}
       lede={t('howLede')}
-      imageSrc="/images/logistics.jpg"
-      imageAlt={t('howImageAlt')}
       actions={
         <>
           <Link href="/join?intent=customer" className="button primary">
@@ -58,6 +48,8 @@ export default async function HowItWorksPage({
         </>
       }
     >
+      <PublicProductPreview locale={locale} />
+
       <section className="marketing-section">
         <h2 className="marketing-section-title">{t('howModelTitle')}</h2>
         <p className="marketing-section-lede">{t('howModelLede')}</p>
@@ -80,14 +72,11 @@ export default async function HowItWorksPage({
       <section className="marketing-section">
         <h2 className="marketing-section-title">{t('howFlowTitle')}</h2>
         <p className="marketing-section-lede">{t('howFlowLede')}</p>
-        <div className="marketing-split">
+        <div className="marketing-steps">
           {steps.map((step, index) => (
-            <article key={step.title} className="marketing-split-card">
-              <img src={step.image} alt={step.alt} />
-              <div className="marketing-split-card-body">
-                <p className="marketing-eyebrow">
-                  {t('howStepLabel', { step: String(index + 1).padStart(2, '0') })}
-                </p>
+            <article key={step.title} className="marketing-step">
+              <div className="marketing-step-index">{index + 1}</div>
+              <div>
                 <h3>{step.title}</h3>
                 <p>{step.body}</p>
               </div>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./public-pages.css";
 
 @theme {
   --font-sans: var(--font-cairo), ui-sans-serif, system-ui, sans-serif;
@@ -2808,7 +2809,7 @@
 }
 
 .pw-metrics {
-  @apply grid gap-6 border-b border-slate-100 pb-6 sm:grid-cols-2 xl:grid-cols-4;
+  @apply grid grid-cols-2 gap-4 border-b border-slate-100 pb-6 sm:gap-6 xl:grid-cols-4;
 }
 
 .pw-metric {

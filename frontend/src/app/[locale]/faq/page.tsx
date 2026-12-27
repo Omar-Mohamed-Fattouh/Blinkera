@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { MarketingShell } from '@/components/MarketingShell';
 import { Link } from '@/i18n/navigation';
@@ -26,11 +27,8 @@ export default async function FaqPage({
 
   return (
     <MarketingShell
-      eyebrow={t('faqEyebrow')}
       title={t('faqTitle')}
       lede={t('faqLede')}
-      imageSrc="/images/engineering.jpg"
-      imageAlt={t('faqImageAlt')}
       actions={
         <>
           <Link href="/contact" className="button primary">
@@ -42,13 +40,16 @@ export default async function FaqPage({
         </>
       }
     >
-      <section className="marketing-section">
+      <section className="marketing-section pub-faq-page">
         <div className="marketing-faq-list">
-          {items.map((item) => (
-            <article key={item.q} className="marketing-faq-item">
-              <h2>{item.q}</h2>
+          {items.map((item, index) => (
+            <details key={item.q} className="pub-faq" open={index === 0}>
+              <summary>
+                <h2>{item.q}</h2>
+                <ChevronDown aria-hidden="true" />
+              </summary>
               <p>{item.a}</p>
-            </article>
+            </details>
           ))}
         </div>
       </section>

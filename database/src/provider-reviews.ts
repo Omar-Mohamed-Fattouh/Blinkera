@@ -7,7 +7,9 @@ import {
   opportunities,
   projects,
   proposals,
-  providerReviews
+  providerReviews,
+  providerAgreementLifecycle,
+  member
 } from './schema';
 
 type Database<
@@ -84,6 +86,17 @@ export async function submitProviderReviewForAgreement<
   }
   if (row.agreementStatus !== 'recorded') {
     return { status: 'not_eligible' as const };
+  }
+  const [lifecycle] = await db.select().from(providerAgreementLifecycle)
+    .where(eq(providerAgreementLifecycle.agreementId, input.agreementId)).limit(1);
+  if (!lifecycle?.completedAt) {
+    return { status: 'not_eligible' as const };
+  }
+  const [self] = await db.select({ id: member.id }).from(member)
+    .where(and(eq(member.userId, input.userId), eq(member.organizationId, row.providerOrganizationId)))
+    .limit(1);
+  if (self) {
+    return { status: 'forbidden' as const };
   }
 
   const [existing] = await db

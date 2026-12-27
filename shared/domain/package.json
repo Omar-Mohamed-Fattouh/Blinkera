@@ -10,6 +10,7 @@
     "./opportunities": "./src/opportunities.ts",
     "./organizations": "./src/organizations.ts",
     "./project-analysis": "./src/project-analysis.ts",
+    "./project-category-focus": "./src/project-category-focus.ts",
     "./projects": "./src/projects.ts",
     "./proposals": "./src/proposals.ts",
     "./proposal-scoring": "./src/proposal-scoring.ts",
@@ -32,7 +33,10 @@
     "./payments": "./src/payments.ts",
     "./platform-pricing": "./src/platform-pricing.ts",
     "./payouts": "./src/payouts.ts",
-    "./disputes": "./src/disputes.ts"
+    "./disputes": "./src/disputes.ts",
+    "./provider-ecosystem": "./src/provider-ecosystem.ts",
+    "./provider-intelligence": "./src/provider-intelligence.ts",
+    "./provider-commercial": "./src/provider-commercial.ts"
   },
   "scripts": {
     "lint": "eslint src",

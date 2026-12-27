@@ -27,20 +27,19 @@ export default async function ContactPage({
       cta: t('contactJoin')
     },
     {
-      title: t('contactChannel3Title'),
-      body: t('contactChannel3Body'),
-      href: '/ops',
-      cta: t('contactOps')
+      title: locale === 'ar' ? 'لدي سؤال قبل البدء' : 'I have a question before starting',
+      body: locale === 'ar'
+        ? 'اطّلع على إجابات الأسئلة الشائعة حول إنشاء الحساب والعمل مع الموردين والرسوم.'
+        : 'Find answers to common questions about creating an account, working with suppliers, and fees.',
+      href: '/faq',
+      cta: t('faqTitle')
     }
   ];
 
   return (
     <MarketingShell
-      eyebrow={t('contactEyebrow')}
       title={t('contactTitle')}
       lede={t('contactLede')}
-      imageSrc="/images/logistics.jpg"
-      imageAlt={t('contactImageAlt')}
       actions={
         <>
           <Link href="/support" className="button primary">
@@ -55,17 +54,15 @@ export default async function ContactPage({
       <section className="marketing-section">
         <h2 className="marketing-section-title">{t('contactChannelsTitle')}</h2>
         <p className="marketing-section-lede">{t('contactChannelsLede')}</p>
-        <div className="marketing-feature-grid">
+        <div className="pub-contact-list">
           {channels.map((channel) => (
-            <article key={channel.title} className="marketing-feature">
-              <h3>{channel.title}</h3>
-              <p>{channel.body}</p>
-              <div className="marketing-actions">
-                <Link href={channel.href} className="button ghost">
-                  {channel.cta}
-                </Link>
+            <div key={channel.title} className="pub-contact-row">
+              <div>
+                <h3>{channel.title}</h3>
+                <p>{channel.body}</p>
               </div>
-            </article>
+              <Link href={channel.href} className="button ghost">{channel.cta}</Link>
+            </div>
           ))}
         </div>
       </section>

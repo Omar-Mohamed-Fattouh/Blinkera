@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useFormStatus } from 'react-dom';
 
 const LENGTH = 6;
 
@@ -9,23 +10,47 @@ type OtpCodeInputProps = {
   hint?: string;
   name?: string;
   required?: boolean;
+  autoSubmit?: boolean;
 };
 
 function onlyDigits(value: string): string {
-  return value.replace(/\D/g, '').slice(0, LENGTH);
+  return value
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '')
+    .slice(0, LENGTH);
 }
 
 export function OtpCodeInput({
   label,
   hint,
   name = 'otp',
-  required = true
+  required = true,
+  autoSubmit = false
 }: OtpCodeInputProps) {
   const baseId = useId();
   const [digits, setDigits] = useState<string[]>(() => Array.from({ length: LENGTH }, () => ''));
   const refs = useRef<Array<HTMLInputElement | null>>([]);
+  const hiddenRef = useRef<HTMLInputElement | null>(null);
+  const submittedRef = useRef<string | null>(null);
+  const { pending } = useFormStatus();
 
   const code = digits.join('');
+  const complete = digits.every((digit) => digit !== '');
+
+  useEffect(() => {
+    if (!autoSubmit) return;
+    if (!complete) {
+      submittedRef.current = null;
+      return;
+    }
+    if (pending || submittedRef.current === code) return;
+    const form = hiddenRef.current?.form;
+    if (form) {
+      submittedRef.current = code;
+      form.requestSubmit();
+    }
+  }, [autoSubmit, code, complete, pending]);
 
   function focusAt(index: number) {
     const el = refs.current[index];
@@ -46,7 +71,7 @@ export function OtpCodeInput({
   }
 
   function handleChange(index: number, raw: string) {
-    const cleaned = onlyDigits(raw);
+    let cleaned = onlyDigits(raw);
     if (!cleaned) {
       const next = [...digits];
       next[index] = '';
@@ -54,12 +79,19 @@ export function OtpCodeInput({
       return;
     }
 
+    // Replacing a single occupied box should not shift the following digits.
+    if (autoSubmit && digits[index] && cleaned.length === 2) {
+      if (cleaned[0] === digits[index]) cleaned = cleaned[1]!;
+      else if (cleaned[1] === digits[index]) cleaned = cleaned[0]!;
+    }
+
     if (cleaned.length > 1) {
+      const start = cleaned.length === LENGTH ? 0 : index;
       const next = [...digits];
-      for (let i = 0; i < cleaned.length && index + i < LENGTH; i += 1) {
-        next[index + i] = cleaned[i]!;
+      for (let i = 0; i < cleaned.length && start + i < LENGTH; i += 1) {
+        next[start + i] = cleaned[i]!;
       }
-      applyDigits(next, index + cleaned.length - 1);
+      applyDigits(next, start + cleaned.length - 1);
       return;
     }
 
@@ -102,8 +134,8 @@ export function OtpCodeInput({
   return (
     <div className="field otp-field">
       <label htmlFor={`${baseId}-0`}>{label}</label>
-      <input type="hidden" name={name} value={code} required={required} pattern="\d{6}" />
-      <div className="otp-boxes" role="group" aria-label={label}>
+      <input ref={hiddenRef} type="hidden" name={name} value={code} required={required} pattern="\d{6}" />
+      <div className="otp-boxes" role="group" aria-label={label} dir={autoSubmit ? 'ltr' : undefined}>
         {digits.map((digit, index) => (
           <input
             key={index}
@@ -115,7 +147,9 @@ export function OtpCodeInput({
             type="text"
             inputMode="numeric"
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
-            maxLength={1}
+            autoFocus={autoSubmit && index === 0}
+            readOnly={autoSubmit && pending}
+            maxLength={autoSubmit ? LENGTH : 1}
             value={digit}
             aria-label={`${label} ${index + 1}`}
             // Browser extensions (form fillers) inject attrs like fdprocessedid before hydrate.

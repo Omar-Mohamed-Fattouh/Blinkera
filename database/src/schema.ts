@@ -546,7 +546,7 @@ export const projectEvents = pgTable('project_events', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index('project_events_project_created_idx').on(table.projectId, table.createdAt),
-  check('project_events_type_check', sql`${table.eventType} in ('created', 'status_changed', 'draft_attached', 'submitted', 'analysis_created', 'analysis_decision')`)
+  check('project_events_type_check', sql`${table.eventType} in ('created', 'updated', 'status_changed', 'draft_attached', 'submitted', 'analysis_created', 'analysis_decision')`)
 ]);
 
 export const projectAnalyses = pgTable('project_analyses', {
@@ -1681,3 +1681,5 @@ export const authSchema = {
   member,
   invitation
 };
+
+export * from './provider-ecosystem-schema';

@@ -1,10 +1,12 @@
-type TranslateFn = {
+export type TranslateFn = {
   (key: string, values?: Record<string, string | number | Date>): string;
   has: (key: string) => boolean;
 };
 
 function cleanOpportunitySubject(raw: string): string {
   const value = raw.trim();
+  // Preserve project names and locations separated by dashes.
+  if (!value.includes(': ')) return value;
   // Legacy deterministic titles: "Category: English role — Project name"
   const dashSplit = value.split(/\s+[—–-]\s+/);
   if (dashSplit.length >= 2) {

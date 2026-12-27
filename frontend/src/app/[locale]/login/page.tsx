@@ -1,5 +1,7 @@
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { FormField } from '@/components/FormField';
+import { GoogleSignIn } from '@/components/GoogleSignIn';
+import { getGoogleClientId } from '@/lib/server/auth';
 import { PasswordField } from '@/components/PasswordField';
 import { safePostAuthPath } from '@blinkera/contracts/auth';
 import { Link } from '@/i18n/navigation';
@@ -81,6 +83,7 @@ export default async function LoginPage({
           </Link>
         </div>
       </form>
+      {getGoogleClientId() ? <GoogleSignIn locale={locale} nextPath={nextPath} /> : null}
       {isPlatformStaff ? (
         <p className="muted">
           {t('opsPublicHint')}{' '}
@@ -88,8 +91,8 @@ export default async function LoginPage({
         </p>
       ) : (
         <p className="muted">
-          {t('opsCeoHint')}{' '}
-          <Link href="/platform" className="text-link">{t('ceoOpsLink')}</Link>
+          {locale === 'ar' ? 'ليس لديك حساب؟' : 'New to Blinkera?'}{' '}
+          <Link href="/join" className="text-link">{tCommon('createAccount')}</Link>
         </p>
       )}
     </AuthShell>

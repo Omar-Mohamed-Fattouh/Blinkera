@@ -62,6 +62,10 @@ export default async function NewOrganizationPage({
     throw new Error('Platform owner redirected to command center.');
   }
 
+  if (preferredKind === 'provider' && !platform) {
+    await redirectLocalized('/provider-start');
+  }
+
   const identity = await readDashboardIdentity();
   if (!identity) {
     await redirectLocalized('/login');

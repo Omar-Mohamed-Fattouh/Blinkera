@@ -121,7 +121,7 @@ export default async function FinanceWorkspacePage({
   const sample = calculateProgressiveCommission('500000.00', DEMO_PROGRESSIVE_EGP_TIERS, 'EGP');
   const activeBuyerFee =
     pricingRules.status === 'ok'
-      ? pricingRules.rows.find((row) => row.purpose === 'BUYER_SERVICE_FEE' && row.active)
+      ? pricingRules.rows.find((row) => row.purpose === 'BUYER_SERVICE_FEE' && row.active && !row.code.startsWith('buyer_service_fee_currency_'))
       : null;
 
   const readinessRaw =
@@ -288,6 +288,16 @@ export default async function FinanceWorkspacePage({
               )}
 
               <form action={upsertBuyerServiceFeeRuleAction} className="space-y-3">
+                <div className="field !m-0">
+                  <label htmlFor="buyerFeeScope" className="text-xs font-semibold text-slate-600">Applies to</label>
+                  <select id="buyerFeeScope" name="scope" defaultValue="default">
+                    <option value="default">Default rule for all currencies</option>
+                    <option value="currency">Only budgets in the currency below</option>
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Percentage fees are charged in the budget currency. Minimum and maximum fees apply only to budgets in the rule currency.
+                  </p>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="field !m-0">
                     <label htmlFor="buyerFeeCurrency" className="text-xs font-semibold text-slate-600">Currency</label>

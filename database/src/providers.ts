@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
@@ -29,7 +29,8 @@ import {
   providerProfileCapabilities,
   providerProfileCategories,
   providerProfiles,
-  providerTypes
+  providerTypes,
+  providerEcosystemState
 } from './schema';
 
 type Database<
@@ -186,6 +187,11 @@ export async function saveProviderProfile<
   if (!membership) {
     return { status: 'forbidden' as const };
   }
+  const [legacyState] = await db.select().from(providerEcosystemState)
+    .where(eq(providerEcosystemState.organizationId, input.organizationId)).limit(1);
+  if (legacyState?.accountStatus === 'suspended') {
+    return { status: 'forbidden' as const };
+  }
 
   const providerTypeSlug = input.providerTypeSlug?.trim() || null;
   if (providerTypeSlug) {
@@ -336,6 +342,11 @@ export async function transitionProviderProfile<
     return { status: 'forbidden' as const };
   }
   const nextStatus = input.nextStatus;
+  if (nextStatus === 'listed') {
+    const [state] = await db.select().from(providerEcosystemState)
+      .where(eq(providerEcosystemState.organizationId, input.organizationId)).limit(1);
+    if (state && state.accountStatus !== 'active') return { status: 'forbidden' as const };
+  }
   if (!isProviderProfileStatus(nextStatus)) {
     return { status: 'invalid_transition' as const };
   }
@@ -481,16 +492,39 @@ export async function listListedProviderProfiles<
     })
     .from(providerProfiles)
     .innerJoin(organization, eq(organization.id, providerProfiles.organizationId))
-    .where(eq(providerProfiles.status, 'listed'))
+    .where(and(
+      eq(providerProfiles.status, 'listed'),
+      sql`not exists (select 1 from ${providerEcosystemState} where ${providerEcosystemState.organizationId} = ${providerProfiles.organizationId} and ${providerEcosystemState.accountStatus} <> 'active')`
+    ))
     .orderBy(asc(organization.name))
     .limit(input.limit);
   const details = await profileDetails(db, rows.map((row) => row.organizationId));
-
-  return rows.map((row) => ({
-    ...row,
-    categories: details.categoriesByOrganization.get(row.organizationId) ?? [],
-    capabilities: details.capabilitiesByOrganization.get(row.organizationId) ?? []
-  }));
+  const { createProviderBundleLoader, projectPublicProvider, isFieldPublic } = await import('./provider-eco-core');
+  const { asList, asText } = await import('@blinkera/domain/provider-ecosystem');
+  const result = [];
+  const loadBundle = createProviderBundleLoader(db as unknown as import('./provider-eco-core').EcoDb, rows.map((row) => row.organizationId));
+  for (const row of rows) {
+    const bundle = await loadBundle(row.organizationId);
+    const projected = projectPublicProvider(bundle);
+    const identity = bundle.records.identity[0]!;
+    const publicCapabilities = new Set(projected.records.capabilities.map((c) => asText(c.data.title)));
+    result.push({
+      ...row,
+      name: projected.name,
+      summary: asText(projected.records.overview[0]?.data.summary),
+      serviceArea: isFieldPublic('identity', identity, 'serviceArea') ? asText(identity.data.serviceArea) : '',
+      providerTypeSlug: isFieldPublic('identity', identity, 'providerTypeSlug') ? row.providerTypeSlug : null,
+      verificationStatus: projected.verified ? 'verified' : row.verificationStatus === 'verified' ? 'unverified' : row.verificationStatus,
+      categories: projected.records.specializations[0]
+        ? [...new Set([
+            ...asList(projected.records.specializations[0].data.primaryCategories),
+            ...asList(projected.records.specializations[0].data.secondaryCategories)
+          ])]
+        : [],
+      capabilities: (details.capabilitiesByOrganization.get(row.organizationId) ?? []).filter((c) => publicCapabilities.has(c))
+    });
+  }
+  return result;
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   canPublishOpportunity,
   evaluateProviderEligibility,
   isOpportunityStatus,
+  mayHaveRelatedCategory,
   type OpportunityStatus
 } from '@blinkera/domain/opportunities';
 import {
@@ -243,9 +244,7 @@ export async function prepareOpportunityFromProject<
     const publicBrief = (input.publicBrief?.trim() || buildOpportunityPublicBrief({
       projectName: title,
       objective: requirement?.description || project.objective,
-      budget: project.budget,
-      deadline: project.deadline,
-      analysisSummary: requirement?.reason || analysis?.analysis.summary || null
+      deadline: project.deadline
     })).slice(0, 2000);
 
     const [created] = await transaction.insert(opportunities).values({
@@ -360,11 +359,38 @@ export async function publishOpportunity<
       ));
 
     const matches: Array<{ providerOrganizationId: string; eligibilityReason: string }> = [];
+    const categoriesByProvider = new Map<string, string[]>();
+    const allCategories = await transaction
+      .select({
+        organizationId: providerProfileCategories.organizationId,
+        categorySlug: providerProfileCategories.categorySlug
+      })
+      .from(providerProfileCategories)
+      .innerJoin(providerProfiles, eq(providerProfiles.organizationId, providerProfileCategories.organizationId))
+      .where(eq(providerProfiles.status, 'listed'));
+    for (const row of allCategories) {
+      const list = categoriesByProvider.get(row.organizationId) ?? [];
+      list.push(row.categorySlug);
+      categoriesByProvider.set(row.organizationId, list);
+    }
+    const { createProviderBundleLoader } = await import('./provider-eco-core');
+    const loadBundle = createProviderBundleLoader(
+      transaction as unknown as import('./provider-eco-core').EcoDb,
+      candidates.filter((candidate) => {
+        const categories = categoriesByProvider.get(candidate.organizationId) ?? [];
+        return evaluateProviderEligibility({
+          providerOrganizationId: candidate.organizationId,
+          customerOrganizationId: project.organizationId,
+          profileStatus: candidate.status,
+          categorySlugs: categories,
+          opportunityCategorySlug: opportunity.categorySlug
+        }).eligible || mayHaveRelatedCategory(categories, opportunity.categorySlug);
+      }).map((candidate) => candidate.organizationId)
+    );
+    let matchingOpportunity: Awaited<ReturnType<typeof import('./provider-eco-commercial').loadOpportunity>> | undefined;
+    let matchHistory: Awaited<ReturnType<typeof import('./provider-eco-commercial').createMatchHistoryWriter>> | undefined;
     for (const candidate of candidates) {
-      const categoryRows = await transaction
-        .select({ categorySlug: providerProfileCategories.categorySlug })
-        .from(providerProfileCategories)
-        .where(eq(providerProfileCategories.organizationId, candidate.organizationId));
+      const categoryRows = (categoriesByProvider.get(candidate.organizationId) ?? []).map((categorySlug) => ({ categorySlug }));
       const eligibility = evaluateProviderEligibility({
         providerOrganizationId: candidate.organizationId,
         customerOrganizationId: project.organizationId,
@@ -372,13 +398,33 @@ export async function publishOpportunity<
         categorySlugs: categoryRows.map((row) => row.categorySlug),
         opportunityCategorySlug: opportunity.categorySlug
       });
-      if (eligibility.eligible) {
-        matches.push({
-          providerOrganizationId: candidate.organizationId,
-          eligibilityReason: eligibility.reason
-        });
+      const relatedCandidate = !eligibility.eligible && candidate.status === 'listed' &&
+        candidate.organizationId !== project.organizationId &&
+        mayHaveRelatedCategory(categoryRows.map((row) => row.categorySlug), opportunity.categorySlug);
+      if (eligibility.eligible || relatedCandidate) {
+        const commercial = await import('./provider-eco-commercial');
+        const ecoTx = transaction as unknown as import('./provider-eco-core').EcoDb;
+        const bundle = await loadBundle(candidate.organizationId);
+        matchingOpportunity ??= await commercial.loadOpportunity(ecoTx, opportunity.id);
+        const row = matchingOpportunity;
+        const matchOpportunity = commercial.toMatchOpportunity(row);
+        if (relatedCandidate) {
+          const { relatedCategoryMatch } = await import('@blinkera/domain/provider-intelligence');
+          const { toIntelligence } = await import('./provider-eco-profile');
+          if (!relatedCategoryMatch(toIntelligence(bundle), matchOpportunity)) continue;
+        }
+        matchHistory ??= await commercial.createMatchHistoryWriter(ecoTx, matchOpportunity);
+        const result = matchHistory.record(bundle);
+        if (result.eligibility !== 'ineligible') {
+          matches.push({
+            providerOrganizationId: candidate.organizationId,
+            eligibilityReason: relatedCandidate ? result.explanation.en.slice(0, 240) : eligibility.reason
+          });
+        }
       }
     }
+
+    await matchHistory?.flush();
 
     if (matches.length > 0) {
       await transaction.insert(opportunityMatches).values(matches.map((match) => ({
@@ -393,23 +439,16 @@ export async function publishOpportunity<
         eventType: 'matched'
       });
 
-      for (const match of matches) {
-        const recipients = await transaction
-          .select({ userId: member.userId })
-          .from(member)
-          .where(eq(member.organizationId, match.providerOrganizationId));
-        if (recipients.length > 0) {
-          await transaction.insert(notifications).values(recipients.map((recipient) => ({
-            recipientUserId: recipient.userId,
-            organizationId: match.providerOrganizationId,
-            kind: 'opportunity_matched' as const,
-            title: 'New matched opportunity',
-            // Body stores the subject only; UI localizes the sentence via notification kind.
-            body: published.title,
-            href: `/opportunities/${published.id}`
-          })));
+      const { notifyMatchedProviders } = await import('./provider-eco-core');
+      await notifyMatchedProviders(
+        transaction as unknown as import('./provider-eco-core').EcoDb,
+        matches.map((match) => match.providerOrganizationId),
+        {
+          title: published.title,
+          href: `/provider/workspace/opportunities?id=${published.id}`,
+          actorUserId: input.userId
         }
-      }
+      );
     }
 
     const buyerRecipients = await transaction
@@ -608,6 +647,7 @@ export async function syncPublishedMatchesForProvider<
       id: opportunities.id,
       title: opportunities.title,
       categorySlug: opportunities.categorySlug,
+      publishedByUserId: opportunities.publishedByUserId,
       customerOrganizationId: projects.organizationId
     })
     .from(opportunities)
@@ -617,8 +657,34 @@ export async function syncPublishedMatchesForProvider<
       ne(projects.organizationId, input.providerOrganizationId)
     ));
 
-  const created: Array<{ opportunityId: string; title: string }> = [];
+  const created: Array<{ opportunityId: string; title: string; publishedByUserId: string | null }> = [];
+  const core = await import('./provider-eco-core');
+  const ecoDb = db as unknown as import('./provider-eco-core').EcoDb;
+  let bundle: import('./provider-eco-core').ProviderBundle | null = null;
+  const existingMatches = await db.select({ opportunityId: opportunityMatches.opportunityId })
+    .from(opportunityMatches)
+    .where(eq(opportunityMatches.providerOrganizationId, input.providerOrganizationId));
+  const existingIds = new Set(existingMatches.map((m) => m.opportunityId));
+
+  const candidateIds = published.filter((opportunity) =>
+    !existingIds.has(opportunity.id) && (
+      evaluateProviderEligibility({
+        providerOrganizationId: input.providerOrganizationId,
+        customerOrganizationId: opportunity.customerOrganizationId,
+        profileStatus: profile.status,
+        categorySlugs,
+        opportunityCategorySlug: opportunity.categorySlug
+      }).eligible || mayHaveRelatedCategory(categorySlugs, opportunity.categorySlug)
+    )
+  ).map((opportunity) => opportunity.id);
+  const commercialModule = candidateIds.length ? await import('./provider-eco-commercial') : null;
+  const opportunityRows = commercialModule ? await commercialModule.loadOpportunities(ecoDb, candidateIds) : null;
+  const historyBatch = commercialModule
+    ? await commercialModule.createProviderMatchHistoryBatch(ecoDb, input.providerOrganizationId, candidateIds)
+    : undefined;
+
   for (const opportunity of published) {
+    if (existingIds.has(opportunity.id)) continue;
     const eligibility = evaluateProviderEligibility({
       providerOrganizationId: input.providerOrganizationId,
       customerOrganizationId: opportunity.customerOrganizationId,
@@ -626,16 +692,33 @@ export async function syncPublishedMatchesForProvider<
       categorySlugs,
       opportunityCategorySlug: opportunity.categorySlug
     });
-    if (!eligibility.eligible) {
+    const relatedCandidate = !eligibility.eligible && profile.status === 'listed' &&
+      input.providerOrganizationId !== opportunity.customerOrganizationId &&
+      mayHaveRelatedCategory(categorySlugs, opportunity.categorySlug);
+    if (!eligibility.eligible && !relatedCandidate) {
       continue;
     }
+
+    const commercial = await import('./provider-eco-commercial');
+    bundle ??= await core.loadProviderBundle(ecoDb, input.providerOrganizationId);
+    if (bundle.state.accountStatus !== 'active') continue;
+    const row = opportunityRows?.get(opportunity.id) ?? await commercial.loadOpportunity(ecoDb, opportunity.id);
+    if (row.requirements?.proposalDeadline && row.requirements.proposalDeadline.getTime() < Date.now()) continue;
+    const matchOpportunity = commercial.toMatchOpportunity(row);
+    if (relatedCandidate) {
+      const { relatedCategoryMatch } = await import('@blinkera/domain/provider-intelligence');
+      const { toIntelligence } = await import('./provider-eco-profile');
+      if (!relatedCategoryMatch(toIntelligence(bundle), matchOpportunity)) continue;
+    }
+    const result = await commercial.persistMatch(ecoDb, bundle, matchOpportunity, undefined, historyBatch);
+    if (result.eligibility === 'ineligible') continue;
 
     const inserted = await db
       .insert(opportunityMatches)
       .values({
         opportunityId: opportunity.id,
         providerOrganizationId: input.providerOrganizationId,
-        eligibilityReason: eligibility.reason,
+        eligibilityReason: relatedCandidate ? result.explanation.en.slice(0, 240) : eligibility.reason,
         status: 'eligible'
       })
       .onConflictDoNothing({
@@ -644,26 +727,23 @@ export async function syncPublishedMatchesForProvider<
       .returning({ id: opportunityMatches.id });
 
     if (inserted.length > 0) {
-      created.push({ opportunityId: opportunity.id, title: opportunity.title });
+      created.push({ opportunityId: opportunity.id, title: opportunity.title, publishedByUserId: opportunity.publishedByUserId });
     }
   }
 
-  if (created.length > 0) {
-    const recipients = await db
-      .select({ userId: member.userId })
-      .from(member)
-      .where(eq(member.organizationId, input.providerOrganizationId));
-    if (recipients.length > 0) {
-      await db.insert(notifications).values(created.flatMap((match) => recipients.map((recipient) => ({
-        recipientUserId: recipient.userId,
-        organizationId: input.providerOrganizationId,
-        kind: 'opportunity_matched' as const,
-        title: 'New matched opportunity',
-        // Body stores the subject only; UI localizes the sentence via notification kind.
-        body: match.title,
-        href: `/opportunities/${match.opportunityId}`
-      }))));
-    }
+  if (commercialModule && historyBatch) await commercialModule.flushMatchHistoryBatch(ecoDb, historyBatch);
+
+  for (const match of created) {
+    await core.notifyOrg(ecoDb, {
+      organizationId: input.providerOrganizationId,
+      category: 'opportunities',
+      title: 'New matched opportunity',
+      body: match.title,
+      href: `/provider/workspace/opportunities?id=${match.opportunityId}`,
+      // The provider may trigger synchronization by opening or publishing their profile.
+      // Attribute the notification to the publisher so the provider still receives it.
+      actorUserId: match.publishedByUserId
+    });
   }
 
   return { status: 'ok' as const, matchCount: created.length };
@@ -713,7 +793,15 @@ export async function listMatchedOpportunitiesForProvider<
     .orderBy(desc(opportunities.publishedAt))
     .limit(input.limit);
 
-  return { status: 'ok' as const, rows };
+  const { sanitizeOpportunityText } = await import('@blinkera/domain/provider-commercial');
+  return {
+    status: 'ok' as const,
+    rows: rows.filter((row) => row.matchStatus !== 'withdrawn').map((row) => ({
+      ...row,
+      title: sanitizeOpportunityText(row.title),
+      publicBrief: sanitizeOpportunityText(row.publicBrief, { hideBudget: true })
+    }))
+  };
 }
 
 export async function getMatchedOpportunityForProvider<
@@ -756,11 +844,19 @@ export async function getMatchedOpportunityForProvider<
     ))
     .limit(1);
 
-  if (!row) {
+  if (!row || row.matchStatus === 'withdrawn') {
     return { status: 'not_found' as const };
   }
 
-  return { status: 'ok' as const, opportunity: row };
+  const { sanitizeOpportunityText } = await import('@blinkera/domain/provider-commercial');
+  return {
+    status: 'ok' as const,
+    opportunity: {
+      ...row,
+      title: sanitizeOpportunityText(row.title),
+      publicBrief: sanitizeOpportunityText(row.publicBrief, { hideBudget: true })
+    }
+  };
 }
 
 export async function listProjectsWithoutOpportunity<

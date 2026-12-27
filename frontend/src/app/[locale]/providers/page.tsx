@@ -9,6 +9,7 @@ import { categoryLabel } from '@/lib/i18n/marketplace-labels';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -48,7 +49,7 @@ export default async function ProvidersPage({
   return (
     <AuthShell area="marketing" title={t('directoryTitle')} lede={t('directoryLede')}>
       <FormMessage error={query.error} />
-      {unavailable ? <p className="error" role="alert">{t('directoryUnavailable')}</p> : null}
+      {unavailable ? <ToastMessage kind="error">{t('directoryUnavailable')}</ToastMessage> : null}
       {providers.length === 0 ? (
         <p className="notice">{t('directoryEmpty')}</p>
       ) : (
@@ -56,7 +57,7 @@ export default async function ProvidersPage({
           {providers.map((provider) => (
             <li key={provider.slug}>
               <strong>
-                <Link href={`/providers/${provider.slug}`} className="text-link">{provider.name}</Link>
+                <Link href={`/providers/${provider.slug}`} className="text-link">{provider.name || (locale === 'ar' ? 'ملف المورد' : 'Provider profile')}</Link>
               </strong>
               <span className="muted"> · {provider.serviceArea}</span>
               {provider.providerTypeSlug ? (

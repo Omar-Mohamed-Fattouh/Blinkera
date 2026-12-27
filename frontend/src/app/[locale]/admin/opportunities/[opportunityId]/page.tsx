@@ -25,6 +25,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { getOpsOpportunityViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { requirePlatformWorkspace } from '@/lib/server/workspace-guard';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -196,7 +197,7 @@ export default async function AdminOpportunityDetailPage({
         organizationName={identity.organizationName}
         unreadNotificationCount={identity.unreadNotificationCount}
       >
-        <p className="error" role="alert">{tOpp('connectionHint')}</p>
+        <ToastMessage kind="error">{tOpp('connectionHint')}</ToastMessage>
       </DashboardShell>
     );
   }

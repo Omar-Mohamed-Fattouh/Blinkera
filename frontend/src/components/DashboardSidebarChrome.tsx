@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline';
-import { useTranslations } from 'next-intl';
+import { ArrowPathIcon, Bars3Icon, BellIcon, ChatBubbleLeftRightIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { useLocale, useTranslations } from 'next-intl';
 import { DashboardNav, type DashboardNavItem } from '@/components/DashboardNav';
+import { Link } from '@/i18n/navigation';
+import { REFRESH_EVENT } from '@/components/MobileExperience';
 
 export function DashboardSidebarChrome({
   brand,
@@ -19,6 +21,7 @@ export function DashboardSidebarChrome({
   children: React.ReactNode;
 }) {
   const t = useTranslations('Common');
+  const ar = useLocale() === 'ar';
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const panelId = useId();
@@ -89,6 +92,29 @@ export function DashboardSidebarChrome({
             <Bars3Icon className="dash-sidebar-open-icon" aria-hidden />
           </button>
           <div className="lg:hidden min-w-0">{brand}</div>
+          {!topbarTools ? (
+            <div className="dash-mobile-tools lg:hidden">
+              {items.filter((item) => item.type !== 'section').filter((item) => 'href' in item && (item.href === '/messages' || item.href === '/notifications')).map((item) => {
+                if (!('href' in item)) return null;
+                const Icon = item.href === '/messages' ? ChatBubbleLeftRightIcon : BellIcon;
+                return (
+                  <Link key={item.href} href={item.href} className="dash-mobile-tool" aria-label={item.badge ? `${item.label} (${item.badge})` : item.label} title={item.label}>
+                    <Icon aria-hidden="true" />
+                    {item.badge ? <span className="dash-mobile-badge">{item.badge > 99 ? '99+' : item.badge}</span> : null}
+                  </Link>
+                );
+              })}
+              <button
+                type="button"
+                className="dash-mobile-tool"
+                aria-label={ar ? 'تحديث الصفحة' : 'Refresh page'}
+                title={ar ? 'تحديث الصفحة' : 'Refresh page'}
+                onClick={() => window.dispatchEvent(new Event(REFRESH_EVENT))}
+              >
+                <ArrowPathIcon aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
           {topbarTools}
         </header>
         {children}

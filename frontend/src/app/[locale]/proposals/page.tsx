@@ -11,6 +11,7 @@ import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { listProposalsViaMarketplaceApi } from '@/lib/server/marketplace-api';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -43,7 +44,6 @@ export default async function ProposalsPage({
 
   let forbidden = false;
   let unavailable = false;
-  let listSource: 'nest' | 'bff' = 'bff';
   let rows: Array<{
     id: string;
     status: string;
@@ -55,7 +55,6 @@ export default async function ProposalsPage({
   try {
     const apiResult = await listProposalsViaMarketplaceApi({ limit: 50 });
     if (apiResult.status === 'ok') {
-      listSource = 'nest';
       rows = apiResult.rows.map((row) => ({
         id: row.id,
         status: row.status,
@@ -94,13 +93,14 @@ export default async function ProposalsPage({
       unreadNotificationCount={identity.unreadNotificationCount}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      {!unavailable && !forbidden && listSource === 'nest' ? (
-        <p className="muted" role="status">{t('loadedViaApi')}</p>
-      ) : !unavailable && !forbidden ? (
-        <p className="muted" role="status">{t('loadedViaBff')}</p>
-      ) : null}
-      {unavailable ? <p className="error" role="alert">{t('listUnavailable')}</p> : null}
-      {forbidden ? <p className="error" role="alert">{t('listForbidden')}</p> : null}
+      <p className="mb-4">
+        <Link className="button ghost" href="/provider-deals">
+          {locale === 'ar' ? 'العروض والصفقات' : 'Proposals and deals'}
+        </Link>
+      </p>
+
+      {unavailable ? <ToastMessage kind="error">{t('listUnavailable')}</ToastMessage> : null}
+      {forbidden ? <ToastMessage kind="error">{t('listForbidden')}</ToastMessage> : null}
       {!forbidden && rows.length === 0 ? <p className="notice">{t('empty')}</p> : null}
       {rows.length > 0 ? (
         <ul className="ops-card-list">

@@ -27,11 +27,8 @@ export default async function ForBuyersPage({
 
   return (
     <MarketingShell
-      eyebrow={t('buyersEyebrow')}
       title={t('buyersTitle')}
       lede={t('buyersLede')}
-      imageSrc="/images/factory.jpg"
-      imageAlt={t('buyersImageAlt')}
       actions={
         <>
           <Link href="/join?intent=customer" className="button primary">

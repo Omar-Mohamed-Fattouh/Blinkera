@@ -32,7 +32,9 @@ import {
   proposalShortlists,
   proposalVersions,
   providerProfileCategories,
-  providerProfiles
+  providerProfiles,
+  providerEcosystemState,
+  providerProposalDetails
 } from './schema';
 
 type Database<
@@ -158,6 +160,17 @@ export async function upsertProposalDraft<
         eq(proposals.providerOrganizationId, input.organizationId)
       ))
       .limit(1);
+
+    const [accountState] = await transaction.select().from(providerEcosystemState)
+      .where(eq(providerEcosystemState.organizationId, input.organizationId)).limit(1);
+    if (accountState && accountState.accountStatus !== 'active') {
+      return { status: 'forbidden' as const };
+    }
+    if (existing) {
+      const [structured] = await transaction.select({ id: providerProposalDetails.proposalId })
+        .from(providerProposalDetails).where(eq(providerProposalDetails.proposalId, existing.id)).limit(1);
+      if (structured) return { status: 'invalid_transition' as const };
+    }
 
     if (!existing) {
       const [created] = await transaction.insert(proposals).values({
@@ -292,6 +305,35 @@ export async function submitProposal<
       .limit(1);
     if (!match) {
       return { status: 'not_authorized' as const };
+    }
+
+    const [accountState] = await transaction.select().from(providerEcosystemState)
+      .where(eq(providerEcosystemState.organizationId, input.organizationId)).limit(1);
+    if (accountState && accountState.accountStatus !== 'active') {
+      return { status: 'forbidden' as const };
+    }
+    const [structured] = await transaction.select({ id: providerProposalDetails.proposalId })
+      .from(providerProposalDetails).where(eq(providerProposalDetails.proposalId, proposal.id)).limit(1);
+    if (structured) return { status: 'invalid_transition' as const };
+    {
+      const commercial = await import('./provider-eco-commercial');
+      const core = await import('./provider-eco-core');
+      const ecoTransaction = transaction as unknown as import('./provider-eco-core').EcoDb;
+      const row = await commercial.loadOpportunity(ecoTransaction, proposal.opportunityId);
+      if (row.requirements?.proposalDeadline && row.requirements.proposalDeadline.getTime() < Date.now()) {
+        return { status: 'not_authorized' as const };
+      }
+      if (row.requirements) {
+        const bundle = await core.loadProviderBundle(ecoTransaction, input.organizationId);
+        const result = await commercial.persistMatch(ecoTransaction, bundle, commercial.toMatchOpportunity(row));
+        if (result.eligibility === 'ineligible') return { status: 'not_authorized' as const };
+      }
+      try {
+        await commercial.assertProviderFees(ecoTransaction, input.organizationId, proposal.opportunityId, row.opportunity.categorySlug, 'proposal');
+      } catch (error) {
+        if (error instanceof core.ProviderEcoError) return { status: 'not_authorized' as const };
+        throw error;
+      }
     }
 
     const now = new Date();
@@ -486,9 +528,12 @@ export async function getProviderProposal<
     ? categoryRows.some((row) => row.categorySlug === proposal.opportunityCategorySlug)
     : null;
 
+  const { sanitizeOpportunityText } = await import('@blinkera/domain/provider-commercial');
   return {
     status: 'ok' as const,
     ...proposal,
+    opportunityTitle: sanitizeOpportunityText(proposal.opportunityTitle),
+    opportunityPublicBrief: sanitizeOpportunityText(proposal.opportunityPublicBrief, { hideBudget: true }),
     versions,
     providerHasType: Boolean(providerProfile?.providerTypeSlug),
     categoryFit

@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { MarketingShell } from '@/components/MarketingShell';
 import { Link } from '@/i18n/navigation';
+import { readProviderEntry } from '@/lib/server/provider-entry';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,13 @@ export default async function ForProvidersPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Marketing');
+  const providerEntry = await readProviderEntry();
+  const providerHref = providerEntry?.href ?? '/join?intent=provider';
+  const providerCta = providerEntry
+    ? providerEntry.exists
+      ? (locale === 'ar' ? 'فتح مساحة عمل المورد' : 'Open provider workspace')
+      : (locale === 'ar' ? 'التسجيل كمورد' : 'Register as a provider')
+    : t('providersCta');
 
   const features = [
     { title: t('providersFeature1Title'), body: t('providersFeature1Body') },
@@ -27,15 +35,12 @@ export default async function ForProvidersPage({
 
   return (
     <MarketingShell
-      eyebrow={t('providersEyebrow')}
       title={t('providersTitle')}
       lede={t('providersLede')}
-      imageSrc="/images/engineering.jpg"
-      imageAlt={t('providersImageAlt')}
       actions={
         <>
-          <Link href="/join?intent=provider" className="button primary">
-            {t('providersCta')}
+          <Link href={providerHref} className="button primary">
+            {providerCta}
           </Link>
           <Link href="/how-it-works" className="button ghost">
             {t('howTitle')}
@@ -91,8 +96,8 @@ export default async function ForProvidersPage({
           <p>{t('providersCtaLede')}</p>
         </div>
         <div className="marketing-actions">
-          <Link href="/join?intent=provider" className="button primary">
-            {t('providersCta')}
+          <Link href={providerHref} className="button primary">
+            {providerCta}
           </Link>
           <Link href="/providers" className="button ghost">
             {t('providersDirectoryCta')}

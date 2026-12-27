@@ -13,6 +13,7 @@ import { readDashboardIdentity } from '@/lib/server/dashboard';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readActiveOrganization } from '@/lib/server/organization-session';
+import { ToastMessage } from '@/components/ToastMessage';
 
 class NoCompanyYet extends Error {}
 
@@ -125,7 +126,7 @@ export default async function ClarificationsPage({
             </article>
           </section>
 
-          {unavailable ? <p className="error" role="alert">{t('unavailable')}</p> : null}
+          {unavailable ? <ToastMessage kind="error">{t('unavailable')}</ToastMessage> : null}
 
           {rows.length === 0 ? (
             <p className="notice">{t('empty')}</p>

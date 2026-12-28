@@ -12,6 +12,12 @@ This is the **only** project documentation file. All former markdown docs were m
 
 Historical links inside merged sections that still point at old paths like `SYSTEM_DESIGN.md` or `docs/...` refer to **sections in this same file** (see the table of contents below). Do not recreate those files.
 
+## Discovery language fixes (2026-12-28)
+
+- AI Discovery replies in Arabic when the customer writes in Arabic, including on an English page. A later short reply with no Latin letters stays Arabic if the conversation is already Arabic.
+- Voice dictation uses Egyptian Arabic when the page, conversation, draft, or browser language is Arabic, so Arabic speech is transcribed as Arabic.
+- Root Vitest resolves Next.js modules from the hoisted install, which GitHub Actions uses.
+
 ## Production quality improvements (2026-12-27)
 
 - Removed the mobile header refresh button and aligned a borderless three-line menu with the brand. Loading states use a centered money bag that fills with Blinkera green, with the top navigation progress line retained. Notifications keep their actions in three-dot menus.

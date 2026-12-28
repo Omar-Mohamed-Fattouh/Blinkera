@@ -429,7 +429,12 @@ export function DiscoveryChatHome({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = isAr ? 'ar-EG' : 'en-US';
+    const arabicConversation = isAr
+      || document.documentElement.lang.toLowerCase().startsWith('ar')
+      || /[\u0600-\u06FF]/.test(text)
+      || messages.some((message) => /[\u0600-\u06FF]/.test(message.content))
+      || (typeof navigator !== 'undefined' && [navigator.language, ...(navigator.languages ?? [])].some((lang) => lang?.toLowerCase().startsWith('ar')));
+    rec.lang = arabicConversation ? 'ar-EG' : 'en-US';
     rec.interimResults = false;
     rec.continuous = false;
     rec.onresult = (event) => {

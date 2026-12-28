@@ -35,6 +35,24 @@ export type DiscoveryChatHistoryItem = {
   content: string;
 };
 
+const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
+const LATIN_SCRIPT = /[A-Za-z]/;
+
+/** Reply in Arabic when the customer writes Arabic, even if the page locale is English. */
+export function resolveDiscoveryReplyLocale(
+  sessionLocale: string,
+  latestUserMessage: string,
+  messages: DiscoveryChatHistoryItem[] = []
+): 'en' | 'ar' {
+  if (ARABIC_SCRIPT.test(latestUserMessage)) return 'ar';
+  const conversationHasArabic = messages.some(
+    (message) => message.role === 'user' && ARABIC_SCRIPT.test(message.content)
+  );
+  if (conversationHasArabic && !LATIN_SCRIPT.test(latestUserMessage)) return 'ar';
+  if (LATIN_SCRIPT.test(latestUserMessage) && sessionLocale !== 'ar') return 'en';
+  return sessionLocale === 'ar' ? 'ar' : 'en';
+}
+
 export type RunConversationalDiscoveryInput = {
   locale: 'en' | 'ar' | string;
   currentBrief: LiveBusinessBrief;
@@ -379,7 +397,7 @@ export async function runConversationalDiscoveryTurn(
   const started = Date.now();
   const prompt = getPrompt('business-discovery.chat.v3');
   const promptVersion = promptVersionLabel('business-discovery.chat.v3');
-  const locale = input.locale === 'ar' ? 'ar' : 'en';
+  const locale = resolveDiscoveryReplyLocale(input.locale, input.latestUserMessage, input.messages);
 
   // Step 1: Sanitize untrusted document text (prompt-injection defense) before extraction or LLM.
   const sanitizedAttachment = input.attachmentContext?.extractedText
@@ -509,9 +527,10 @@ export async function runConversationalDiscoveryTurn(
     const live = await generateLiveJson({
       env: chatEnv,
       temperature: prompt.modelHints.temperature,
-      system: prompt.systemInstructions.join(' '),
+      system: `${prompt.systemInstructions.join(' ')} Write reply, followUpChips, whyItMatters, and consultantAdvice in ${locale === 'ar' ? 'Arabic' : 'English'} only.`,
       user: JSON.stringify({
         locale,
+        replyLanguage: locale === 'ar' ? 'Arabic' : 'English',
         latestUserMessage: preparedMessage.text,
         messageMetadata: preparedMessage.wasCondensed
           ? { originalLength: preparedMessage.originalLength, condensed: true }
@@ -723,6 +742,10 @@ export async function runConversationalDiscoveryTurn(
       ? { ...baseQuestionContext, whyItMatters: parsed.data.whyItMatters }
       : baseQuestionContext;
     const insights = generateBusinessInsights(nextBrief, nextMetrics, locale);
+    const liveReplyIsArabic = ARABIC_SCRIPT.test(parsed.data.reply);
+    const localizedFallback = locale === 'ar' && !liveReplyIsArabic
+      ? buildDeterministicFallback(null, null)
+      : null;
 
     const estimatedCostUsd = estimateUsdCost({
       model: live.model,
@@ -752,8 +775,8 @@ export async function runConversationalDiscoveryTurn(
       fallbackReason: null,
       aiError: null,
       promptVersion,
-      reply: parsed.data.reply,
-      followUpChips: parsed.data.followUpChips,
+      reply: localizedFallback?.reply ?? parsed.data.reply,
+      followUpChips: localizedFallback?.followUpChips ?? parsed.data.followUpChips,
       questionContext,
       insights,
       documentInjectionDetected: sanitizedAttachment?.injectionDetected ?? false,

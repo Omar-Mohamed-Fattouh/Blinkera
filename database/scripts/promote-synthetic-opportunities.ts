@@ -60,12 +60,9 @@ async function main() {
       organizationId: project.organizationId,
       projectId: project.id
     });
-    if (submit.status !== 'analyzed' && submit.status !== 'ok') {
-      // accept both analyzed and any success-shaped variant
-      if (submit.status !== 'analyzed') {
-        failures.push({ projectId: project.id, step: 'analyze', status: submit.status });
-        continue;
-      }
+    if (submit.status !== 'analyzed') {
+      failures.push({ projectId: project.id, step: 'analyze', status: submit.status });
+      continue;
     }
     analyzed += 1;
 

@@ -22,8 +22,8 @@ import {
   projectRequirements,
   user
 } from '../../src/schema';
-import { batch01Scenarios } from '../../../ai/scripts/evolution/batch-01-scenarios.ts';
-import { batch02Scenarios } from '../../../ai/scripts/evolution/batch-02-scenarios.ts';
+import { batch01Scenarios } from '../../../ai/scripts/evolution/batch-01-scenarios';
+import { batch02Scenarios } from '../../../ai/scripts/evolution/batch-02-scenarios';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '../../..');

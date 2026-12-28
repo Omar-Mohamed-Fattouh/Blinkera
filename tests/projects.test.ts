@@ -80,7 +80,10 @@ describe('project and provider profile rules', () => {
     });
     expect(analysis.summary).toMatch(/تحليل منظم/);
     expect(analysis.items[0]?.content).toMatch(/تم تأكيد عنوان المشروع/);
-    expect(analysis.suggestedRequirements[0]?.description).toMatch(/بلينكيرا/);
+    const description = analysis.suggestedRequirements[0]?.description ?? '';
+    expect(description).toMatch(/^احتياج لمشروع «/);
+    expect(description).toMatch(/مزودون في مجال/);
+    expect(description).not.toMatch(/providers who|Need for/);
   });
 
   it('extracts apparel needs and recommends manufacturing for provider matching', () => {

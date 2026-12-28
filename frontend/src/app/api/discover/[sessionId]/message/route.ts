@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { eq } from 'drizzle-orm';
+import { attachmentContentMatches, resolveDiscoveryUploadMime } from '@blinkera/domain/attachment-storage';
+import { aiDiscoveryDocuments } from '@blinkera/database/schema';
+import { readBoundedUploadRequest, removeStoredAttachment, UploadRequestTooLargeError } from '@/lib/server/upload-request';
 import { extractDocumentText } from '@blinkera/ai/multimodal';
 import { runAiWorkflow } from '@blinkera/ai/orchestrator';
 import type { AiUsageRecord } from '@blinkera/ai/usage';
@@ -22,26 +26,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
-const ALLOWED_MIME_PREFIXES = [
-  'text/',
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'application/pdf',
-  'application/json',
-  'application/xml',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument',
-  'application/vnd.ms-excel'
-];
-
-function isAllowedFile(file: File): boolean {
-  const mime = (file.type || '').toLowerCase();
-  if (ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix))) {
-    return true;
-  }
-  return /\.(txt|md|csv|json|xml|pdf|doc|docx|xls|xlsx|png|jpg|jpeg|webp)$/i.test(file.name);
-}
+const MAX_DISCOVERY_REQUEST_BYTES = MAX_ATTACHMENT_BYTES + 1024 * 1024;
 
 function toUsageInputs(entries: AiUsageRecord[]): AiUsageRecordInput[] {
   return entries.map((entry) => ({
@@ -104,8 +89,9 @@ export async function POST(
 
   try {
     const contentType = request.headers.get('content-type') || '';
+    const bounded = await readBoundedUploadRequest(request, MAX_DISCOVERY_REQUEST_BYTES);
     if (contentType.includes('multipart/form-data')) {
-      const formData = await request.formData();
+      const formData = await bounded.formData();
       const rawMessage = formData.get('message');
       messageText = typeof rawMessage === 'string' ? rawMessage.trim() : '';
       const rawFile = formData.get('file');
@@ -113,10 +99,13 @@ export async function POST(
         uploadedFile = rawFile;
       }
     } else {
-      const body = (await request.json()) as { message?: unknown };
+      const body = (await bounded.json()) as { message?: unknown };
       messageText = typeof body.message === 'string' ? body.message.trim() : '';
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof UploadRequestTooLargeError) {
+      return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
+    }
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }
 
@@ -134,32 +123,45 @@ export async function POST(
     if (uploadedFile.size > MAX_ATTACHMENT_BYTES) {
       return NextResponse.json({ error: 'Attachment exceeds the 10 MB limit.' }, { status: 400 });
     }
-    if (!isAllowedFile(uploadedFile)) {
+    const mimeType = resolveDiscoveryUploadMime(uploadedFile.name, uploadedFile.type);
+    if (!mimeType) {
       return NextResponse.json({ error: 'Unsupported attachment file type.' }, { status: 400 });
     }
-    try {
-      const bytes = new Uint8Array(await uploadedFile.arrayBuffer());
-      const safeName = uploadedFile.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 120) || 'attachment';
-      const storageKey = `discovery-docs/${sessionId}/${crypto.randomUUID()}-${safeName}`;
-      const store = createLocalAttachmentStore();
-      await store.put({
-        storageKey,
-        bytes,
-        mimeType: uploadedFile.type || 'application/octet-stream',
-        fileName: safeName
-      });
+    const bytes = new Uint8Array(await uploadedFile.arrayBuffer());
+    if (!attachmentContentMatches(bytes, mimeType)) {
+      return NextResponse.json(
+        { error: 'Attachment content does not match its file type.' },
+        { status: 400 }
+      );
+    }
 
+    const store = createLocalAttachmentStore();
+    const safeName = uploadedFile.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 120) || 'attachment';
+    const storageKey = `discovery-docs/${sessionId}/${crypto.randomUUID()}-${safeName}`;
+    let fileStored = false;
+    let documentStored = false;
+    try {
       const extraction = extractDocumentText({
         fileName: uploadedFile.name,
-        mimeType: uploadedFile.type || 'application/octet-stream',
+        mimeType,
         content: bytes
       });
+      const put = await store.put({
+        storageKey,
+        bytes,
+        mimeType,
+        fileName: safeName
+      });
+      if (put.status !== 'ok') {
+        return NextResponse.json({ error: 'Attachment could not be stored. Try again.' }, { status: 503 });
+      }
+      fileStored = true;
 
       const storedDoc = await uploadDiscoveryDocument(db, {
         userId: access.userId,
         sessionId,
         fileName: uploadedFile.name.slice(0, 260),
-        mimeType: (uploadedFile.type || 'application/octet-stream').slice(0, 120),
+        mimeType,
         storageRef: storageKey,
         extraction: {
           adapter: extraction.adapter,
@@ -167,16 +169,32 @@ export async function POST(
           reviewStatus: extraction.reviewStatus
         }
       });
-      if (storedDoc.status === 'ok') {
-        savedAttachmentId = storedDoc.documentId;
-        attachmentContext = {
-          attachmentId: storedDoc.documentId,
-          fileName: uploadedFile.name.slice(0, 260),
-          extractedText: extraction.extractedText
-        };
+      if (storedDoc.status !== 'ok') {
+        await removeStoredAttachment(store, storageKey);
+        fileStored = false;
+        return NextResponse.json({ error: 'Attachment could not be saved for this session.' }, { status: 403 });
       }
+      documentStored = true;
+      savedAttachmentId = storedDoc.documentId;
+      attachmentContext = {
+        attachmentId: storedDoc.documentId,
+        fileName: uploadedFile.name.slice(0, 260),
+        extractedText: extraction.extractedText
+      };
     } catch (error) {
       logServerError('discovery.attachment_upload_failed', 'customer', error);
+      if (fileStored && !documentStored) {
+        try {
+          const [existing] = await db
+            .select({ id: aiDiscoveryDocuments.id })
+            .from(aiDiscoveryDocuments)
+            .where(eq(aiDiscoveryDocuments.storageRef, storageKey))
+            .limit(1);
+          if (!existing) await removeStoredAttachment(store, storageKey);
+        } catch (checkError) {
+          logServerError('discovery.attachment_check_failed', 'customer', checkError);
+        }
+      }
       return NextResponse.json({ error: 'Attachment could not be processed. Try again.' }, { status: 500 });
     }
   }

@@ -1,4 +1,6 @@
+import { pageMetadata } from '@/lib/seo';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
+import { AuthLayout } from '@/components/AuthLayout';
 import { FormField } from '@/components/FormField';
 import { GoogleSignIn } from '@/components/GoogleSignIn';
 import { getGoogleClientId } from '@/lib/server/auth';
@@ -41,16 +43,13 @@ export default async function LoginPage({
   );
   const showLocalPrefill = isPlatformStaff && process.env.NODE_ENV !== 'production';
 
-  return (
-    <AuthShell
-      area={isPlatformStaff ? 'ops' : 'auth'}
-      title={isPlatformStaff ? t('opsSignInTitle') : t('signInTitle')}
-      lede={isPlatformStaff ? t('opsSignInLede') : t('signInLede')}
-    >
+  const content = (
+    <>
       <FormMessage error={query.error} notice={query.notice} />
       {showLocalPrefill ? (
         <p className="auth-notice">{t('opsLocalPrefillHint')}</p>
       ) : null}
+      {getGoogleClientId() ? <GoogleSignIn locale={locale} nextPath={nextPath} /> : null}
       <form action={signInAction} className="auth-form">
         {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
         <FormField
@@ -73,28 +72,34 @@ export default async function LoginPage({
           autoComplete="current-password"
           placeholder={t('passwordPlaceholder')}
           defaultValue={showLocalPrefill ? localOwnerPassword : undefined}
+          textToggle
+          labelAction={<Link className="auth-forgot" href="/account/password">{t('forgotPassword')}</Link>}
         />
         <div className="auth-actions auth-actions-stack">
           <button className="primary auth-submit" type="submit">
             {tCommon('signIn')}
           </button>
-          <Link className="text-link auth-forgot" href="/account/password">
-            {t('forgotPassword')}
-          </Link>
         </div>
       </form>
-      {getGoogleClientId() ? <GoogleSignIn locale={locale} nextPath={nextPath} /> : null}
       {isPlatformStaff ? (
         <p className="muted">
           {t('opsPublicHint')}{' '}
           <Link href="/" className="text-link">{t('opsPublicLink')}</Link>
         </p>
       ) : (
-        <p className="muted">
+        <p className="auth-switch">
           {locale === 'ar' ? 'ليس لديك حساب؟' : 'New to Blinkera?'}{' '}
-          <Link href="/join" className="text-link">{tCommon('createAccount')}</Link>
+          <Link href="/join">{tCommon('createAccount')}</Link>
         </p>
       )}
-    </AuthShell>
+    </>
+  );
+
+  return isPlatformStaff ? (
+    <AuthShell area="ops" title={t('opsSignInTitle')} lede={t('opsSignInLede')}>{content}</AuthShell>
+  ) : (
+    <AuthLayout variant="login" title={t('signInTitle')} lede={t('signInLede')}>{content}</AuthLayout>
   );
 }
+
+export const generateMetadata = pageMetadata('/login');

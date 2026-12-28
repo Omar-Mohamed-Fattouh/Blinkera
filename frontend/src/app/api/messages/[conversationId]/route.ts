@@ -1,14 +1,19 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { buildLocalAttachmentStorageKey } from '@blinkera/domain/attachment-storage';
+import { eq } from 'drizzle-orm';
+import { buildLocalAttachmentStorageKey, verifyMessageAttachment } from '@blinkera/domain/attachment-storage';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
   addMessageAttachment,
+  getConversationDetail,
   getMessagingThread,
   postConversationMessage
 } from '@blinkera/database/conversations';
+import { messageAttachments } from '@blinkera/database/schema';
 import { createLocalAttachmentStore } from '@/lib/server/local-attachment-store';
+import { logServerError } from '@/lib/server/logger';
+import { readBoundedUploadRequest, removeStoredAttachment, UploadRequestTooLargeError } from '@/lib/server/upload-request';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
 import { emitRealtimeEvent } from '@/lib/server/realtime-bus';
 
@@ -17,6 +22,8 @@ export const dynamic = 'force-dynamic';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_FILES_PER_MESSAGE = 6;
+const MAX_MULTIPART_BYTES = MAX_ATTACHMENT_BYTES * MAX_FILES_PER_MESSAGE + 1024 * 1024;
+const MAX_JSON_BYTES = 128 * 1024;
 
 const postJsonSchema = z.object({
   body: z.string().trim().min(1).max(4000),
@@ -99,7 +106,32 @@ export async function POST(
   const files: File[] = [];
 
   if (contentType.includes('multipart/form-data')) {
-    const formData = await request.formData();
+    const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
+    const conversation = await getConversationDetail(db, {
+      userId: access.userId,
+      conversationId,
+      organizationId: orgId
+    });
+    if (conversation.status === 'locked') {
+      return NextResponse.json(
+        { error: conversation.conversation.unlockReason ?? 'This conversation is locked.' },
+        { status: 423 }
+      );
+    }
+    if (conversation.status !== 'ok' || !conversation.canPost) {
+      return NextResponse.json({ error: 'Could not send message.' }, { status: 403 });
+    }
+
+    let formData: FormData;
+    try {
+      const bounded = await readBoundedUploadRequest(request, MAX_MULTIPART_BYTES);
+      formData = await bounded.formData();
+    } catch (error) {
+      if (error instanceof UploadRequestTooLargeError) {
+        return NextResponse.json({ error: 'The message upload is too large.' }, { status: 413 });
+      }
+      return NextResponse.json({ error: 'Invalid multipart body.' }, { status: 400 });
+    }
     bodyText = String(formData.get('body') ?? '').trim();
     visibility = formData.get('visibility') === 'internal' ? 'internal' : 'customer_visible';
     const rawReply = String(formData.get('replyToMessageId') ?? '').trim();
@@ -142,8 +174,12 @@ export async function POST(
   } else {
     let json: unknown;
     try {
-      json = await request.json();
-    } catch {
+      const bounded = await readBoundedUploadRequest(request, MAX_JSON_BYTES);
+      json = await bounded.json();
+    } catch (error) {
+      if (error instanceof UploadRequestTooLargeError) {
+        return NextResponse.json({ error: 'The message is too large.' }, { status: 413 });
+      }
       return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
     }
     const parsed = postJsonSchema.safeParse(json);
@@ -160,44 +196,124 @@ export async function POST(
     return NextResponse.json({ error: 'Message cannot be empty.' }, { status: 400 });
   }
 
+  const prepared: Array<{ fileName: string; mimeType: string; bytes: Uint8Array }> = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const verified = verifyMessageAttachment(bytes, file.type || 'application/octet-stream');
+    if (!verified.ok) {
+      return NextResponse.json(
+        { error: `File "${file.name}" has an unsupported type or its content does not match its type.` },
+        { status: 400 }
+      );
+    }
+    prepared.push({ fileName: file.name, mimeType: verified.mimeType, bytes });
+  }
+
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-  const posted = await postConversationMessage(db, {
-    userId: access.userId,
-    conversationId,
-    organizationId: orgId,
-    body: bodyText,
-    visibility,
-    replyToMessageId,
-    durationMs
-  });
+  const store = prepared.length > 0 ? createLocalAttachmentStore() : null;
+  const stored: Array<{ fileName: string; mimeType: string; sizeBytes: number; storageKey: string }> = [];
+  const cleanupAll = async () => {
+    if (!store) return;
+    for (const item of stored) {
+      await removeStoredAttachment(store, item.storageKey);
+    }
+  };
+
+  // Store validated files before creating the message so a storage failure sends nothing.
+  if (store) {
+    for (const item of prepared) {
+      const storageKey = buildLocalAttachmentStorageKey({
+        userId: access.userId,
+        fileName: item.fileName
+      });
+      try {
+        const saved = await store.put({
+          storageKey,
+          mimeType: item.mimeType,
+          bytes: item.bytes,
+          fileName: item.fileName
+        });
+        if (saved.status !== 'ok') {
+          throw new Error('Attachment storage rejected the file.');
+        }
+        stored.push({
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.bytes.byteLength,
+          storageKey
+        });
+      } catch (error) {
+        logServerError('message.attachment_store_failed', 'messages', error);
+        await cleanupAll();
+        return NextResponse.json(
+          { error: 'Attachments could not be stored. The message was not sent.' },
+          { status: 503 }
+        );
+      }
+    }
+  }
+
+  let posted: Awaited<ReturnType<typeof postConversationMessage>>;
+  try {
+    posted = await postConversationMessage(db, {
+      userId: access.userId,
+      conversationId,
+      organizationId: orgId,
+      body: bodyText,
+      visibility,
+      replyToMessageId,
+      durationMs
+    });
+  } catch (error) {
+    await cleanupAll();
+    throw error;
+  }
 
   if (posted.status === 'locked') {
+    await cleanupAll();
     return NextResponse.json({ error: posted.reason }, { status: 423 });
   }
   if (posted.status !== 'ok' || !posted.message) {
+    await cleanupAll();
     return NextResponse.json({ error: 'Could not send message.' }, { status: 403 });
   }
 
-  if (files.length > 0) {
-    const store = createLocalAttachmentStore();
-    for (const file of files) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const mimeType = (file.type || 'application/octet-stream').split(';')[0]!.trim();
-      const storageKey = buildLocalAttachmentStorageKey({
-        userId: access.userId,
-        fileName: file.name
-      });
-      const saved = await store.put({ storageKey, mimeType, bytes, fileName: file.name });
-      if (saved.status === 'ok') {
-        await addMessageAttachment(db, {
+  const failedAttachments: string[] = [];
+  if (store) {
+    for (const item of stored) {
+      let attached = false;
+      let uncertain = false;
+      try {
+        const result = await addMessageAttachment(db, {
           userId: access.userId,
           organizationId: orgId,
           messageId: posted.message.id,
-          fileName: file.name,
-          mimeType,
-          sizeBytes: bytes.byteLength,
-          storageKey
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.sizeBytes,
+          storageKey: item.storageKey
         });
+        attached = result.status === 'ok';
+      } catch (error) {
+        logServerError('message.attachment_record_failed', 'messages', error);
+        try {
+          const [existing] = await db
+            .select({ id: messageAttachments.id })
+            .from(messageAttachments)
+            .where(eq(messageAttachments.storageKey, item.storageKey))
+            .limit(1);
+          attached = Boolean(existing);
+        } catch (checkError) {
+          // Preserve the object if it cannot be determined whether the database references it.
+          uncertain = true;
+          logServerError('message.attachment_check_failed', 'messages', checkError);
+        }
+      }
+      if (!attached) {
+        failedAttachments.push(item.fileName);
+        if (!uncertain) {
+          await removeStoredAttachment(store, item.storageKey);
+        }
       }
     }
   }
@@ -209,6 +325,18 @@ export async function POST(
     organizationIds: posted.notifyOrgIds,
     messageId: posted.message.id
   });
+
+  if (failedAttachments.length > 0) {
+    return NextResponse.json(
+      {
+        error: 'The message was sent, but some attachments could not be saved. Check the conversation before sending again.',
+        partial: true,
+        messageId: posted.message.id,
+        failedAttachments
+      },
+      { status: 500 }
+    );
+  }
 
   const refreshed = await getMessagingThread(db, {
     userId: access.userId,

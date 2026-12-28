@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { headers } from 'next/headers';
 import { LockKeyhole } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -55,3 +56,5 @@ export default async function StartPage({
     </>
   );
 }
+
+export const generateMetadata = pageMetadata('/start');

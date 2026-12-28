@@ -1,3 +1,5 @@
+import { pageMetadata } from '@/lib/seo';
+import { invalidateRenderCache } from '@/lib/server/render-cache';
 import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -146,6 +148,8 @@ export default async function PlatformPage({
   } catch (error) {
     unstable_rethrow(error);
     logServerError('platform.activate_failed', 'ops', error);
+  } finally {
+    invalidateRenderCache();
   }
 
   const identity = await readDashboardIdentity();
@@ -330,3 +334,5 @@ export default async function PlatformPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/platform');

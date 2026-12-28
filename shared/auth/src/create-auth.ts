@@ -7,6 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { authSchema } from '@blinkera/database/schema';
 import { blinkeraOrgAc, blinkeraOrgRoles } from './organization-access';
 import { googleAuthPlugin } from './google-auth';
+import { createAuthRateLimiter, trustedAuthIpHeader } from './auth-rate-limit';
 import { recordVerificationDelivery } from './verification-delivery';
 import {
   authEmailPurposes,
@@ -65,6 +66,8 @@ export type BlinkeraAuthOptions<
   /** Public OAuth web client ID. Enables Google Identity Services sign-in when set. */
   googleClientId?: string | null;
   plugins?: BetterAuthPlugin[];
+  /** Central authentication limits are enabled by default. */
+  authRateLimitEnabled?: boolean;
 };
 
 function mapOtpTypeToPurpose(
@@ -102,6 +105,13 @@ export function createBlinkeraAuth<
     emailFrom: options.emailFrom
   };
 
+  const limiter = createAuthRateLimiter({
+    db: options.db,
+    secret: options.secret,
+    enabled: options.authRateLimitEnabled
+  });
+  const trustedIpHeader = trustedAuthIpHeader();
+
   return betterAuth({
     appName: 'Blinkera',
     baseURL: options.baseURL,
@@ -120,6 +130,7 @@ export function createBlinkeraAuth<
       resetPasswordTokenExpiresIn: 60 * 30,
       // Link-based reset kept as fallback path; primary UX is email OTP.
       sendResetPassword: async ({ user: accountUser, url }) => {
+        await limiter.checkEmailDelivery(accountUser.email, 'reset_password');
         await deliverAuthEmail(options.db, deliveryOptions, {
           recipient: accountUser.email,
           purpose: 'reset_password',
@@ -141,8 +152,19 @@ export function createBlinkeraAuth<
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24
     },
+    hooks: {
+      before: limiter.before
+    },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: trustedIpHeader ? [trustedIpHeader] : []
+      }
+    },
     rateLimit: {
       enabled: true,
+      customStorage: {
+        consume: limiter.consumeHttp
+      },
       window: 60,
       max: 60,
       customRules: {
@@ -163,6 +185,7 @@ export function createBlinkeraAuth<
         sendVerificationOTP: async ({ email, otp, type }) => {
           const purpose = mapOtpTypeToPurpose(type);
           try {
+            await limiter.checkEmailDelivery(email, purpose);
             const logo = loadBlinkeraLogoAttachment();
             const result = await deliverAuthEmail(options.db, deliveryOptions, {
               recipient: email,
@@ -199,6 +222,7 @@ export function createBlinkeraAuth<
         disableOrganizationDeletion: true,
         requireEmailVerificationOnInvitation: true,
         sendInvitationEmail: async (data) => {
+          await limiter.checkEmailDelivery(data.email, 'organization_invitation');
           await deliverAuthEmail(options.db, deliveryOptions, {
             recipient: data.email,
             purpose: 'organization_invitation',

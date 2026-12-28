@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowRightOnRectangleIcon,
   BuildingOffice2Icon,
@@ -10,7 +11,7 @@ import {
   UserCircleIcon,
   UserGroupIcon
 } from '@heroicons/react/24/outline';
-import { headers } from 'next/headers';
+import { readRequestSession } from '@/lib/server/organization-session';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { inviteRolesForOrganizationKind } from '@blinkera/contracts/auth';
 import { countUnreadNotifications } from '@blinkera/database/notifications';
@@ -71,10 +72,9 @@ export default async function AccountPage({
     throw new Error('Auth unconfigured.');
   }
 
-  const requestHeaders = await headers();
   let session: Awaited<ReturnType<ReturnType<typeof getAuth>['api']['getSession']>>;
   try {
-    session = await getAuth().api.getSession({ headers: requestHeaders });
+    session = await readRequestSession();
   } catch (error) {
     logServerError('account.session_unavailable', 'account', error);
     await redirectLocalized('/login');
@@ -96,12 +96,6 @@ export default async function AccountPage({
     organizations = await listUserOrganizations(database, { userId: session.user.id });
   } catch {
     organizationsUnavailable = true;
-  }
-
-  try {
-    unreadNotificationCount = await countUnreadNotifications(database, { userId: session.user.id });
-  } catch {
-    unreadNotificationCount = 0;
   }
 
   const activeOrganization = organizations.find((item) => item.id === session.session.activeOrganizationId) ?? null;
@@ -127,6 +121,13 @@ export default async function AccountPage({
       throw new Error('Redirecting to provider workspace.');
     }
   }
+  try {
+    unreadNotificationCount = await countUnreadNotifications(database, { userId: session.user.id });
+  } catch (error) {
+    logServerError('account.unread_count_failed', 'account', error);
+    unreadNotificationCount = 0;
+  }
+
   const canCreateOrg = session.user.emailVerified;
   const canInviteMembers = Boolean(
     activeOrganization && roleAllows(activeOrganization.role, 'member:invite')
@@ -190,7 +191,7 @@ export default async function AccountPage({
       <FormMessage error={query.error} notice={query.notice} />
 
       <ExecutiveHero
-        eyebrow={activeOrganization ? `${activeOrganization.name} · ${activeOrganization.role}` : 'Account & Workspaces'}
+        eyebrow={activeOrganization ? `${activeOrganization.name} · ${activeOrganization.role}` : (locale === 'ar' ? 'الحساب ومساحات العمل' : 'Account & Workspaces')}
         title={t('welcomeTitle', { name: firstName })}
         subtitle={t('ledeSeparated')}
         actions={
@@ -200,7 +201,7 @@ export default async function AccountPage({
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 border border-white/20 px-4 py-2 text-[13px] font-semibold text-white no-underline hover:bg-white/20 transition"
             >
               <UserCircleIcon className="h-4 w-4" />
-              <span>My profile</span>
+              <span>{t('navProfile')}</span>
             </Link>
             {canCreateOrg && platformOrgs.length > 0 ? (
               <Link
@@ -496,7 +497,7 @@ export default async function AccountPage({
             <UserCircleIcon className="h-5 w-5" />
           </span>
           <div>
-            <div className="text-sm font-bold text-slate-900">My profile</div>
+            <div className="text-sm font-bold text-slate-900">{t('navProfile')}</div>
             <div className="text-xs text-slate-500">Avatar, identity & contact</div>
           </div>
         </Link>
@@ -574,3 +575,5 @@ export default async function AccountPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account');

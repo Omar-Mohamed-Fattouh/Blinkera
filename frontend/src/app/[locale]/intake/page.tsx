@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import RequirementStudio from '@/components/RequirementStudio';
@@ -37,3 +38,5 @@ export default async function IntakePage({
     </>
   );
 }
+
+export const generateMetadata = pageMetadata('/intake');

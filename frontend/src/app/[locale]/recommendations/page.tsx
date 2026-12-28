@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getCategorySourcingRole } from '@blinkera/domain/categories';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
@@ -286,3 +287,5 @@ export default async function RecommendationsPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/recommendations');

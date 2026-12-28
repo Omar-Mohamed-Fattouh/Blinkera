@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowLeftIcon,
   CalculatorIcon,
@@ -256,3 +257,5 @@ export default async function FinancePolicyDetailPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/finance/policies/[policyId]');

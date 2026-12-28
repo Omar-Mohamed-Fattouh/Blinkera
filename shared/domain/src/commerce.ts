@@ -48,12 +48,26 @@ export type CommissionTierBreakdownLine = {
 
 const moneyAmountSchema = z.string().regex(/^\d+(\.\d{1,2})?$/, 'Amount must be decimal-safe with up to 2 fraction digits.');
 
+/** Maximum supported amount: 999,999,999,999.99. Applies to budgets as well as platform fees. */
+export const MAX_MONEY_MINOR_UNITS = 99_999_999_999_999;
+
+function toMinorBigInt(whole: string, fraction: string): bigint {
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
 export function normalizeMoneyAmount(value: string): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
   const trimmed = value.trim().replace(/,/g, '');
   if (!moneyAmountSchema.safeParse(trimmed).success) {
     return null;
   }
-  const [whole, fraction = ''] = trimmed.split('.');
+  const [whole = '0', fraction = ''] = trimmed.split('.');
+  const minor = toMinorBigInt(whole, fraction);
+  if (minor > BigInt(MAX_MONEY_MINOR_UNITS) || minor > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return null;
+  }
   return `${whole}.${fraction.padEnd(2, '0').slice(0, 2)}`;
 }
 
@@ -63,16 +77,18 @@ export function moneyToMinorUnits(amount: string): number | null {
   if (!normalized) {
     return null;
   }
-  const [whole, fraction] = normalized.split('.');
-  return Number(whole) * 100 + Number(fraction);
+  const [whole = '0', fraction = '0'] = normalized.split('.');
+  const minor = Number(toMinorBigInt(whole, fraction));
+  return Number.isSafeInteger(minor) && minor <= MAX_MONEY_MINOR_UNITS ? minor : null;
 }
 
 export function minorUnitsToMoney(minor: number): string {
-  if (!Number.isInteger(minor) || minor < 0) {
-    throw new Error('Minor units must be a non-negative integer.');
+  if (!Number.isSafeInteger(minor) || minor < 0 || minor > MAX_MONEY_MINOR_UNITS) {
+    throw new Error('Minor units must be a non-negative safe integer within the supported money limit.');
   }
-  const whole = Math.floor(minor / 100);
-  const fraction = String(minor % 100).padStart(2, '0');
+  const value = BigInt(minor);
+  const whole = value / 100n;
+  const fraction = String(value % 100n).padStart(2, '0');
   return `${whole}.${fraction}`;
 }
 

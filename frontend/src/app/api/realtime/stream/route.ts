@@ -2,6 +2,8 @@ import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listUserOrganizations } from '@blinkera/database/access';
 import { touchUserPresence } from '@blinkera/database/conversations';
+import { getAuth } from '@/lib/server/auth';
+import { logServerError } from '@/lib/server/logger';
 import { readVerifiedAccount } from '@/lib/server/organization-session';
 import {
   listOnlineUserIds,
@@ -24,6 +26,9 @@ export async function GET(request: Request) {
   const orgs = await listUserOrganizations(db, { userId: access.userId });
   const orgIdSet = new Set(orgs.map((o) => o.id));
   const isStaff = orgs.some((o) => o.kind === 'platform');
+  const membershipKey = (items: typeof orgs) =>
+    items.map((o) => `${o.id}:${o.kind}:${o.role}`).sort().join('|');
+  const initialMembership = membershipKey(orgs);
 
   // Record immediate online presence in DB + real-time memory map
   void touchUserPresence(db, { userId: access.userId }).catch(() => {});
@@ -35,8 +40,14 @@ export async function GET(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let closed = false;
+      let verifiedAt = Date.now();
+      let checking = false;
       const send = (eventName: string, payload: unknown) => {
         if (closed) return;
+        if (Date.now() - verifiedAt > 30_000) {
+          cleanup?.();
+          return;
+        }
         try {
           controller.enqueue(
             encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`)
@@ -96,8 +107,36 @@ export async function GET(request: Request) {
       });
 
       const heartbeat = setInterval(() => {
-        send('ping', { ts: Date.now() });
-        void touchUserPresence(db, { userId: access.userId }).catch(() => {});
+        if (closed || checking) return;
+        checking = true;
+        void (async () => {
+          try {
+            const session = await getAuth().api.getSession({ headers: request.headers });
+            if (
+              !session ||
+              !session.user.emailVerified ||
+              session.user.id !== access.userId
+            ) {
+              cleanup?.();
+              return;
+            }
+            const current = await listUserOrganizations(db, { userId: access.userId });
+            if (closed) return;
+            if (membershipKey(current) !== initialMembership) {
+              // EventSource reconnects and establishes a stream with current permissions.
+              cleanup?.();
+              return;
+            }
+            verifiedAt = Date.now();
+            send('ping', { ts: Date.now() });
+            void touchUserPresence(db, { userId: access.userId }).catch(() => {});
+          } catch (error) {
+            logServerError('realtime.reauthorization_failed', 'realtime', error);
+            cleanup?.();
+          } finally {
+            checking = false;
+          }
+        })();
       }, 15_000);
 
       cleanup = () => {
@@ -116,7 +155,8 @@ export async function GET(request: Request) {
 
       request.signal.addEventListener('abort', () => {
         cleanup?.();
-      });
+      }, { once: true });
+      if (request.signal.aborted) cleanup?.();
     },
     cancel() {
       cleanup?.();

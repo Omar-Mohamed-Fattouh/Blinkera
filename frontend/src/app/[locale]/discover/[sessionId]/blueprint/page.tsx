@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -178,3 +179,5 @@ export default async function DiscoverBlueprintPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/discover/[sessionId]/blueprint');

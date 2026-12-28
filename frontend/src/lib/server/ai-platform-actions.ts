@@ -9,10 +9,13 @@ import { runResearchAgent } from '@blinkera/ai/research';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import {
+  authorizeDiscoveryResearch,
   gatherAndStoreResearch,
-  listDiscoveryDocumentsForSession,
-  listAiMemoryItems,
+  getBuyerProjectAssistContext,
+  getProviderProposalDraftContext,
+  MAX_RESEARCH_QUERY_LENGTH,
   recordAiUserFeedback,
+  saveProviderProposalDraft,
   uploadDiscoveryDocument,
   upsertAiMemoryItem
 } from '@blinkera/database/ai-platform';
@@ -21,10 +24,10 @@ import { listCustomerRecommendations } from '@blinkera/database/proposals';
 import {
   opportunities,
   projectRequirements,
-  projects,
   providerProfileCapabilities,
   providerProfiles
 } from '@blinkera/database/schema';
+import { safeAiFeedbackReturnTo } from '@/lib/server/ai-feedback-redirect';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 import { logServerError } from '@/lib/server/logger';
 import { readActiveOrganization, readVerifiedAccount } from '@/lib/server/organization-session';
@@ -98,10 +101,22 @@ export async function runDiscoveryResearchAction(formData: FormData) {
   const sessionId = formString(formData, 'sessionId');
   const query = formString(formData, 'query').trim();
   if (!sessionId || query.length < 4) {
-    await redirectLocalized(`/discover/${sessionId}?error=` + encodeURIComponent('Enter a research query.'));
+    await redirectLocalized(`/discover/${encodeURIComponent(sessionId)}?error=` + encodeURIComponent('Enter a research query.'));
+    return;
+  }
+  if (query.length > MAX_RESEARCH_QUERY_LENGTH) {
+    await redirectLocalized(`/discover/${encodeURIComponent(sessionId)}?error=` + encodeURIComponent(`Research queries must be ${MAX_RESEARCH_QUERY_LENGTH} characters or fewer.`));
     return;
   }
   try {
+    const permitted = await authorizeDiscoveryResearch(database(), {
+      userId: access.userId,
+      sessionId
+    });
+    if (permitted.status !== 'ok') {
+      await redirectLocalized('/discover?error=' + encodeURIComponent('Research not allowed.'));
+      return;
+    }
     const research = await runResearchAgent({ query });
     const result = await gatherAndStoreResearch(database(), {
       userId: access.userId,
@@ -144,13 +159,22 @@ export async function submitAiFeedbackAction(formData: FormData) {
   const targetId = formString(formData, 'targetId');
   const helpfulRaw = formString(formData, 'helpful');
   const comment = formString(formData, 'comment');
-  const returnTo = formString(formData, 'returnTo') || '/recommendations';
+  const returnTo = safeAiFeedbackReturnTo(formString(formData, 'returnTo'));
   if (!targetKind || !targetId) {
     await redirectLocalized(`${returnTo}?error=` + encodeURIComponent('Missing feedback target.'));
     return;
   }
+  if (
+    targetKind.length > 40
+    || targetId.length > 80
+    || comment.length > 1000
+    || (helpfulRaw !== '' && helpfulRaw !== '1' && helpfulRaw !== '0')
+  ) {
+    await redirectLocalized(`${returnTo}?error=` + encodeURIComponent('Invalid feedback.'));
+    return;
+  }
   try {
-    await recordAiUserFeedback(database(), {
+    const result = await recordAiUserFeedback(database(), {
       userId: access.userId,
       organizationId: access.organizationId,
       targetKind,
@@ -158,6 +182,10 @@ export async function submitAiFeedbackAction(formData: FormData) {
       helpful: helpfulRaw === '1' ? true : helpfulRaw === '0' ? false : null,
       comment
     });
+    if (result.status !== 'ok') {
+      await redirectLocalized(`${returnTo}?error=` + encodeURIComponent('Could not record feedback.'));
+      return;
+    }
     await redirectLocalized(`${returnTo}?notice=` + encodeURIComponent('Feedback recorded.'));
   } catch (error) {
     unstable_rethrow(error);
@@ -179,15 +207,16 @@ export async function generateBuyerAssistAction(formData: FormData) {
   }
   try {
     const db = database();
-    const [project] = await db
-      .select()
-      .from(projects)
-      .where(eq(projects.id, projectId))
-      .limit(1);
-    if (!project || project.organizationId !== access.organizationId) {
-      await redirectLocalized(`/projects/${projectId}?error=` + encodeURIComponent('Project not found.'));
+    const context = await getBuyerProjectAssistContext(db, {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId
+    });
+    if (context.status !== 'ok') {
+      await redirectLocalized(`/projects/${encodeURIComponent(projectId)}?error=` + encodeURIComponent('Project not found.'));
       return;
     }
+    const project = context.project;
     const [reqCount] = await db.select({ value: count() }).from(projectRequirements).where(eq(projectRequirements.projectId, projectId));
     const [publishedCount] = await db
       .select({ value: count() })
@@ -210,6 +239,16 @@ export async function generateBuyerAssistAction(formData: FormData) {
       requirementCount: Number(reqCount?.value ?? 0),
       recommendationSummaries: shortlisted.slice(0, 5).map((row) => row.shortlistReason || row.summary)
     }, { organizationId: access.organizationId, projectId });
+
+    const currentContext = await getBuyerProjectAssistContext(db, {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      projectId
+    });
+    if (currentContext.status !== 'ok') {
+      await redirectLocalized(`/projects/${encodeURIComponent(projectId)}?error=` + encodeURIComponent('Project not found.'));
+      return;
+    }
 
     await upsertAiMemoryItem(db, {
       userId: access.userId,
@@ -266,12 +305,16 @@ export async function generateProviderProposalDraftAction(formData: FormData) {
       .from(providerProfileCapabilities)
       .where(eq(providerProfileCapabilities.organizationId, access.organizationId));
 
-    const [projectRow] = await db
-      .select({ budget: projects.budget })
-      .from(opportunities)
-      .innerJoin(projects, eq(projects.id, opportunities.projectId))
-      .where(eq(opportunities.id, opportunityId))
-      .limit(1);
+    const draftAccess = {
+      userId: access.userId,
+      organizationId: access.organizationId,
+      opportunityId
+    };
+    const context = await getProviderProposalDraftContext(db, draftAccess);
+    if (context.status !== 'ok') {
+      await redirectLocalized(`/opportunities/${encodeURIComponent(opportunityId)}?error=` + encodeURIComponent('Opportunity not available.'));
+      return;
+    }
 
     const draft = await draftProviderProposal({
       opportunityTitle: matched.opportunity.title,
@@ -280,18 +323,18 @@ export async function generateProviderProposalDraftAction(formData: FormData) {
       providerDisplayName: profile?.legalName || 'Provider',
       providerServiceArea: profile?.serviceArea ?? '',
       providerCapabilities: caps.map((row) => row.capability),
-      projectBudgetNote: projectRow?.budget ?? ''
+      projectBudgetNote: context.disclosedBudget
     }, { organizationId: access.organizationId });
 
-    await upsertAiMemoryItem(db, {
-      userId: access.userId,
-      scopeKind: 'opportunity',
-      scopeId: opportunityId,
-      key: 'proposal_draft_latest',
-      value: draft,
-      source: 'ai_inferred',
-      organizationId: access.organizationId
+    const saved = await saveProviderProposalDraft(db, {
+      ...draftAccess,
+      draft,
+      disclosedBudget: context.disclosedBudget
     });
+    if (saved.status !== 'ok') {
+      await redirectLocalized(`/opportunities/${encodeURIComponent(opportunityId)}?error=` + encodeURIComponent('Opportunity not available.'));
+      return;
+    }
 
     await redirectLocalized(`/opportunities/${opportunityId}?notice=` + encodeURIComponent('AI proposal draft ready for edit.'));
   } catch (error) {
@@ -299,12 +342,4 @@ export async function generateProviderProposalDraftAction(formData: FormData) {
     logServerError('provider.proposal_draft_failed', 'provider', error);
     await redirectLocalized(`/opportunities/${opportunityId}?error=` + encodeURIComponent('Could not draft proposal.'));
   }
-}
-
-export async function loadDiscoveryDocuments(sessionId: string, userId: string) {
-  return listDiscoveryDocumentsForSession(database(), { sessionId, userId });
-}
-
-export async function loadAiMemory(scopeKind: string, scopeId: string) {
-  return listAiMemoryItems(database(), { scopeKind, scopeId });
 }

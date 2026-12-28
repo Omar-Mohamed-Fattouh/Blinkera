@@ -15,6 +15,7 @@ import {
 } from '@blinkera/domain/requirements';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import { readLatestProjectAnalysis } from './analysis';
+import { projectHasVerifiedBuyerServiceFee } from './platform-billing';
 import { listClarificationMessagesForRequirement } from './requirements';
 import {
   aiBlueprintVersions,
@@ -317,6 +318,10 @@ export async function publishOpportunity<
       .limit(1);
     if (!project || project.status !== 'approved') {
       return { status: 'invalid_project' as const };
+    }
+    const fee = await projectHasVerifiedBuyerServiceFee(transaction, project.id);
+    if (!fee.paid) {
+      return { status: 'invalid_project' as const, reason: 'payment_required' as const };
     }
 
     const publishedAt = new Date();

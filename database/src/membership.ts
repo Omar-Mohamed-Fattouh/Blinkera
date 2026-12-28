@@ -9,7 +9,7 @@ import {
   isOrganizationOwnerRole
 } from '@blinkera/domain/membership';
 import { authorizeOrganizationAction } from './access';
-import { member, user } from './schema';
+import { member, session, user } from './schema';
 
 type Database<
   TQueryResult extends PgQueryResultHKT,
@@ -97,12 +97,21 @@ export async function removeOrganizationMember<
     return { status: guard.reason };
   }
 
-  await db
-    .delete(member)
-    .where(and(
-      eq(member.id, target.id),
-      eq(member.organizationId, input.organizationId)
-    ));
+  await db.transaction(async (transaction) => {
+    await transaction
+      .delete(member)
+      .where(and(
+        eq(member.id, target.id),
+        eq(member.organizationId, input.organizationId)
+      ));
+    await transaction
+      .update(session)
+      .set({ activeOrganizationId: null, updatedAt: new Date() })
+      .where(and(
+        eq(session.userId, target.userId),
+        eq(session.activeOrganizationId, input.organizationId)
+      ));
+  });
 
   return { status: 'removed' as const, removedUserId: target.userId };
 }

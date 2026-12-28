@@ -229,7 +229,7 @@ describe('buyer and provider conversations', () => {
   it('keeps email for reserved simulation addresses in the local outbox', async () => {
     const { deliverAuthEmail } = await import('../shared/auth/src/email-delivery');
     const result = await deliverAuthEmail(db, { mode: 'smtp' }, {
-      recipient: 'person@company.example.com', purpose: 'verify_email', body: 'Test verification'
+      recipient: 'person@company.example.com', purpose: 'verify_email', subject: 'Verify your email', body: 'Test verification'
     });
     expect(result).toEqual({ status: 'outbox' });
     const stored = await db.select().from(s.emailMessages).where(eq(s.emailMessages.recipient, 'person@company.example.com'));

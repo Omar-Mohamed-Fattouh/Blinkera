@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
@@ -88,6 +89,7 @@ export default async function ConversationPage({
       pageHead={false}
       flush
     >
+      <h1 className="sr-only">{t('messagesTitle')}</h1>
       <WhatsAppInbox
         locale={locale}
         currentUserId={access.userId}
@@ -100,3 +102,5 @@ export default async function ConversationPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/messages/[conversationId]');

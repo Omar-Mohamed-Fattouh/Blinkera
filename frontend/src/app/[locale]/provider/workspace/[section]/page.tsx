@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import { membershipOf } from '@blinkera/database/provider-ecosystem';
 import { ecoDb } from '@/lib/server/provider-eco-api';
@@ -57,3 +58,5 @@ export default async function ProviderWorkspaceSectionPage({
     </EcoFrame>
   );
 }
+
+export const generateMetadata = pageMetadata('/provider/workspace/[section]');

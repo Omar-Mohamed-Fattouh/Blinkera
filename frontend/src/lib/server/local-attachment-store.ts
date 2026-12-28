@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -32,6 +32,15 @@ function resolveObjectPath(root: string, storageKey: string): string | null {
     return null;
   }
   return absolute;
+}
+
+async function removeIfExists(filePath: string): Promise<void> {
+  try {
+    await unlink(/* turbopackIgnore: true */ filePath);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
 }
 
 export function createLocalAttachmentStore(): AttachmentStoragePort {
@@ -69,16 +78,38 @@ export function createLocalAttachmentStore(): AttachmentStoragePort {
       }
       await mkdir(path.dirname(objectPath), { recursive: true });
       const sidecar = `${objectPath}.meta.json`;
-      await writeFile(objectPath, Buffer.from(input.bytes));
-      await writeFile(
-        sidecar,
-        JSON.stringify({
-          mimeType: input.mimeType,
-          fileName: input.fileName,
-          sizeBytes: input.bytes.byteLength
-        })
-      );
+      let createdObject = false;
+      let createdSidecar = false;
+      try {
+        await writeFile(objectPath, Buffer.from(input.bytes), { flag: 'wx' });
+        createdObject = true;
+        await writeFile(
+          sidecar,
+          JSON.stringify({
+            mimeType: input.mimeType,
+            fileName: input.fileName,
+            sizeBytes: input.bytes.byteLength
+          }),
+          { flag: 'wx' }
+        );
+        createdSidecar = true;
+      } catch (error) {
+        if (createdSidecar) await removeIfExists(sidecar);
+        if (createdObject) await removeIfExists(objectPath);
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST') {
+          return { status: 'invalid', reason: 'Attachment storage key already exists.' };
+        }
+        throw error;
+      }
       return { status: 'ok' };
+    },
+    async delete(storageKey) {
+      const objectPath = resolveObjectPath(root, storageKey);
+      if (!objectPath) {
+        throw new Error('Unsafe storage key.');
+      }
+      await removeIfExists(objectPath);
+      await removeIfExists(`${objectPath}.meta.json`);
     },
     async get(storageKey) {
       const objectPath = resolveObjectPath(root, storageKey);

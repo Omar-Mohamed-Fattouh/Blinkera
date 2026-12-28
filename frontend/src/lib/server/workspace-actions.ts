@@ -204,6 +204,14 @@ export async function createProjectAction(formData: FormData) {
       await redirectWithMessage('/projects/new', 'error', 'flash.projectSaveFailed');
       throw new Error('Project create invalid.');
     }
+    if (nest.status === 'uncertain') {
+      await redirectWithMessage(
+        '/projects',
+        'error',
+        'Could not confirm whether the project was created. Check your projects before trying again.'
+      );
+      throw new Error('Project create outcome uncertain.');
+    }
 
     const result = await createProject(database(), {
       userId: access.userId,
@@ -304,6 +312,11 @@ export async function transitionProjectAction(formData: FormData) {
     }
     if (result.status === 'invalid_transition') {
       await redirectWithMessage(path, 'error', 'flash.projectStatusUnavailable');
+    }
+    if (result.status === 'payment_required') {
+      await redirectLocalized(
+        `${path}/pay?error=${encodeURIComponent('Pay the Blinkera service fee before changing this project to the requested status.')}`
+      );
     }
     await redirectLocalized(`${path}?notice=${encodeURIComponent('Project status updated.')}`);
   } catch (error) {

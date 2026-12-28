@@ -418,6 +418,11 @@ export async function approveProjectAnalysis<
       return { status: 'invalid_transition' as const };
     }
 
+    const currentFee = await projectHasVerifiedBuyerServiceFee(transaction, project.id);
+    if (!currentFee.paid) {
+      return { status: 'payment_required' as const, reason: currentFee.reason };
+    }
+
     const [analysis] = await transaction
       .select({ id: projectAnalyses.id })
       .from(projectAnalyses)

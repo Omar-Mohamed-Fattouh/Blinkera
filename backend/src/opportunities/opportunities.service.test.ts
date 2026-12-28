@@ -236,8 +236,10 @@ describe('OpportunitiesService', () => {
         completenessScore: 80,
         suggestedCategorySlug: 'manufacturing',
         analysisAdapter: 'deterministic_dev',
+        discoverySessionId: null,
         requirements: [{
           id: 'req-1',
+          dependsOn: [],
           title: 'CNC cells',
           description: 'Need two cells',
           categorySlug: 'manufacturing',

@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -182,3 +183,5 @@ export default async function NegotiationThreadPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/negotiations/[threadId]');

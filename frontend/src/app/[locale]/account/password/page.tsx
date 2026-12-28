@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   CheckBadgeIcon,
   Cog6ToothIcon,
@@ -181,3 +182,5 @@ export default async function PasswordResetRequestPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account/password');

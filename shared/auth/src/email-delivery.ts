@@ -108,6 +108,24 @@ function buildTextBody(input: DeliverAuthEmailInput): string {
   return lines.join('\n');
 }
 
+function storedEmailRecord(message: DeliverAuthEmailInput, link: string, body: string) {
+  if (process.env.NODE_ENV === 'production') {
+    const provider = body.match(/^\[((?:smtp|mailtrap|mailtrap-smtp|mailtrap-sandbox|resend):[^\]\r\n]*)\] /)?.[1];
+    return {
+      recipient: message.recipient,
+      purpose: message.purpose,
+      link: '',
+      body: provider ? `[${provider}] [content redacted]` : '[content redacted]'
+    };
+  }
+  return {
+    recipient: message.recipient,
+    purpose: message.purpose,
+    link: link || `otp:${message.purpose}`,
+    body
+  };
+}
+
 const LOGO_CONTENT_ID = 'blinkera-logo';
 
 /** Load the brand mark for inline email embedding (CID). */
@@ -191,12 +209,7 @@ export async function deliverAuthEmail<
   const recipientDomain = message.recipient.trim().toLowerCase().split('@').pop() ?? '';
   const reservedRecipient = recipientDomain === 'example.com' || recipientDomain.endsWith('.example.com');
   if (options.mode === 'outbox' || reservedRecipient) {
-    await db.insert(emailMessages).values({
-      recipient: message.recipient,
-      purpose: message.purpose,
-      link: link || `otp:${message.purpose}`,
-      body
-    });
+    await db.insert(emailMessages).values(storedEmailRecord(message, link, body));
     return { status: 'outbox' };
   }
 
@@ -222,22 +235,12 @@ export async function deliverAuthEmail<
         html,
         attachments: message.attachments
       });
-      await db.insert(emailMessages).values({
-        recipient: message.recipient,
-        purpose: message.purpose,
-        link: link || `otp:${message.purpose}`,
-        body: `[smtp:${messageId}] ${body}`
-      });
+      await db.insert(emailMessages).values(storedEmailRecord(message, link, `[smtp:${messageId}] ${body}`));
       return { status: 'smtp' };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       if (process.env.NODE_ENV !== 'production') {
-        await db.insert(emailMessages).values({
-          recipient: message.recipient,
-          purpose: message.purpose,
-          link: link || `otp:${message.purpose}`,
-          body: `[smtp-fallback] ${detail}\n\n${body}`
-        });
+        await db.insert(emailMessages).values(storedEmailRecord(message, link, `[smtp-fallback] ${detail}\n\n${body}`));
         return { status: 'outbox', failed: true };
       }
       throw new EmailDeliveryFailedError(`SMTP email failed: ${detail.slice(0, 200)}`);
@@ -272,22 +275,12 @@ export async function deliverAuthEmail<
           html,
           attachments: message.attachments
         });
-        await db.insert(emailMessages).values({
-          recipient: message.recipient,
-          purpose: message.purpose,
-          link: link || `otp:${message.purpose}`,
-          body: `[mailtrap-smtp:${messageId}] ${body}`
-        });
+        await db.insert(emailMessages).values(storedEmailRecord(message, link, `[mailtrap-smtp:${messageId}] ${body}`));
         return { status: 'mailtrap', sandbox: useSandbox };
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         if (process.env.NODE_ENV !== 'production') {
-          await db.insert(emailMessages).values({
-            recipient: message.recipient,
-            purpose: message.purpose,
-            link: link || `otp:${message.purpose}`,
-            body: `[mailtrap-smtp-fallback] ${detail}\n\n${body}`
-          });
+          await db.insert(emailMessages).values(storedEmailRecord(message, link, `[mailtrap-smtp-fallback] ${detail}\n\n${body}`));
           return { status: 'outbox', failed: true };
         }
         throw new EmailDeliveryFailedError(`Mailtrap SMTP failed: ${detail.slice(0, 200)}`);
@@ -337,22 +330,12 @@ export async function deliverAuthEmail<
       const messageId = Array.isArray(result?.message_ids) && typeof result.message_ids[0] === 'string'
         ? result.message_ids[0]
         : 'unknown';
-      await db.insert(emailMessages).values({
-        recipient: message.recipient,
-        purpose: message.purpose,
-        link: link || `otp:${message.purpose}`,
-        body: `[mailtrap${useSandbox ? '-sandbox' : ''}:${messageId}] ${body}`
-      });
+      await db.insert(emailMessages).values(storedEmailRecord(message, link, `[mailtrap${useSandbox ? '-sandbox' : ''}:${messageId}] ${body}`));
       return { status: 'mailtrap', sandbox: useSandbox };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       if (process.env.NODE_ENV !== 'production') {
-        await db.insert(emailMessages).values({
-          recipient: message.recipient,
-          purpose: message.purpose,
-          link: link || `otp:${message.purpose}`,
-          body: `[mailtrap-fallback] ${detail}\n\n${body}`
-        });
+        await db.insert(emailMessages).values(storedEmailRecord(message, link, `[mailtrap-fallback] ${detail}\n\n${body}`));
         return { status: 'outbox', failed: true };
       }
       throw new EmailDeliveryFailedError(`Mailtrap email failed: ${detail.slice(0, 200)}`);
@@ -395,12 +378,7 @@ export async function deliverAuthEmail<
     // (only the Resend account owner inbox is allowed). Never pretend remote
     // delivery succeeded — store the OTP in the outbox for the check-email UI.
     if (process.env.NODE_ENV !== 'production') {
-      await db.insert(emailMessages).values({
-        recipient: message.recipient,
-        purpose: message.purpose,
-        link: link || `otp:${message.purpose}`,
-        body: `[resend-fallback] ${failure}\n\n${body}`
-      });
+      await db.insert(emailMessages).values(storedEmailRecord(message, link, `[resend-fallback] ${failure}\n\n${body}`));
       return { status: 'outbox', failed: true };
     }
     throw new EmailDeliveryFailedError(failure);
@@ -416,12 +394,7 @@ export async function deliverAuthEmail<
     })
     .catch(() => 'unknown');
 
-  await db.insert(emailMessages).values({
-    recipient: message.recipient,
-    purpose: message.purpose,
-    link: link || `otp:${message.purpose}`,
-    body: `[resend:${providerId}] ${body}`
-  });
+  await db.insert(emailMessages).values(storedEmailRecord(message, link, `[resend:${providerId}] ${body}`));
 
   return { status: 'resend' };
 }

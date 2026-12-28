@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BanknotesIcon,
   BriefcaseIcon,
@@ -539,3 +540,5 @@ export default async function BlinkeraCeoPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/blinkera-ceo');

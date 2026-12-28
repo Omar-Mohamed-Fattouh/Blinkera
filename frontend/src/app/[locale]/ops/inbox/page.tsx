@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ChatBubbleLeftRightIcon,
   ClockIcon,
@@ -603,3 +604,5 @@ export default async function OpsInboxPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/ops/inbox');

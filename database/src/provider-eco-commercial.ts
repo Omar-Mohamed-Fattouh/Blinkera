@@ -235,6 +235,17 @@ export async function requireProviderOpportunity(db: EcoDb, actor: EcoActor, opp
   return { access, row, match };
 }
 
+// Partial refunds retain the entitlement; disputes suspend it.
+const providerEntitlementStatus = sql<string>`case
+  when exists (
+    select 1 from ${s.paymentIntents}
+    where ${s.paymentIntents.platformInvoiceId} = ${s.platformInvoices.id}
+      and ${s.paymentIntents.status} = 'DISPUTED'
+  ) then 'disputed'
+  when ${s.platformInvoices.status} = 'partially_refunded' then 'paid'
+  else ${s.platformInvoices.status}
+end`;
+
 type ProviderFeeCache = {
   plans?: Array<typeof s.providerFeePlans.$inferSelect>;
   charges?: Array<{
@@ -253,7 +264,7 @@ export async function applicableProviderFees(
   const plans = cache?.plans ?? await db.select().from(s.providerFeePlans).where(eq(s.providerFeePlans.active, true));
   const charges = cache?.charges ?? await db.select({
     charge: s.providerFeeCharges,
-    invoiceStatus: s.platformInvoices.status
+    invoiceStatus: providerEntitlementStatus
   }).from(s.providerFeeCharges)
     .innerJoin(s.platformInvoices, eq(s.platformInvoices.id, s.providerFeeCharges.invoiceId))
     .where(eq(s.providerFeeCharges.organizationId, organizationId));
@@ -757,7 +768,7 @@ export async function assertProviderFees(
     ));
     const relevant = subscriptions.filter((p) => !p.categorySlug || p.categorySlug === category);
     if (relevant.length) {
-      const charges = await db.select({ charge: s.providerFeeCharges, status: s.platformInvoices.status })
+      const charges = await db.select({ charge: s.providerFeeCharges, status: providerEntitlementStatus })
         .from(s.providerFeeCharges)
         .innerJoin(s.platformInvoices, eq(s.platformInvoices.id, s.providerFeeCharges.invoiceId))
         .where(eq(s.providerFeeCharges.organizationId, org));

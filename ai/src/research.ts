@@ -12,6 +12,10 @@ const researchSourceSchema = z.object({
   reliability: z.enum(['catalog', 'customer_confirmed', 'unverified', 'needs_human_review'])
 });
 
+const liveResearchSourceSchema = researchSourceSchema.extend({
+  reliability: z.unknown().optional()
+});
+
 const researchResultSchema = z.object({
   summary: z.string().min(8).max(1200),
   sources: z.array(researchSourceSchema).max(12),
@@ -113,7 +117,20 @@ export async function runResearchAgent(
           baselineSources: baseline.sources
         })
       });
-      const parsed = researchResultSchema.parse(JSON.parse(live.content));
+      const liveResult = researchResultSchema
+        .extend({ sources: z.array(liveResearchSourceSchema).max(12) })
+        .parse(JSON.parse(live.content));
+      const parsed = researchResultSchema.parse({
+        ...liveResult,
+        sources: liveResult.sources.map((source) => {
+          return {
+            ...source,
+            reliability: source.reliability === 'needs_human_review'
+              ? 'needs_human_review'
+              : 'unverified'
+          };
+        })
+      });
       const estimatedCostUsd = estimateUsdCost({
         model: live.model,
         inputTokens: live.inputTokens,

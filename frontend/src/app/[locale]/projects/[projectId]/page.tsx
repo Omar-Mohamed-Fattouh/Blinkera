@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowLeftIcon,
   BanknotesIcon,
@@ -297,6 +298,8 @@ export default async function ProjectPage({
   const isAr = locale === 'ar';
   const transitions = nextProjectStatuses(view.statusLabel).filter(
     (status) => status !== 'submitted' && status !== 'active' && status !== 'draft'
+      && (status !== 'approved' || (serviceFeePaid && Boolean(view.latestAnalysis)))
+      && (status !== 'completed' || serviceFeePaid)
   );
   const analysis = view.latestAnalysis;
   const confirmedItems = analysis?.items.filter((item) => item.kind === 'confirmed') ?? [];
@@ -1299,3 +1302,5 @@ function nextHintKey(
   if (status === 'completed') return 'nextCompleted';
   return 'nextDefault';
 }
+
+export const generateMetadata = pageMetadata('/projects/[projectId]');

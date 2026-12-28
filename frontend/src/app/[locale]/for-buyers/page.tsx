@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { MarketingShell } from '@/components/MarketingShell';
 import { Link } from '@/i18n/navigation';
@@ -99,3 +100,5 @@ export default async function ForBuyersPage({
     </MarketingShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/for-buyers');

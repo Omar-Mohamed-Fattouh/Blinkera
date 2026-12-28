@@ -3,6 +3,7 @@ import { config as loadEnv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseApiEnvironment } from '@blinkera/config/env';
+import { safeErrorLog } from '@blinkera/config/safe-error';
 import { createBlinkeraApiApp } from './bootstrap.js';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +22,9 @@ bootstrap().catch((error: unknown) => {
   console.error(JSON.stringify({
     level: 'error',
     event: 'api.bootstrap_failed',
-    errorType: error instanceof Error ? error.name : 'UnknownError',
-    message: error instanceof Error ? error.message : 'Unknown bootstrap failure'
+    ...(error instanceof Error
+      ? safeErrorLog(error)
+      : { errorType: 'UnknownError', message: 'Unknown bootstrap failure' })
   }));
   process.exitCode = 1;
 });

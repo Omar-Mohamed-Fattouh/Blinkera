@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { EcoFrame } from '@/components/provider-ecosystem/EcoFrame';
 import { SharedDeals } from '@/components/provider-ecosystem/SharedDeals';
 
@@ -29,3 +30,5 @@ export default async function ProviderDealsPage({
     </EcoFrame>
   );
 }
+
+export const generateMetadata = pageMetadata('/provider-deals');

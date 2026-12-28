@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   canTransitionSupportTicket,
   measureSupportSla
@@ -60,10 +60,8 @@ describe('CFM lifecycle machines', () => {
   });
 
   it('rejects sandbox webhook confirmation when auto-confirm flag is off', async () => {
-    const previousNodeEnv = process.env.NODE_ENV;
-    const previousFlag = process.env.BLINKERA_SANDBOX_AUTO_CONFIRM;
-    process.env.NODE_ENV = 'development';
-    process.env.BLINKERA_SANDBOX_AUTO_CONFIRM = 'false';
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('BLINKERA_SANDBOX_AUTO_CONFIRM', 'false');
     try {
       const result = await processSandboxWebhook({} as never, {
         idempotencyKey: 'test-key',
@@ -76,16 +74,7 @@ describe('CFM lifecycle machines', () => {
         expect(result.reason).toMatch(/BLINKERA_SANDBOX_AUTO_CONFIRM/);
       }
     } finally {
-      if (previousNodeEnv === undefined) {
-        delete process.env.NODE_ENV;
-      } else {
-        process.env.NODE_ENV = previousNodeEnv;
-      }
-      if (previousFlag === undefined) {
-        delete process.env.BLINKERA_SANDBOX_AUTO_CONFIRM;
-      } else {
-        process.env.BLINKERA_SANDBOX_AUTO_CONFIRM = previousFlag;
-      }
+      vi.unstubAllEnvs();
     }
   });
 

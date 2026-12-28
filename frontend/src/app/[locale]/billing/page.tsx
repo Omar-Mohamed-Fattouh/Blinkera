@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BanknotesIcon,
   CheckBadgeIcon,
@@ -208,3 +209,5 @@ export default async function BillingPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/billing');

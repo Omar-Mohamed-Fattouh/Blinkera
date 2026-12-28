@@ -2,6 +2,11 @@ import { headers } from 'next/headers';
 import { readAuthEnvironment } from '@blinkera/config/env';
 import { getAuth } from './auth';
 import { logServerError } from './logger';
+import { renderCached } from './render-cache';
+
+export function readRequestSession() {
+  return renderCached('session', async () => getAuth().api.getSession({ headers: await headers() }));
+}
 
 export type WorkspaceAccess =
   | { status: 'unconfigured' }
@@ -17,7 +22,7 @@ async function readSession() {
   }
 
   try {
-    const session = await getAuth().api.getSession({ headers: await headers() });
+    const session = await readRequestSession();
     if (!session) {
       return { status: 'anonymous' as const };
     }

@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./env": "./src/env.ts"
+    "./env": "./src/env.ts",
+    "./safe-error": "./src/safe-error.ts"
   },
   "scripts": {
     "lint": "eslint src",

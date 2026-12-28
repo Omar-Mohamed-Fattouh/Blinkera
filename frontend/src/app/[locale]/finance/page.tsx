@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   AdjustmentsHorizontalIcon,
   ArrowPathIcon,
@@ -978,3 +979,5 @@ export default async function FinanceWorkspacePage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/finance');

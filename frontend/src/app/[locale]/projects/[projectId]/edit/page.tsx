@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
@@ -147,3 +148,5 @@ export default async function EditProjectPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/projects/[projectId]/edit');

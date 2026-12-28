@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -363,3 +364,5 @@ export default async function AdminOpportunitiesPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/opportunities');

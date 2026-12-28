@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowRightIcon,
   BriefcaseIcon,
@@ -743,3 +744,5 @@ export default async function AdminPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin');

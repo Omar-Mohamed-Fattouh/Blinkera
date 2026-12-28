@@ -94,7 +94,7 @@ function requestChallenge(): Promise<Challenge> {
 }
 
 const english = {
-  divider: 'or',
+  divider: 'or with email',
   loading: 'Loading Google sign-in…',
   submitting: 'Signing in with Google…',
   linking: 'Linking your Google account…',
@@ -122,7 +122,7 @@ const english = {
 };
 
 const arabic: typeof english = {
-  divider: 'أو',
+  divider: 'أو باستخدام البريد الإلكتروني',
   loading: 'جارٍ تحميل تسجيل الدخول باستخدام Google…',
   submitting: 'جارٍ تسجيل الدخول باستخدام Google…',
   linking: 'جارٍ ربط حساب Google…',
@@ -298,7 +298,6 @@ export function GoogleSignIn({
 
   return (
     <div className={styles.wrapper} aria-busy={state === 'loading' || state === 'submitting'}>
-      {variant !== 'link' ? <div className={styles.divider}><span>{text.divider}</span></div> : null}
       <div className={styles.buttonArea}>
         <div
           className={`${styles.localizedButton} ${busy || state === 'unavailable' ? styles.hidden : ''} ${state === 'loading' ? styles.pending : ''}`}
@@ -358,6 +357,7 @@ export function GoogleSignIn({
           ) : null}
         </div>
       ) : null}
+      {variant !== 'link' ? <div className={styles.divider}><span>{text.divider}</span></div> : null}
     </div>
   );
 }

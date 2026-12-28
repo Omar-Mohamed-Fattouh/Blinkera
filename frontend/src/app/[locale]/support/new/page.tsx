@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -109,3 +110,5 @@ export default async function NewSupportTicketPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/support/new');

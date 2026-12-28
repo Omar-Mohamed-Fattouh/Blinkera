@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowLeftIcon,
   CheckCircleIcon,
@@ -263,3 +264,5 @@ export default async function ProjectServiceFeePayPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/projects/[projectId]/pay');

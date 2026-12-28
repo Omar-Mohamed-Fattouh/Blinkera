@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { EcoFrame } from '@/components/provider-ecosystem/EcoFrame';
 import { OperationsProviders } from './OperationsProviders';
 
@@ -34,3 +35,5 @@ export default async function AdminProvidersPage({
     </EcoFrame>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/providers');

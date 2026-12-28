@@ -67,7 +67,7 @@ export async function SiteFooter({
       <div className="pub-footer-inner">
         <div className="pub-footer-top">
           <div className="pub-footer-brand">
-            <Link href="/" className="site-footer-brand-link no-underline">
+            <Link prefetch={false} href="/" className="site-footer-brand-link no-underline">
               <BrandLogo
                 label={tCommon('brand')}
                 size="lg"
@@ -79,7 +79,7 @@ export async function SiteFooter({
           </div>
           <div className="pub-footer-invite">
             <p>{l('Have a project in mind?', 'هل تفكر في مشروع؟')}</p>
-            <Link
+            <Link prefetch={false}
               href={identity ? '/projects/new' : '/join?intent=customer'}
               className="pub-footer-cta"
             >
@@ -96,7 +96,7 @@ export async function SiteFooter({
               <ul>
                 {column.links.map((link) => (
                   <li key={`${link.href}-${link.label}`}>
-                    <Link href={link.href}>{link.label}</Link>
+                    <Link prefetch={false} href={link.href}>{link.label}</Link>
                   </li>
                 ))}
               </ul>
@@ -107,8 +107,8 @@ export async function SiteFooter({
         <div className="pub-footer-bottom">
           <p>© {year} {tCommon('brand')}. {t('rights')}</p>
           <div className="pub-footer-bottom-links">
-            <Link href="/terms">{t('terms')}</Link>
-            <Link href="/privacy">{t('privacy')}</Link>
+            <Link prefetch={false} href="/terms">{t('terms')}</Link>
+            <Link prefetch={false} href="/privacy">{t('privacy')}</Link>
             <LanguageSwitcher tone="dark" />
             <a href="#top" className="pub-footer-back" aria-label={l('Back to top', 'العودة إلى الأعلى')} title={l('Back to top', 'العودة إلى الأعلى')}>
               <ArrowUp aria-hidden="true" />

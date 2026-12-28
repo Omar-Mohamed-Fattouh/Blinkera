@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { ChevronDown } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { MarketingShell } from '@/components/MarketingShell';
@@ -71,3 +72,5 @@ export default async function FaqPage({
     </MarketingShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/faq');

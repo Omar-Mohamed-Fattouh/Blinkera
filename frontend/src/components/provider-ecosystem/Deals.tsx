@@ -114,7 +114,7 @@ export function Deals() {
                         <button type="button" className={s.button} onClick={() => {
                           setComparisonId(d.opportunityId);
                           setExcluded([]);
-                          document.getElementById('proposal-comparison')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          document.getElementById('proposal-comparison')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
                         }}>{t('Compare', 'مقارنة')}</button>
                         <a className={`${s.button} ${s.primary}`} href={href(`/provider-deals/${d.id}`)}>{t('Open deal', 'فتح الصفقة')}</a>
                       </div>

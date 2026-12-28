@@ -97,6 +97,7 @@ export async function SiteHeader({
             <BrandLogo
               label={tCommon('brand')}
               size="md"
+              eager
               wordmarkClassName="text-[1.35rem]"
             />
           </Link>

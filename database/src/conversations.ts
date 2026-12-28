@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import {
@@ -556,27 +556,20 @@ export async function markConversationRead<
     return access;
   }
 
-  const messages = await db
-    .select({ id: conversationMessages.id })
-    .from(conversationMessages)
-    .where(eq(conversationMessages.conversationId, access.conversation.id));
-
-  for (const message of messages) {
-    const [existing] = await db
-      .select({ id: messageReads.id })
-      .from(messageReads)
-      .where(and(
-        eq(messageReads.messageId, message.id),
-        eq(messageReads.userId, input.userId)
-      ))
-      .limit(1);
-    if (!existing) {
-      await db.insert(messageReads).values({
-        messageId: message.id,
-        userId: input.userId
-      });
-    }
-  }
+  // Preserve the existing receipt scope: every message in the authorized conversation.
+  await db.execute(sql`
+    insert into ${messageReads} ("message_id", "user_id")
+    select ${conversationMessages.id}, ${input.userId}
+    from ${conversationMessages}
+    where ${conversationMessages.conversationId} = ${access.conversation.id}
+      and not exists (
+        select 1
+        from ${messageReads}
+        where ${messageReads.messageId} = ${conversationMessages.id}
+          and ${messageReads.userId} = ${input.userId}
+      )
+    on conflict ("message_id", "user_id") do nothing
+  `);
 
   return { status: 'ok' as const };
 }
@@ -2009,6 +2002,37 @@ function buildAvatarUrl(userId: string, storageKey: string | null | undefined): 
 
 const ONLINE_WINDOW_MS = 60_000;
 
+async function loadUnreadCountsByConversation<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; isStaff: boolean },
+  conversationIds: string[]
+): Promise<Map<string, number>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      conversationId: conversationMessages.conversationId,
+      unreadCount: count()
+    })
+    .from(conversationMessages)
+    .leftJoin(messageReads, and(
+      eq(messageReads.messageId, conversationMessages.id),
+      eq(messageReads.userId, input.userId)
+    ))
+    .where(and(
+      inArray(conversationMessages.conversationId, conversationIds),
+      input.isStaff ? undefined : eq(conversationMessages.visibility, 'customer_visible'),
+      ne(conversationMessages.authorUserId, input.userId),
+      isNull(conversationMessages.deletedAt),
+      isNull(messageReads.id)
+    ))
+    .groupBy(conversationMessages.conversationId);
+  return new Map(rows.map((row) => [row.conversationId, Number(row.unreadCount)]));
+}
+
 export async function listMessagingInbox<
   TQueryResult extends PgQueryResultHKT,
   TFullSchema extends Record<string, unknown>,
@@ -2043,7 +2067,27 @@ export async function listMessagingInbox<
   );
   const now = new Date();
 
-  const [orgRows, orgMembers, msgRows, userStates, typingRows] = await Promise.all([
+  const latestMessage = db
+    .select({
+      id: conversationMessages.id,
+      conversationId: conversationMessages.conversationId,
+      authorUserId: conversationMessages.authorUserId,
+      visibility: conversationMessages.visibility,
+      body: conversationMessages.body,
+      isSystemEvent: conversationMessages.isSystemEvent,
+      deletedAt: conversationMessages.deletedAt,
+      createdAt: conversationMessages.createdAt
+    })
+    .from(conversationMessages)
+    .where(and(
+      eq(conversationMessages.conversationId, conversations.id),
+      input.isStaff ? undefined : eq(conversationMessages.visibility, 'customer_visible')
+    ))
+    .orderBy(desc(conversationMessages.createdAt))
+    .limit(1)
+    .as('latest_message');
+
+  const [orgRows, orgMembers, msgRows, userStates, typingRows, unreadByConv] = await Promise.all([
     orgIds.length
       ? db
           .select({ id: organization.id, name: organization.name, kind: organization.kind })
@@ -2072,18 +2116,18 @@ export async function listMessagingInbox<
         ),
     db
       .select({
-        id: conversationMessages.id,
-        conversationId: conversationMessages.conversationId,
-        authorUserId: conversationMessages.authorUserId,
-        visibility: conversationMessages.visibility,
-        body: conversationMessages.body,
-        isSystemEvent: conversationMessages.isSystemEvent,
-        deletedAt: conversationMessages.deletedAt,
-        createdAt: conversationMessages.createdAt
+        id: latestMessage.id,
+        conversationId: latestMessage.conversationId,
+        authorUserId: latestMessage.authorUserId,
+        visibility: latestMessage.visibility,
+        body: latestMessage.body,
+        isSystemEvent: latestMessage.isSystemEvent,
+        deletedAt: latestMessage.deletedAt,
+        createdAt: latestMessage.createdAt
       })
-      .from(conversationMessages)
-      .where(inArray(conversationMessages.conversationId, convIds))
-      .orderBy(desc(conversationMessages.createdAt)),
+      .from(conversations)
+      .innerJoinLateral(latestMessage, sql`true`)
+      .where(inArray(conversations.id, convIds)),
     db
       .select()
       .from(conversationUserStates)
@@ -2106,7 +2150,8 @@ export async function listMessagingInbox<
           inArray(userPresence.typingConversationId, convIds),
           gt(userPresence.typingUntil, now)
         )
-      )
+      ),
+    loadUnreadCountsByConversation(db, input, convIds)
   ]);
 
   const orglessConvIds = base.rows.filter((r) => !r.organizationId).map((r) => r.id);
@@ -2182,28 +2227,10 @@ export async function listMessagingInbox<
   const visibleMsgs = msgRows.filter((m) =>
     canExternalParticipantSeeMessage(m.visibility as MessageVisibility, !input.isStaff)
   );
-  const visibleMsgIds = visibleMsgs.map((m) => m.id);
-  const myReads = visibleMsgIds.length
-    ? await db
-        .select({ messageId: messageReads.messageId })
-        .from(messageReads)
-        .where(
-          and(
-            eq(messageReads.userId, input.userId),
-            inArray(messageReads.messageId, visibleMsgIds)
-          )
-        )
-    : [];
-  const readSet = new Set(myReads.map((r) => r.messageId));
-
   const lastByConv = new Map<string, (typeof visibleMsgs)[number]>();
-  const unreadByConv = new Map<string, number>();
   for (const m of visibleMsgs) {
     if (!lastByConv.has(m.conversationId)) {
       lastByConv.set(m.conversationId, m);
-    }
-    if (m.authorUserId !== input.userId && !readSet.has(m.id) && !m.deletedAt) {
-      unreadByConv.set(m.conversationId, (unreadByConv.get(m.conversationId) ?? 0) + 1);
     }
   }
 
@@ -2285,18 +2312,37 @@ export async function countUnreadMessagesForUser<
     isStaff: boolean;
   }
 ): Promise<number> {
-  const inbox = await listMessagingInbox(db, {
-    userId: input.userId,
-    organizationId: input.organizationId,
-    isStaff: input.isStaff,
-    limit: 60
-  });
-  if (inbox.status !== 'ok') {
+  const base = input.isStaff
+    ? await listConversationsForOps(db, { userId: input.userId, limit: 60 })
+    : await listConversationsForOrganization(db, {
+        userId: input.userId,
+        organizationId: input.organizationId,
+        limit: 60
+      });
+  if (base.status !== 'ok' || base.rows.length === 0) {
     return 0;
   }
-  return inbox.rows
-    .filter((row) => !row.archivedAt)
-    .reduce((sum, row) => sum + row.unreadCount, 0);
+
+  const conversationIds = base.rows.map((row) => row.id);
+  const userStates = await db
+    .select({
+      conversationId: conversationUserStates.conversationId,
+      archivedAt: conversationUserStates.archivedAt,
+      markedUnread: conversationUserStates.markedUnread
+    })
+    .from(conversationUserStates)
+    .where(and(
+      eq(conversationUserStates.userId, input.userId),
+      inArray(conversationUserStates.conversationId, conversationIds)
+    ));
+  const stateByConv = new Map(userStates.map((state) => [state.conversationId, state]));
+  const activeIds = conversationIds.filter((id) => !stateByConv.get(id)?.archivedAt);
+  const unreadByConv = await loadUnreadCountsByConversation(db, input, activeIds);
+
+  return activeIds.reduce((sum, id) => {
+    const unread = unreadByConv.get(id) ?? 0;
+    return sum + (unread > 0 ? unread : stateByConv.get(id)?.markedUnread ? 1 : 0);
+  }, 0);
 }
 
 export type MessagingThreadMessage = {

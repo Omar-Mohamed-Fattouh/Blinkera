@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import {
   ArchiveBoxIcon,
@@ -46,6 +46,7 @@ import type {
 } from '@blinkera/database/conversations';
 import { Link, useRouter } from '@/i18n/navigation';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
+import { useMessagingDesktopDrawer, useMessagingDialog } from './useMessagingDialog';
 import { showToast as notify, ToastMessage } from '@/components/ToastMessage';
 import { playMessagePing } from './chat-sound';
 
@@ -79,6 +80,24 @@ function AudienceBadge({ audience, isAr }: { audience: ChatAudience; isAr: boole
     </span>
   );
 }
+function emojiGroupLabel(group: { id: string; label: string }, isAr: boolean): string {
+  if (!isAr) return group.label;
+  const labels: Record<string, string> = {
+    smileys: 'الوجوه والأشخاص',
+    gestures: 'الإيماءات',
+    symbols: 'القلوب والرموز'
+  };
+  return labels[group.id] ?? group.label;
+}
+
+function chatScrollBehavior(): ScrollBehavior {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
+}
+
 type DrawerTab = 'overview' | 'media' | 'pinned';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -331,10 +350,10 @@ function highlightMatch(text: string, query: string): React.ReactNode {
   );
 }
 
-function DoubleCheck({ read }: { read: boolean }) {
+function DoubleCheck({ read, isAr }: { read: boolean; isAr: boolean }) {
   return (
     <span
-      title={read ? 'Seen' : 'Delivered'}
+      title={read ? (isAr ? 'تمت القراءة' : 'Seen') : (isAr ? 'تم التسليم' : 'Delivered')}
       className={`inline-flex items-center transition-colors duration-200 ${
         read ? 'text-sky-300' : 'text-emerald-100/70'
       }`}
@@ -354,7 +373,34 @@ function fileBadgeInfo(fileName: string): { ext: string; cls: string } {
   return { ext: raw, cls: 'bg-slate-500/15 text-slate-600 border-slate-500/20' };
 }
 
-function humanStatusLabel(raw: string): string {
+const ARABIC_STATUSES: Record<string, string> = {
+  open: 'مفتوحة',
+  locked: 'مقفلة',
+  read_only: 'للقراءة فقط',
+  archived: 'مؤرشفة',
+  closed: 'مغلقة',
+  draft: 'مسودة',
+  submitted: 'مُرسل',
+  under_review: 'قيد المراجعة',
+  shortlisted: 'في القائمة المختصرة',
+  rejected: 'مرفوض',
+  withdrawn: 'مسحوب',
+  accepted: 'مقبول',
+  expired: 'منتهي الصلاحية',
+  pending_review: 'بانتظار المراجعة',
+  recorded: 'مسجّل',
+  cancelled: 'ملغى',
+  required: 'مطلوبة',
+  paid: 'مدفوعة',
+  pending: 'قيد الانتظار',
+  failed: 'فشل',
+  refunded: 'مستردة',
+  not_required_legacy: 'غير مطلوبة',
+  waived: 'معفاة'
+};
+
+function humanStatusLabel(raw: string, isAr = false): string {
+  if (isAr && ARABIC_STATUSES[raw]) return ARABIC_STATUSES[raw];
   return raw
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -383,13 +429,15 @@ function ContactAvatar({
   name,
   avatarUrl,
   size = 'md',
-  online
+  online,
+  isAr = false
 }: {
   isBlinkera: boolean;
   name: string | null | undefined;
   avatarUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
   online?: boolean;
+  isAr?: boolean;
 }) {
   const dim =
     size === 'sm' ? 'h-8 w-8 text-[11px]' : size === 'lg' ? 'h-16 w-16 text-xl' : 'h-10 w-10 text-[13px]';
@@ -410,7 +458,7 @@ function ContactAvatar({
       ) : avatarUrl ? (
         <img
           src={avatarUrl}
-          alt={name ?? 'Contact'}
+          alt={name ?? (isAr ? 'جهة اتصال' : 'Contact')}
           className={`${dim} rounded-full object-cover border border-slate-200 bg-slate-100`}
         />
       ) : (
@@ -423,7 +471,7 @@ function ContactAvatar({
       {online ? (
         <span
           className={`absolute bottom-0 end-0 ${dotDim} rounded-full bg-emerald-500 ring-2 ring-white`}
-          title="Online"
+          title={isAr ? 'متصل الآن' : 'Online'}
         />
       ) : null}
     </div>
@@ -501,6 +549,7 @@ export function WhatsAppInbox({
   const recordChunksRef = useRef<Blob[]>([]);
   const recordStartRef = useRef<number>(0);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const messagingMountedRef = useRef(false);
 
   // Live typing & instant presence map from SSE
   const [liveTypingMap, setLiveTypingMap] = useState<Record<string, string[]>>({});
@@ -529,6 +578,15 @@ export function WhatsAppInbox({
   const [newSubject, setNewSubject] = useState('');
   const [newInitialMessage, setNewInitialMessage] = useState('');
   const [creating, setCreating] = useState(false);
+
+  const inboxRootRef = useRef<HTMLDivElement | null>(null);
+  const newConversationId = useId();
+  const desktopDrawer = useMessagingDesktopDrawer();
+  const drawerModal = drawerOpen && Boolean(thread?.conversation) && !desktopDrawer;
+  const drawerRef = useMessagingDialog<HTMLElement>(drawerModal, () => setDrawerOpen(false), inboxRootRef);
+  const lightboxRef = useMessagingDialog<HTMLDivElement>(Boolean(lightboxUrl), () => setLightboxUrl(null), inboxRootRef);
+  const forwardRef = useMessagingDialog<HTMLDivElement>(Boolean(forwardingMsg), () => setForwardingMsg(null), inboxRootRef);
+  const newConversationRef = useMessagingDialog<HTMLFormElement>(showNewModal, () => setShowNewModal(false), inboxRootRef);
 
   const feedRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -587,7 +645,7 @@ export function WhatsAppInbox({
   }, [isAr]);
 
   const scrollToBottom = useCallback((smooth = true) => {
-    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? chatScrollBehavior() : 'auto' });
   }, []);
 
   // Auto-grow composer textarea cleanly (single line 24px -> max 120px)
@@ -898,7 +956,7 @@ export function WhatsAppInbox({
   function jumpToMessage(messageId: string) {
     const el = document.getElementById(`msg-${messageId}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: chatScrollBehavior(), block: 'center' });
       setHighlightedMsgId(messageId);
       setTimeout(() => setHighlightedMsgId((cur) => (cur === messageId ? null : cur)), 1800);
     }
@@ -984,7 +1042,7 @@ export function WhatsAppInbox({
 
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setErrorMsg(err.error ?? 'Could not send message.');
+        setErrorMsg(err.error ?? (isAr ? 'تعذر إرسال الرسالة.' : 'Could not send message.'));
         return;
       }
 
@@ -1008,6 +1066,33 @@ export function WhatsAppInbox({
     }
   }
 
+  useEffect(() => {
+    messagingMountedRef.current = true;
+    return () => {
+      messagingMountedRef.current = false;
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        try {
+          if (recorder.state !== 'inactive') recorder.stop();
+        } finally {
+          recorder.stream.getTracks().forEach((track) => track.stop());
+        }
+      }
+      recordChunksRef.current = [];
+    };
+  }, []);
+
   async function startVoiceRecording() {
     if (isRecording || !activeId) return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -1016,24 +1101,40 @@ export function WhatsAppInbox({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
-          ? 'audio/ogg;codecs=opus'
-          : 'audio/webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
-      recordChunksRef.current = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
-      };
-      recorderRef.current = recorder;
-      recordStartRef.current = Date.now();
-      setRecordSeconds(0);
-      setIsRecording(true);
-      recorder.start(250);
-      recordTimerRef.current = setInterval(() => {
-        setRecordSeconds(Math.floor((Date.now() - recordStartRef.current) / 1000));
-      }, 500);
+      if (!messagingMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      try {
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+            ? 'audio/ogg;codecs=opus'
+            : 'audio/webm';
+        const recorder = new MediaRecorder(stream, { mimeType });
+        recordChunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
+        };
+        recorderRef.current = recorder;
+        recordStartRef.current = Date.now();
+        setRecordSeconds(0);
+        setIsRecording(true);
+        recorder.start(250);
+        recordTimerRef.current = setInterval(() => {
+          setRecordSeconds(Math.floor((Date.now() - recordStartRef.current) / 1000));
+        }, 500);
+      } catch (error) {
+        const recorder = recorderRef.current;
+        if (recorder && recorder.stream === stream) {
+          recorder.ondataavailable = null;
+          recorder.onstop = null;
+          recorderRef.current = null;
+        }
+        stream.getTracks().forEach((track) => track.stop());
+        setIsRecording(false);
+        throw error;
+      }
     } catch {
       setErrorMsg(
         isAr ? 'يرجى السماح بالوصول للميكروفون.' : 'Please allow microphone access to record.'
@@ -1209,7 +1310,7 @@ export function WhatsAppInbox({
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setErrorMsg(err.error ?? 'Could not start conversation.');
+        setErrorMsg(err.error ?? (isAr ? 'تعذر بدء المحادثة.' : 'Could not start conversation.'));
         return;
       }
       const data = (await res.json()) as { conversationId?: string };
@@ -1350,6 +1451,8 @@ export function WhatsAppInbox({
 
   return (
     <div
+      ref={inboxRootRef}
+      tabIndex={-1}
       className="flex h-[calc(100dvh-56px)] w-full overflow-hidden bg-white lg:h-dvh"
       dir={isAr ? 'rtl' : 'ltr'}
     >
@@ -1364,7 +1467,7 @@ export function WhatsAppInbox({
         {sidebarCollapsed ? (
           /* Collapsed Slim Avatar Rail */
           <div className="flex flex-1 flex-col items-center py-3 gap-2.5 overflow-y-auto">
-            <button
+            <button aria-label={isAr ? 'توسيع قائمة المحادثات' : 'Expand chats panel'}
               type="button"
               onClick={() => setSidebarCollapsed(false)}
               title={isAr ? 'توسيع قائمة المحادثات' : 'Expand chats panel'}
@@ -1372,7 +1475,7 @@ export function WhatsAppInbox({
             >
               <ChevronDoubleRightIcon className={`h-4 w-4 ${isAr ? 'rotate-180' : ''}`} />
             </button>
-            <button
+            <button aria-label={isAr ? 'محادثة جديدة' : 'New chat'}
               type="button"
               onClick={() => setShowNewModal(true)}
               title={isAr ? 'محادثة جديدة' : 'New chat'}
@@ -1399,13 +1502,17 @@ export function WhatsAppInbox({
                     type="button"
                     onClick={() => selectConversation(conv.id)}
                     title={title}
+                    aria-label={conv.unreadCount > 0
+                      ? `${title}, ${isAr ? `${conv.unreadCount} غير مقروءة` : `${conv.unreadCount} unread`}`
+                      : title}
+                    aria-current={selected ? 'true' : undefined}
                     className={`relative rounded-full transition-all duration-150 ${
                       selected
                         ? 'ring-2 ring-[#18442e] ring-offset-2 ring-offset-white'
                         : 'opacity-85 hover:opacity-100 hover:ring-2 hover:ring-slate-200 hover:ring-offset-2 hover:ring-offset-white'
                     }`}
                   >
-                    <ContactAvatar
+                    <ContactAvatar isAr={isAr}
                       isBlinkera={conv.isBlinkeraThread}
                       name={title}
                       avatarUrl={conv.contactAvatarUrl}
@@ -1444,7 +1551,7 @@ export function WhatsAppInbox({
                     <PlusIcon className="h-3.5 w-3.5 stroke-[2.5]" />
                     <span>{isAr ? 'جديد' : 'New'}</span>
                   </button>
-                  <button
+                  <button aria-label={isAr ? 'تصغير قائمة المحادثات' : 'Collapse chats panel'}
                     type="button"
                     onClick={() => setSidebarCollapsed(true)}
                     title={isAr ? 'تصغير قائمة المحادثات' : 'Collapse chats panel'}
@@ -1457,7 +1564,7 @@ export function WhatsAppInbox({
 
               <div className="flex items-center gap-2 rounded-full bg-slate-100/90 border border-transparent focus-within:bg-white focus-within:border-[#18442e]/40 px-3.5 h-9 transition">
                 <MagnifyingGlassIcon className="h-4 w-4 text-slate-400 shrink-0" />
-                <input
+                <input aria-label={isAr ? 'البحث في المحادثات' : 'Search chats'}
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1466,7 +1573,7 @@ export function WhatsAppInbox({
                   className="flex-1 min-w-0 text-[13px] text-slate-800 placeholder:text-slate-400"
                 />
                 {search ? (
-                  <button type="button" onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-600">
+                  <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} type="button" onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-600">
                     <XMarkIcon className="h-3.5 w-3.5" />
                   </button>
                 ) : null}
@@ -1532,7 +1639,12 @@ export function WhatsAppInbox({
                       }`}
                       onClick={() => selectConversation(conv.id)}
                     >
-                      <ContactAvatar
+                    <button
+                      type="button"
+                      aria-current={selected ? 'true' : undefined}
+                      className="flex min-w-0 flex-1 items-center gap-3 m-0 p-0 border-0 bg-transparent text-start text-inherit cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18442e]"
+                    >
+                      <ContactAvatar isAr={isAr}
                         isBlinkera={conv.isBlinkeraThread}
                         name={title}
                         avatarUrl={conv.contactAvatarUrl}
@@ -1587,6 +1699,7 @@ export function WhatsAppInbox({
                           </div>
                         </div>
                       </div>
+                    </button>
 
                       <button
                         type="button"
@@ -1595,7 +1708,8 @@ export function WhatsAppInbox({
                           setOpenRowMenuId((cur) => (cur === conv.id ? null : conv.id));
                         }}
                         className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-full hover:bg-slate-200/70 text-slate-500 transition shrink-0"
-                        aria-label="Conversation options"
+                        aria-label={isAr ? 'خيارات المحادثة' : 'Conversation options'}
+                        aria-expanded={openRowMenuId === conv.id}
                       >
                         <EllipsisVerticalIcon className="h-4 w-4" />
                       </button>
@@ -1711,7 +1825,7 @@ export function WhatsAppInbox({
                   type="button"
                   onClick={() => setMobileShowThread(false)}
                   className="md:hidden p-1.5 rounded-full hover:bg-slate-100 text-slate-600"
-                  aria-label="Back"
+                  aria-label={isAr ? 'رجوع' : 'Back'}
                 >
                   <ArrowLeftIcon className="h-5 w-5 rtl:rotate-180" />
                 </button>
@@ -1720,7 +1834,7 @@ export function WhatsAppInbox({
                   onClick={() => setDrawerOpen((v) => !v)}
                   className="flex items-center gap-2.5 min-w-0 text-start hover:opacity-90 transition"
                 >
-                  <ContactAvatar
+                  <ContactAvatar isAr={isAr}
                     isBlinkera={activeConv.isBlinkeraThread}
                     name={activeConv.contactName ?? activeConv.subject}
                     avatarUrl={activeConv.contactAvatarUrl}
@@ -1728,11 +1842,11 @@ export function WhatsAppInbox({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <h3 className="truncate text-[14.5px] font-bold text-slate-900 m-0">
+                      <h2 className="truncate text-[14.5px] font-bold text-slate-900 m-0">
                         {activeConv.isBlinkeraThread
                           ? 'Blinkera'
                           : activeConv.contactName || activeConv.organizationName || activeConv.subject}
-                      </h3>
+                      </h2>
                       {activeConv.isBlinkeraThread ? (
                         <CheckBadgeIcon className="h-4 w-4 text-[#18442e] shrink-0" />
                       ) : null}
@@ -1772,7 +1886,7 @@ export function WhatsAppInbox({
               </div>
 
               <div className="flex items-center gap-1 shrink-0 relative">
-                <button
+                <button aria-label={isAr ? 'بحث داخل المحادثة' : 'Search in chat'}
                   type="button"
                   onClick={() => {
                     setShowThreadSearch((v) => !v);
@@ -1792,6 +1906,8 @@ export function WhatsAppInbox({
                   <button
                     type="button"
                     disabled={aiLoading}
+                    aria-label={isAr ? 'مساعد المحادثة' : 'Assist with conversation'}
+                    aria-expanded={showAiMenu}
                     onClick={() => setShowAiMenu((v) => !v)}
                     className={`inline-flex items-center gap-1.5 px-2.5 h-8.5 rounded-xl text-[12px] font-semibold transition ${
                       showAiMenu || aiSummary
@@ -1835,7 +1951,7 @@ export function WhatsAppInbox({
                   ) : null}
                 </div>
 
-                <button
+                <button aria-label={isAr ? 'تفاصيل الصفقة والملفات' : 'Deal context & media'}
                   type="button"
                   onClick={() => setDrawerOpen((v) => !v)}
                   title={isAr ? 'تفاصيل الصفقة والملفات' : 'Deal context & media'}
@@ -1853,7 +1969,7 @@ export function WhatsAppInbox({
             {showThreadSearch ? (
               <div className="flex items-center gap-2 bg-white px-4 py-2 border-b border-slate-200/80 shrink-0">
                 <MagnifyingGlassIcon className="h-4 w-4 text-slate-400 shrink-0" />
-                <input
+                <input aria-label={isAr ? 'البحث في رسائل هذه المحادثة' : 'Search messages in this chat'}
                   type="text"
                   autoFocus
                   value={threadSearch}
@@ -1867,7 +1983,7 @@ export function WhatsAppInbox({
                     {visibleMessages.length} {isAr ? 'نتيجة' : 'found'}
                   </span>
                 ) : null}
-                <button
+                <button aria-label={isAr ? 'إغلاق البحث في المحادثة' : 'Close chat search'}
                   type="button"
                   onClick={() => {
                     setShowThreadSearch(false);
@@ -1933,7 +2049,7 @@ export function WhatsAppInbox({
                       </p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => setAiSummary(null)} className="p-1 text-slate-400">
+                  <button aria-label={isAr ? 'إغلاق الملخص' : 'Close summary'} type="button" onClick={() => setAiSummary(null)} className="p-1 text-slate-400">
                     <XMarkIcon className="h-4 w-4" />
                   </button>
                 </div>
@@ -1959,7 +2075,7 @@ export function WhatsAppInbox({
                     Blinkera
                   </span>
                   <span className="text-[10.5px] font-medium tracking-[0.18em] uppercase text-[#18442e]/80">
-                    Managed B2B Messaging
+                    {isAr ? 'مراسلات أعمال مُدارة' : 'Managed B2B Messaging'}
                   </span>
                 </div>
               </div>
@@ -2027,7 +2143,7 @@ export function WhatsAppInbox({
                         }`}
                       >
                         {selectMode && !isDeleted ? (
-                          <input
+                          <input aria-label={isAr ? 'تحديد الرسالة' : 'Select message'}
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => {
@@ -2045,7 +2161,7 @@ export function WhatsAppInbox({
                         {!isMine ? (
                           <div className="w-8 shrink-0">
                             {!isGrouped ? (
-                              <ContactAvatar
+                              <ContactAvatar isAr={isAr}
                                 isBlinkera={msg.authorRole === 'blinkera'}
                                 name={msg.authorName}
                                 avatarUrl={msg.authorAvatarUrl}
@@ -2058,7 +2174,7 @@ export function WhatsAppInbox({
                         {/* Clean WhatsApp hover smiley on LEFT of mine */}
                         {isMine && !isDeleted && !selectMode ? (
                           <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center mb-1 shrink-0">
-                            <button
+                            <button aria-label={isAr ? 'تفاعل' : 'React'}
                               type="button"
                               onClick={(e) => openBubbleContextMenu(e, msg, true, 'react')}
                               title={isAr ? 'تفاعل' : 'React'}
@@ -2089,7 +2205,7 @@ export function WhatsAppInbox({
                             }`}
                           >
                             {!isDeleted && !selectMode ? (
-                              <button
+                              <button aria-label={isAr ? 'خيارات الرسالة' : 'Message menu'}
                                 type="button"
                                 onClick={(e) => openBubbleContextMenu(e, msg, isMine, 'menu')}
                                 title={isAr ? 'خيارات الرسالة' : 'Message menu'}
@@ -2190,7 +2306,7 @@ export function WhatsAppInbox({
                                 {audios.length > 0 ? (
                                   <div className="space-y-1.5 mb-1.5">
                                     {audios.map((aud) => (
-                                      <VoiceNotePlayer
+                                      <VoiceNotePlayer isAr={isAr}
                                         key={aud.id}
                                         src={`/api/attachments/${aud.id}`}
                                         durationMs={msg.durationMs}
@@ -2294,7 +2410,7 @@ export function WhatsAppInbox({
                               }`}
                             >
                               {msg.pinnedAt ? (
-                                <span title="Pinned" className="inline-flex items-center">
+                                <span title={isAr ? 'مثبّتة' : 'Pinned'} className="inline-flex items-center">
                                   <PinIcon className="h-3 w-3 rotate-45 opacity-80" />
                                 </span>
                               ) : null}
@@ -2306,7 +2422,7 @@ export function WhatsAppInbox({
                               ) : null}
                               <span>{formatTime(msg.createdAt, locale)}</span>
                               {isMine && !isInternal ? (
-                                <DoubleCheck read={msg.readCount > 1} />
+                                <DoubleCheck read={msg.readCount > 1} isAr={isAr} />
                               ) : null}
                             </div>
                           </div>
@@ -2337,7 +2453,7 @@ export function WhatsAppInbox({
                         {/* Clean WhatsApp hover smiley on RIGHT of incoming */}
                         {!isMine && !isDeleted && !selectMode ? (
                           <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center mb-1 shrink-0">
-                            <button
+                            <button aria-label={isAr ? 'تفاعل' : 'React'}
                               type="button"
                               onClick={(e) => openBubbleContextMenu(e, msg, false, 'react')}
                               title={isAr ? 'تفاعل' : 'React'}
@@ -2375,7 +2491,7 @@ export function WhatsAppInbox({
               <button
                 type="button"
                 onClick={() => scrollToBottom(true)}
-                aria-label="Scroll to latest"
+                aria-label={isAr ? 'الانتقال إلى أحدث الرسائل' : 'Scroll to latest'}
                 className="absolute bottom-24 end-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg hover:bg-slate-50 transition"
               >
                 <ArrowDownIcon className="h-4 w-4" />
@@ -2390,7 +2506,7 @@ export function WhatsAppInbox({
             {selectMode ? (
               <div className="flex items-center justify-between gap-3 bg-white border-t border-slate-200 px-4 py-3 shrink-0">
                 <div className="flex items-center gap-2.5">
-                  <button
+                  <button aria-label={isAr ? 'إلغاء تحديد الرسائل' : 'Cancel message selection'}
                     type="button"
                     onClick={() => {
                       setSelectMode(false);
@@ -2441,7 +2557,7 @@ export function WhatsAppInbox({
                       </div>
                       <div className="truncate text-amber-900/80">{editingMsg.body}</div>
                     </div>
-                    <button
+                    <button aria-label={isAr ? 'إلغاء تعديل الرسالة' : 'Cancel editing message'}
                       type="button"
                       onClick={() => {
                         setEditingMsg(null);
@@ -2458,7 +2574,7 @@ export function WhatsAppInbox({
                       <div className="font-semibold text-[#18442e]">{replyingTo.authorName}</div>
                       <div className="truncate text-slate-500">{replyingTo.body}</div>
                     </div>
-                    <button
+                    <button aria-label={isAr ? 'إلغاء الرد' : 'Cancel reply'}
                       type="button"
                       onClick={() => setReplyingTo(null)}
                       className="p-1 text-slate-400 hover:text-slate-700"
@@ -2478,7 +2594,7 @@ export function WhatsAppInbox({
                         <PaperClipIcon className="h-3.5 w-3.5 text-[#18442e]" />
                         <span className="max-w-[160px] truncate font-medium">{f.name}</span>
                         <span className="text-[10.5px] text-slate-400">{formatBytes(f.size)}</span>
-                        <button
+                        <button aria-label={isAr ? 'إزالة المرفق' : 'Remove attachment'}
                           type="button"
                           onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
                           className="text-slate-400 hover:text-rose-600"
@@ -2512,7 +2628,7 @@ export function WhatsAppInbox({
                   <div className="bg-white border-t border-slate-200 px-4 py-2 space-y-1 max-h-52 overflow-y-auto">
                     <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-400 px-1">
                       <span>{isAr ? 'قوالب ردود سريعة' : 'Quick reply templates'}</span>
-                      <button type="button" onClick={() => setShowTemplates(false)}>
+                      <button aria-label={isAr ? 'إغلاق قوالب الردود' : 'Close reply templates'} type="button" onClick={() => setShowTemplates(false)}>
                         <XMarkIcon className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -2616,7 +2732,7 @@ export function WhatsAppInbox({
                       </div>
                     ) : (
                       <form onSubmit={handleSend} className="flex items-center gap-2">
-                        <input
+                        <input aria-label={isAr ? 'إرفاق ملفات' : 'Attach files'}
                           ref={fileInputRef}
                           type="file"
                           multiple
@@ -2634,7 +2750,7 @@ export function WhatsAppInbox({
                               : 'bg-white'
                           }`}
                         >
-                          <button
+                          <button aria-label={isAr ? 'إرفاق ملفات' : 'Attach files'}
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
                             title={isAr ? 'إرفاق ملفات' : 'Attach files'}
@@ -2643,7 +2759,7 @@ export function WhatsAppInbox({
                             <PaperClipIcon className="h-5 w-5" />
                           </button>
 
-                          <button
+                          <button aria-label={isAr ? 'إيموجي' : 'Emoji'}
                             type="button"
                             onClick={() => setShowEmoji((v) => !v)}
                             title={isAr ? 'إيموجي' : 'Emoji'}
@@ -2652,7 +2768,7 @@ export function WhatsAppInbox({
                             <FaceSmileIcon className="h-5 w-5" />
                           </button>
 
-                          <button
+                          <button aria-label={isAr ? 'قوالب ردود سريعة' : 'Quick reply templates'}
                             type="button"
                             onClick={() => setShowTemplates((v) => !v)}
                             title={isAr ? 'قوالب ردود سريعة (/)' : 'Quick reply templates (/)'}
@@ -2665,7 +2781,7 @@ export function WhatsAppInbox({
                             <BoltIcon className="h-5 w-5" />
                           </button>
 
-                          <textarea
+                          <textarea aria-label={internalMode && isStaff ? (isAr ? 'كتابة ملاحظة داخلية' : 'Write an internal team note') : (isAr ? 'كتابة رسالة' : 'Write a message')}
                             ref={textareaRef}
                             rows={1}
                             value={draft}
@@ -2723,7 +2839,7 @@ export function WhatsAppInbox({
                               <PaperAirplaneIcon className={`h-4 w-4 ${isAr ? 'rotate-180' : ''}`} />
                             </button>
                           ) : (
-                            <button
+                            <button aria-label={isAr ? 'تسجيل رسالة صوتية' : 'Record voice note'}
                               type="button"
                               onClick={startVoiceRecording}
                               title={isAr ? 'تسجيل رسالة صوتية' : 'Record voice note'}
@@ -2755,16 +2871,22 @@ export function WhatsAppInbox({
             className="fixed inset-0 z-30 bg-slate-900/25 backdrop-blur-[1px] xl:hidden"
             aria-hidden
           />
-          <aside className="fixed inset-y-0 end-0 z-40 flex w-full max-w-[360px] flex-col border-s border-slate-200/80 bg-white shadow-2xl xl:static xl:z-auto xl:w-[330px] xl:max-w-none xl:shrink-0 xl:shadow-none">
+          <aside
+          ref={drawerRef}
+          tabIndex={-1}
+          role={desktopDrawer ? undefined : 'dialog'}
+          aria-modal={desktopDrawer ? undefined : true}
+          aria-label={isAr ? 'تفاصيل المحادثة' : 'Conversation Info'}
+          className="fixed inset-y-0 end-0 z-40 flex w-full max-w-[360px] flex-col border-s border-slate-200/80 bg-white shadow-2xl xl:static xl:z-auto xl:w-[330px] xl:max-w-none xl:shrink-0 xl:shadow-none">
           <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
-            <h4 className="m-0 text-sm font-bold text-slate-900">
+            <h3 className="m-0 text-sm font-bold text-slate-900">
               {isAr ? 'تفاصيل المحادثة' : 'Conversation Info'}
-            </h4>
+            </h3>
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
-              aria-label="Close"
+              aria-label={isAr ? 'إغلاق' : 'Close'}
             >
               <XMarkIcon className="h-4 w-4" />
             </button>
@@ -2798,7 +2920,7 @@ export function WhatsAppInbox({
               <>
                 <div className="rounded-2xl bg-gradient-to-b from-[#f4f8f5] to-white border border-slate-100 p-4 text-center">
                   <div className="flex justify-center mb-2.5">
-                    <ContactAvatar
+                    <ContactAvatar isAr={isAr}
                       isBlinkera={activeConv.isBlinkeraThread}
                       name={activeConv.contactName ?? activeConv.subject}
                       avatarUrl={activeConv.contactAvatarUrl}
@@ -2832,11 +2954,11 @@ export function WhatsAppInbox({
                         </Link>
                         <div className="flex flex-wrap gap-1.5 text-[11px]">
                           <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 font-semibold text-slate-700">
-                            {humanStatusLabel(thread.dealContext.project.status)}
+                            {humanStatusLabel(thread.dealContext.project.status, isAr)}
                           </span>
                           {thread.dealContext.project.buyerServiceFeeStatus ? (
                             <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 font-semibold">
-                              Fee: {humanStatusLabel(thread.dealContext.project.buyerServiceFeeStatus)}
+                              {isAr ? 'الرسوم:' : 'Fee:'} {humanStatusLabel(thread.dealContext.project.buyerServiceFeeStatus, isAr)}
                             </span>
                           ) : null}
                           {thread.dealContext.project.budget ? (
@@ -2850,14 +2972,14 @@ export function WhatsAppInbox({
                     {thread.dealContext.proposal ? (
                       <div className="pt-2 border-t border-emerald-900/10 text-[11.5px] text-slate-600">
                         {isAr ? 'العرض:' : 'Proposal:'}{' '}
-                        <strong>{humanStatusLabel(thread.dealContext.proposal.status)}</strong> (v
+                        <strong>{humanStatusLabel(thread.dealContext.proposal.status, isAr)}</strong> (v
                         {thread.dealContext.proposal.currentVersion})
                       </div>
                     ) : null}
                     {thread.dealContext.agreement ? (
                       <div className="pt-2 border-t border-emerald-900/10 text-[11.5px] text-slate-600">
                         {isAr ? 'الاتفاقية:' : 'Agreement:'}{' '}
-                        <strong>{humanStatusLabel(thread.dealContext.agreement.status)}</strong>
+                        <strong>{humanStatusLabel(thread.dealContext.agreement.status, isAr)}</strong>
                       </div>
                     ) : null}
                   </div>
@@ -2924,7 +3046,7 @@ export function WhatsAppInbox({
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
-                          {st.replace('_', ' ')}
+                          {isAr ? humanStatusLabel(st, true) : st.replace('_', ' ')}
                         </button>
                       ))}
                     </div>
@@ -2966,7 +3088,7 @@ export function WhatsAppInbox({
                   ) : (
                     <div className="space-y-2">
                       {sharedMedia.audios.map((a) => (
-                        <VoiceNotePlayer key={a.id} src={a.url} durationMs={a.durationMs} isMine={false} />
+                        <VoiceNotePlayer isAr={isAr} key={a.id} src={a.url} durationMs={a.durationMs} isMine={false} />
                       ))}
                     </div>
                   )}
@@ -3113,7 +3235,7 @@ export function WhatsAppInbox({
                           ? 'border-emerald-500 text-white'
                           : 'border-transparent text-white/50 hover:text-white/80'
                       }`}
-                      title={grp.label}
+                      title={emojiGroupLabel(grp, isAr)}
                     >
                       {grp.icon}
                     </button>
@@ -3123,7 +3245,7 @@ export function WhatsAppInbox({
               <div className="px-3 pt-2.5 pb-2">
                 <div className="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 focus-within:bg-white/15 transition">
                   <MagnifyingGlassIcon className="h-3.5 w-3.5 text-white/50 shrink-0" />
-                  <input
+                  <input aria-label={isAr ? 'البحث عن تفاعل' : 'Search reactions'}
                     type="text"
                     value={contextMenu.emojiSearch ?? ''}
                     onChange={(e) =>
@@ -3151,7 +3273,7 @@ export function WhatsAppInbox({
                   return (
                     <>
                       <div className="text-[11px] font-semibold text-white/55 mb-1.5 px-1">
-                        {q ? (isAr ? 'نتائج البحث' : 'Search results') : activeGroup.label}
+                        {q ? (isAr ? 'نتائج البحث' : 'Search results') : emojiGroupLabel(activeGroup, isAr)}
                       </div>
                       <div className="grid grid-cols-8 gap-1">
                         {items.map((it) => (
@@ -3195,7 +3317,7 @@ export function WhatsAppInbox({
                 )
               }
               className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center transition"
-              aria-label="More emojis"
+              aria-label={isAr ? 'المزيد من الرموز التعبيرية' : 'More emojis'}
             >
               <PlusIcon className="h-4 w-4" />
             </button>
@@ -3324,11 +3446,17 @@ export function WhatsAppInbox({
       {/* Image Lightbox */}
       {lightboxUrl ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6"
+          ref={lightboxRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={isAr ? 'معاينة الصورة' : 'Image preview'}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 outline-none"
           onClick={() => setLightboxUrl(null)}
         >
           <button
             type="button"
+            aria-label={isAr ? 'إغلاق معاينة الصورة' : 'Close image preview'}
             onClick={() => setLightboxUrl(null)}
             className="absolute top-4 end-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
           >
@@ -3336,7 +3464,7 @@ export function WhatsAppInbox({
           </button>
           <img
             src={lightboxUrl}
-            alt="Preview"
+            alt={isAr ? 'معاينة' : 'Preview'}
             className="max-h-[88vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           />
@@ -3350,14 +3478,19 @@ export function WhatsAppInbox({
           onClick={() => setForwardingMsg(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3"
+            ref={forwardRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isAr ? 'تحويل الرسالة إلى...' : 'Forward message to...'}
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <h3 className="m-0 text-base font-bold text-slate-900">
                 {isAr ? 'تحويل الرسالة إلى...' : 'Forward message to...'}
               </h3>
-              <button type="button" onClick={() => setForwardingMsg(null)} className="text-slate-400">
+              <button type="button" onClick={() => setForwardingMsg(null)} aria-label={isAr ? 'إغلاق' : 'Close'} className="text-slate-400">
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
@@ -3382,7 +3515,7 @@ export function WhatsAppInbox({
                     }}
                     className="w-full flex items-center gap-3 py-2.5 px-2 text-start hover:bg-slate-50 rounded-lg"
                   >
-                    <ContactAvatar
+                    <ContactAvatar isAr={isAr}
                       isBlinkera={c.isBlinkeraThread}
                       name={c.contactName ?? c.subject}
                       avatarUrl={c.contactAvatarUrl}
@@ -3408,6 +3541,11 @@ export function WhatsAppInbox({
           onClick={() => setShowNewModal(false)}
         >
           <form
+            ref={newConversationRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isAr ? 'محادثة جديدة' : 'New conversation'}
             onSubmit={handleCreateConversation}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4"
@@ -3419,6 +3557,7 @@ export function WhatsAppInbox({
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
+                aria-label={isAr ? 'إغلاق' : 'Close'}
                 className="p-1 text-slate-400 hover:text-slate-700"
               >
                 <XMarkIcon className="h-5 w-5" />
@@ -3427,10 +3566,11 @@ export function WhatsAppInbox({
 
             {isStaff ? (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor={`${newConversationId}-organization`} className="block text-xs font-semibold text-slate-700 mb-1">
                   {isAr ? 'الشركة / الحساب' : 'Organization'}
                 </label>
                 <select
+                  id={`${newConversationId}-organization`}
                   value={newOrgId}
                   onChange={(e) => setNewOrgId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
@@ -3453,10 +3593,12 @@ export function WhatsAppInbox({
             ) : null}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor={`${newConversationId}-subject`} className="block text-xs font-semibold text-slate-700 mb-1">
                 {isAr ? 'الموضوع' : 'Subject'}
               </label>
               <input
+                id={`${newConversationId}-subject`}
+                data-dialog-initial-focus
                 type="text"
                 value={newSubject}
                 onChange={(e) => setNewSubject(e.target.value)}
@@ -3466,10 +3608,11 @@ export function WhatsAppInbox({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor={`${newConversationId}-message`} className="block text-xs font-semibold text-slate-700 mb-1">
                 {isAr ? 'الرسالة الأولى' : 'First message'}
               </label>
               <textarea
+                id={`${newConversationId}-message`}
                 rows={3}
                 value={newInitialMessage}
                 onChange={(e) => setNewInitialMessage(e.target.value)}

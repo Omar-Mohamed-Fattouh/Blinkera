@@ -1,0 +1,82 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  DATABASE_URL: postgres://blinkera:blinkera_ci@127.0.0.1:5432/blinkera
+  BETTER_AUTH_SECRET: ci-only-secret-that-is-not-used-outside-tests-2026
+  BETTER_AUTH_URL: http://localhost:3000
+  EMAIL_DELIVERY: outbox
+  BLINKERA_E2E_BASE_URL: http://localhost:3000
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: blinkera
+          POSTGRES_PASSWORD: blinkera_ci
+          POSTGRES_DB: blinkera
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U blinkera -d blinkera"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm exec vitest run --maxWorkers=2
+      - run: pnpm --filter @blinkera/api test
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+        continue-on-error: true
+      - run: pnpm run build
+      - run: pnpm --filter @blinkera/web exec playwright install --with-deps chromium
+      - name: Start production frontend
+        env:
+          # Production rejects the local development outbox.
+          EMAIL_DELIVERY: unconfigured
+        run: |
+          pnpm --filter @blinkera/web exec next start -p 3000 -H localhost > frontend-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/robots.txt > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat frontend-server.log
+          exit 1
+      - run: pnpm --filter @blinkera/web exec playwright test smoke/public-routes.spec.ts smoke/a11y.spec.ts smoke/seo.spec.ts
+      - name: Upload browser test artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-artifacts
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+            frontend-server.log
+          retention-days: 7

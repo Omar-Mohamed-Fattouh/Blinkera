@@ -1,10 +1,11 @@
 'use server';
 
 import { and, eq } from 'drizzle-orm';
-import { buildLocalAttachmentStorageKey } from '@blinkera/domain/attachment-storage';
+import { attachmentContentMatches, buildLocalAttachmentStorageKey, verifyMessageAttachment } from '@blinkera/domain/attachment-storage';
 import { parseDatabaseEnvironment, sandboxPaymentConfirmEnabled } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { member, organization } from '@blinkera/database/schema';
+import { member, messageAttachments, organization } from '@blinkera/database/schema';
+import { logServerError } from '@/lib/server/logger';
 import {
   addMessageAttachment,
   approveBuyerProviderChatUnlock,
@@ -226,46 +227,107 @@ export async function addAttachmentAction(formData: FormData) {
   const access = await requireUser();
   const active = await readActiveOrganization();
   const conversationId = String(formData.get('conversationId') ?? '');
+  const messageId = String(formData.get('messageId') ?? '');
   const uploaded = formData.get('file');
   const file = uploaded instanceof File && uploaded.size > 0 ? uploaded : null;
-  const fileName = file?.name || String(formData.get('fileName') ?? 'document.pdf');
-  const mimeType = file?.type || String(formData.get('mimeType') ?? 'application/pdf');
-  const sizeBytes = file?.size || Number(formData.get('sizeBytes') ?? 0);
+  const organizationId = active.status === 'ready' ? active.organizationId : null;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(conversationId)) {
+    await redirectWithMessage('/messages', 'error', 'flash.actionFailed');
+    return;
+  }
+  const path = `/messages/${conversationId}`;
+  if (!file || !uuid.test(messageId)) {
+    await redirectWithMessage(path, 'error', 'flash.actionFailed');
+    return;
+  }
+
+  const conversation = await getConversationDetail(db(), {
+    userId: access.userId,
+    conversationId,
+    organizationId
+  });
+  if (conversation.status !== 'ok' || !conversation.canPost) {
+    await redirectWithMessage(path, 'error', 'flash.actionFailed');
+    return;
+  }
+  const message = conversation.messages.find((row) => row.id === messageId);
+  if (
+    !message
+    || message.deletedAt
+    || (message.authorUserId !== access.userId && !conversation.canSeeInternal)
+  ) {
+    await redirectWithMessage(path, 'error', 'flash.actionFailed');
+    return;
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const verified = verifyMessageAttachment(bytes, file.type || 'application/octet-stream');
+  if (!verified.ok) {
+    await redirectWithMessage(path, 'error', 'flash.actionFailed');
+    return;
+  }
+
+  const fileName = file.name || 'attachment';
   const storageKey = buildLocalAttachmentStorageKey({
     userId: access.userId,
     fileName
   });
-
-  if (file) {
-    const { createLocalAttachmentStore } = await import('@/lib/server/local-attachment-store');
-    const store = createLocalAttachmentStore();
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  const { createLocalAttachmentStore } = await import('@/lib/server/local-attachment-store');
+  const { removeStoredAttachment } = await import('@/lib/server/upload-request');
+  const store = createLocalAttachmentStore();
+  let stored = false;
+  try {
     const put = await store.put({
       storageKey,
       bytes,
-      mimeType: mimeType || 'application/octet-stream',
+      mimeType: verified.mimeType,
       fileName
     });
-    if (put.status !== 'ok') {
-      await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.attachmentStoreUnavailable');
-      return;
-    }
+    stored = put.status === 'ok';
+  } catch (error) {
+    logServerError('message.attachment_store_failed', 'messages', error);
   }
-
-  const result = await addMessageAttachment(db(), {
-    userId: access.userId,
-    organizationId: active.status === 'ready' ? active.organizationId : null,
-    messageId: String(formData.get('messageId') ?? ''),
-    fileName,
-    mimeType: mimeType || 'application/octet-stream',
-    sizeBytes: sizeBytes > 0 ? sizeBytes : 1,
-    storageKey
-  });
-  if (result.status !== 'ok') {
-    await redirectWithMessage(`/messages/${conversationId}`, 'error', 'flash.actionFailed');
+  if (!stored) {
+    await redirectWithMessage(path, 'error', 'flash.attachmentStoreUnavailable');
     return;
   }
-  await redirectWithMessage(`/messages/${conversationId}`, 'notice', 'flash.attachmentAdded');
+
+  let attached = false;
+  try {
+    const result = await addMessageAttachment(db(), {
+      userId: access.userId,
+      organizationId,
+      messageId,
+      fileName,
+      mimeType: verified.mimeType,
+      sizeBytes: bytes.byteLength,
+      storageKey
+    });
+    attached = result.status === 'ok';
+    if (!attached) {
+      await removeStoredAttachment(store, storageKey);
+    }
+  } catch (error) {
+    logServerError('message.attachment_record_failed', 'messages', error);
+    try {
+      const [existing] = await db()
+        .select({ id: messageAttachments.id })
+        .from(messageAttachments)
+        .where(eq(messageAttachments.storageKey, storageKey))
+        .limit(1);
+      attached = Boolean(existing);
+      if (!attached) await removeStoredAttachment(store, storageKey);
+    } catch (checkError) {
+      logServerError('message.attachment_check_failed', 'messages', checkError);
+    }
+  }
+  if (!attached) {
+    await redirectWithMessage(path, 'error', 'flash.actionFailed');
+    return;
+  }
+  await redirectWithMessage(path, 'notice', 'flash.attachmentAdded');
 }
 
 export async function archiveConversationAction(formData: FormData) {
@@ -449,6 +511,10 @@ export async function saveUserProfileAction(formData: FormData) {
     const { createLocalAttachmentStore } = await import('@/lib/server/local-attachment-store');
     const store = createLocalAttachmentStore();
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!attachmentContentMatches(bytes, resolved.mime)) {
+      await redirectWithMessage('/account/profile', 'error', 'flash.avatarInvalidType');
+      return;
+    }
     const put = await store.put({
       storageKey,
       bytes,

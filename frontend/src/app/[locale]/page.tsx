@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ChevronDown } from 'lucide-react';
 import { categoryCatalog } from '@blinkera/domain/categories';
@@ -8,7 +7,9 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Link } from '@/i18n/navigation';
 import { categoryLabel } from '@/lib/i18n/marketplace-labels';
-import { getAuth } from '@/lib/server/auth';
+import { readRequestSession } from '@/lib/server/organization-session';
+import { logServerError } from '@/lib/server/logger';
+import { readSiteOrigin } from '@/lib/site-url';
 
 export default async function HomePage({
   params
@@ -26,8 +27,9 @@ export default async function HomePage({
   let signedIn = false;
   if (readAuthEnvironment(process.env).status === 'configured') {
     try {
-      signedIn = Boolean(await getAuth().api.getSession({ headers: await headers() }));
-    } catch {
+      signedIn = Boolean(await readRequestSession());
+    } catch (error) {
+      logServerError('home.session_unavailable', 'home', error);
       signedIn = false;
     }
   }
@@ -122,8 +124,38 @@ export default async function HomePage({
 
   return (
     <div className="public-home overflow-x-clip">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'Organization',
+                '@id': `${readSiteOrigin()}/#organization`,
+                name: 'Blinkera',
+                alternateName: 'بلينكيرا',
+                url: readSiteOrigin(),
+                logo: `${readSiteOrigin()}/brand/blinkera-mark.png`
+              },
+              {
+                '@type': 'WebSite',
+                '@id': `${readSiteOrigin()}/#website`,
+                name: 'Blinkera',
+                url: `${readSiteOrigin()}/${ar ? 'ar' : 'en'}`,
+                inLanguage: ['en', 'ar'],
+                publisher: { '@id': `${readSiteOrigin()}/#organization` }
+              }
+            ]
+          }).replace(/</g, '\\u003c')
+        }}
+      />
+      <a className="bk-skip-link" href="#home-main">
+        {l('Skip to main content', 'انتقل إلى المحتوى الرئيسي')}
+      </a>
       <SiteHeader area="marketing" signedIn={signedIn} />
 
+      <main id="home-main" tabIndex={-1}>
       <section
         aria-label={tCommon('brand')}
         className="brand-atmosphere relative grid min-h-[min(92vh,900px)] items-center overflow-hidden py-20 md:py-24"
@@ -149,7 +181,6 @@ export default async function HomePage({
         </div>
       </section>
 
-      <main>
         <section className="pub-container pub-section" aria-labelledby="home-product">
           <div className="pub-section-head">
             <div>

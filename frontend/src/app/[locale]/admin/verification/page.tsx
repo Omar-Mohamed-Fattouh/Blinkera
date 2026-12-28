@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   CheckBadgeIcon,
   ClockIcon,
@@ -223,3 +224,5 @@ export default async function AdminVerificationPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/verification');

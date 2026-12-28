@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BellAlertIcon,
   BellSlashIcon,
@@ -232,3 +233,5 @@ export default async function NotificationPreferencesPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account/preferences');

@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -393,3 +394,5 @@ export default async function AdminProposalsPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/proposals');

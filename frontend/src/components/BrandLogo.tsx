@@ -9,6 +9,7 @@ type BrandLogoProps = {
   tone?: 'default' | 'on-dark';
   className?: string;
   wordmarkClassName?: string;
+  eager?: boolean;
 };
 
 const markSize = {
@@ -24,7 +25,8 @@ export function BrandLogo({
   showWordmark = true,
   tone = 'default',
   className = '',
-  wordmarkClassName = ''
+  wordmarkClassName = '',
+  eager = false
 }: BrandLogoProps) {
   const px = markSize[size];
   const wordTone = tone === 'on-dark' ? 'is-on-dark' : 'is-brand';
@@ -37,7 +39,7 @@ export function BrandLogo({
         width={px}
         height={px}
         className={`brand-logo-mark${tone === 'on-dark' ? ' is-on-dark' : ''}`}
-        priority={size === 'lg'}
+        loading={eager ? 'eager' : 'lazy'}
       />
       {showWordmark ? (
         <span className={`brand-logo-word ${wordTone} ${wordmarkClassName}`.trim()}>{label}</span>

@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { PublicProductPreview } from '@/components/PublicProductPreview';
 import { MarketingShell } from '@/components/MarketingShell';
@@ -48,6 +49,7 @@ export default async function HowItWorksPage({
         </>
       }
     >
+      <h2 className="sr-only">{locale === 'ar' ? 'معاينة بلينكيرا' : 'Blinkera preview'}</h2>
       <PublicProductPreview locale={locale} />
 
       <section className="marketing-section">
@@ -114,3 +116,5 @@ export default async function HowItWorksPage({
     </MarketingShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/how-it-works');

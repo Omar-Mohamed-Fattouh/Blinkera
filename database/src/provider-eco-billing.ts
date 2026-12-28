@@ -153,7 +153,7 @@ export async function confirmEcoProviderFee(
         .where(and(eq(s.providerFeeCharges.organizationId, org), eq(s.providerFeeCharges.planId, plan.id)));
       const current = previous.find((p) =>
         p.charge.opportunityId === null &&
-        (p.status === 'issued' || (p.status === 'paid' && p.charge.expiresAt && p.charge.expiresAt > new Date()))
+        (p.status === 'issued' || ((p.status === 'paid' || p.status === 'partially_refunded') && p.charge.expiresAt && p.charge.expiresAt > new Date()))
       );
       if (current) return { chargeId: current.charge.id, invoiceId: current.charge.invoiceId, existing: true };
       dedupeKey = `${org}:${plan.id}:subscription:${randomUUID()}`;
@@ -276,51 +276,18 @@ export async function checkoutEcoProviderInvoice(
   if (resolveStripeOperationalMode() === 'disabled') {
     return conflict('Online payment is not configured. The invoice remains unpaid.');
   }
-  const { createStripeCheckoutSession } = await import('./stripe-adapter');
+  const { checkoutExistingPlatformInvoice } = await import('./platform-checkout');
   const env = readStripeEnvironment();
   const appUrl = (env.BLINKERA_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-  const reference = `BLP-${randomUUID().slice(0, 18).toUpperCase()}`;
-  const [intent] = await db.insert(s.paymentIntents).values({
-    platformInvoiceId: row.invoice.id,
-    payerOrganizationId: access.organizationId,
-    purpose: row.invoice.purpose,
-    publicReference: reference,
-    providerId: 'stripe',
-    amount: row.invoice.total,
-    currency: row.invoice.currency,
-    method: 'stripe_checkout',
-    status: 'CREATED',
-    pricingSnapshotJson: row.invoice.pricingSnapshotJson,
-    createdByUserId: actor.userId
-  }).returning();
-
-  const checkout = await createStripeCheckoutSession({
-    amountMinor: Number(cents(row.invoice.total)),
-    currency: row.invoice.currency,
-    description: row.invoice.description,
-    successUrl: `${appUrl}/${locale}/billing/success?ref=${encodeURIComponent(reference)}&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${appUrl}/${locale}/billing/cancel?ref=${encodeURIComponent(reference)}`,
-    clientReferenceId: intent!.id,
-    metadata: {
-      blinkera_payment_intent_id: intent!.id,
-      blinkera_invoice_id: row.invoice.id,
-      blinkera_public_reference: reference,
-      blinkera_purpose: row.invoice.purpose,
-      blinkera_organization_id: access.organizationId
-    }
+  const result = await checkoutExistingPlatformInvoice(db, {
+    invoiceId: row.invoice.id,
+    organizationId: access.organizationId,
+    userId: actor.userId,
+    locale,
+    appUrl
   });
-  if ('error' in checkout) {
-    await db.update(s.paymentIntents).set({ status: 'FAILED', failureReason: checkout.error, updatedAt: new Date() })
-      .where(eq(s.paymentIntents.id, intent!.id));
-    return conflict('The payment checkout could not be created. The invoice remains unpaid.');
-  }
-  await db.update(s.paymentIntents).set({
-    checkoutSessionId: checkout.sessionId,
-    providerReference: checkout.sessionId,
-    status: 'PENDING',
-    updatedAt: new Date()
-  }).where(eq(s.paymentIntents.id, intent!.id));
-  return { checkoutUrl: checkout.url };
+  if (result.status !== 'ok') return conflict(result.reason);
+  return { checkoutUrl: result.checkoutUrl };
 }
 
 export { requireProviderOpportunity };

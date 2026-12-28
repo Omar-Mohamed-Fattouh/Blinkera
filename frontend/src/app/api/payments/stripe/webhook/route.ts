@@ -13,13 +13,22 @@ export async function POST(request: Request) {
 
   const rawBody = await request.text();
   const db = getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL);
-  const result = await processStripeWebhookEvent(db, { rawBody, signature });
+  let result: Awaited<ReturnType<typeof processStripeWebhookEvent>>;
+  try {
+    result = await processStripeWebhookEvent(db, { rawBody, signature });
+  } catch {
+    console.error('[stripe-webhook] processing_failed');
+    return Response.json({ error: 'Webhook processing failed. Retry later.' }, { status: 503 });
+  }
 
   if (result.status === 'invalid') {
     return Response.json({ error: result.reason }, { status: 400 });
   }
+  if (result.status === 'retry') {
+    return Response.json({ error: result.reason }, { status: 503 });
+  }
 
-  // Always 200 for duplicate/ok so Stripe does not retry endlessly.
+  // Acknowledge only completed or previously completed events.
   return Response.json({
     received: true,
     status: result.status,

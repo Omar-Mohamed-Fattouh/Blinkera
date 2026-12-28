@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BuildingOffice2Icon,
   CameraIcon,
@@ -376,3 +377,5 @@ export default async function PersonalProfilePage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account/profile');

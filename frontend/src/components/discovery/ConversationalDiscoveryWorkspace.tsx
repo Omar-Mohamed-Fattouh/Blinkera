@@ -386,7 +386,7 @@ export function ConversationalDiscoveryWorkspace({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1160px] px-6 py-8 lg:px-10">
+      <div className="mx-auto max-w-[1160px] px-6 py-8 lg:px-10">
         {errorMsg ? (
           <ToastMessage kind="error" message={errorMsg} onDismiss={() => setErrorMsg(null)} />
         ) : null}
@@ -1083,7 +1083,7 @@ export function ConversationalDiscoveryWorkspace({
             ) : null}
           </aside>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

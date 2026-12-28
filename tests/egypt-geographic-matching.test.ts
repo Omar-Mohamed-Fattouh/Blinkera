@@ -12,7 +12,9 @@ function match(serviceArea: string, location: string, extra: Partial<Record<stri
   records.specializations = [record({ primaryCategories: ['consulting'] })];
   records.identity = [record({ serviceArea })];
   for (const [key, data] of Object.entries(extra)) {
-    records[key as keyof typeof records] = [record(data)];
+    if (data !== undefined) {
+      records[key as keyof typeof records] = [record(data)];
+    }
   }
   const profile: IntelligenceProfile = {
     organizationId: 'provider', name: 'Provider', listingStatus: 'listed', accountStatus: 'active',
@@ -46,7 +48,7 @@ describe('Egyptian geographic matching and delivery periods', () => {
   });
 
   it('counts recurring capacity over the time available before the deadline', () => {
-    const capacity = { capacity: { capacityAmount: 500, capacityUnit: 'unit', capacityPeriod: 'month' } };
+    const capacity = { capacity: { capacityAmount: '500', capacityUnit: 'unit', capacityPeriod: 'month' } };
     const base = { quantity: '1000', quantityUnit: 'unit' };
     expect(status(match('Egypt', 'Cairo', capacity, { ...base, timeline: '2027-03-26' }), 'capacity')).toBe('satisfied');
     expect(status(match('Egypt', 'Cairo', capacity, { ...base, timeline: '2027-01-05' }), 'capacity')).toBe('failed');

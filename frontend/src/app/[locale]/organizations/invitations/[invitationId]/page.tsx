@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { headers } from 'next/headers';
 import { readAuthEnvironment } from '@blinkera/config/env';
@@ -78,3 +79,5 @@ export default async function InvitationPage({
     </AuthShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/organizations/invitations/[invitationId]');

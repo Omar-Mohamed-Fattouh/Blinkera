@@ -78,6 +78,7 @@ export function ProfilePhotoField({
             id={inputId}
             name="avatar"
             type="file"
+            aria-label={label}
             className="profile-photo-input"
             accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
             onChange={(event) => {

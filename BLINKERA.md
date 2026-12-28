@@ -12,11 +12,19 @@ This is the **only** project documentation file. All former markdown docs were m
 
 Historical links inside merged sections that still point at old paths like `SYSTEM_DESIGN.md` or `docs/...` refer to **sections in this same file** (see the table of contents below). Do not recreate those files.
 
+## Production quality improvements (2026-12-27)
+
+- Removed the mobile header refresh button and aligned a borderless three-line menu with the brand. Loading states use a centered money bag that fills with Blinkera green, with the top navigation progress line retained. Notifications keep their actions in three-dot menus.
+- Hardened authorization, provider draft isolation, authentication rate limits, uploads, logging, realtime session checks, and Stripe platform-fee processing. No database migration or new dependency was added.
+- Reduced server-side data fetching and client translation payloads, improved accessibility, and added bilingual SEO metadata with private pages excluded from indexing.
+- Optional settings: `AUTH_TRUSTED_IP_HEADER` identifies a trusted client-IP header outside Vercel; `BLINKERA_WEB_VITALS=1` enables sampled performance logging. Stripe webhooks should also receive refund and dispute events. Seeding a platform owner outside local development requires explicit `PLATFORM_OWNER_EMAIL` and `PLATFORM_OWNER_PASSWORD`.
+- Added `.github/workflows/quality.yml`. The user requested separate audit deliverables for this work; results and remaining issues are in [FINAL_ENGINEERING_QUALITY_REPORT.md](FINAL_ENGINEERING_QUALITY_REPORT.md) and the related audit files it links.
+
 ## Responsive interface improvements (2026-12-27)
 
 - Updated the shared dashboard, public pages, provider workspace, notifications, discovery, and footer layouts for smaller screens. Data tables become labeled cards on mobile.
-- Added touch pull-to-refresh with a visible indicator and a warning before discarding edited form data. The mobile dashboard header includes messages, notifications, and refresh shortcuts.
-- Added route loading skeletons and navigation progress. The Google sign-in button displays a label matching the page language while retaining Google's authentication control.
+- Added touch pull-to-refresh with a visible indicator and a warning before discarding edited form data. The mobile dashboard header includes messages and notifications shortcuts.
+- Added route loading indicators and navigation progress. The Google sign-in button displays a label matching the page language while retaining Google's authentication control.
 - Shared ecosystem pages use the same verified organization fallback as the dashboard. Users without a workspace see setup options on Proposals and deals; server-side authorization remains enforced.
 - The complete simulated interview transcripts and analysis are in [BLINKERA_INTERVIEWS.md](BLINKERA_INTERVIEWS.md), created as a separate file at the user's request.
 - Verification: frontend production build, typecheck, and focused lint passed; 23 tests passed across provider ecosystem, Google authentication, signup verification, and user messages. Browser checks covered public, buyer, provider, and operations pages, including Arabic and English mobile views and desktop.

@@ -9,7 +9,7 @@
   --color-ink-soft: #1a1a1a;
   --color-charcoal: #2a2a2a;
   --color-muted: #5c5c5c;
-  --color-muted-soft: #8a8a8a;
+  --color-muted-soft: #5c5c5c;
   --color-line: #dde5e1;
   --color-line-strong: #c5d0cb;
   --color-paper: #ffffff;
@@ -1888,7 +1888,7 @@
     @apply m-0 px-3.5 py-3 bg-[#f8ecec] border border-[#e5c2c2] rounded-[var(--radius-sm)] text-danger;
   }
 
-  [role='status']:not(.notice) {
+  [role='status']:not(.notice, .bk-loading) {
     @apply m-0 px-3.5 py-3 bg-[#edf5ef] border border-[#c9dfd0] rounded-[var(--radius-sm)] text-success;
   }
 
@@ -5053,7 +5053,7 @@
 }
 
 .dch-topbar-link {
-  @apply text-xs font-medium text-slate-400 transition hover:text-slate-700;
+  @apply text-xs font-medium text-slate-600 transition hover:text-slate-700;
 }
 
 .dch-center {
@@ -5130,14 +5130,6 @@
 
 .dch-spinner {
   @apply h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white;
-}
-
-.dch-suggestions {
-  @apply mt-5 flex flex-wrap items-center justify-center gap-2;
-}
-
-.dch-suggestion-pill {
-  @apply rounded-full border border-slate-200/90 bg-slate-50/70 px-3.5 py-1.5 text-[12.5px] font-medium text-slate-600 transition hover:border-[#18442e]/30 hover:bg-[#eff7f2] hover:text-[#154d2e];
 }
 
 .dch-active-wrap {
@@ -5486,7 +5478,7 @@
 }
 
 .dash-nav-section {
-  @apply mt-2.5 mb-0.5 px-3 text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 first:mt-0.5;
+  @apply mt-2.5 mb-0.5 px-3 text-[12px] font-semibold uppercase tracking-[0.09em] text-slate-600 first:mt-0.5;
 }
 
 .dash-nav-link {
@@ -5595,7 +5587,7 @@
 .dash-content:not(.dash-content-flush) input[type='search'],
 .dash-content:not(.dash-content-flush) select,
 .dash-content:not(.dash-content-flush) textarea:not(.dch-textarea):not(.cd-composer-input) {
-  @apply rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#18442e] focus:outline-none focus:ring-2 focus:ring-[#18442e]/10;
+  @apply rounded-xl border border-[#7b8794] bg-white px-3.5 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-600 focus:border-[#18442e] focus:outline-2 focus:outline-offset-1 focus:outline-[#18734e];
 }
 
 .dash-content .primary,
@@ -5615,7 +5607,7 @@
 }
 
 .dash-content table th {
-  @apply border-b border-slate-200/80 px-3 py-2.5 text-start text-[11px] font-semibold uppercase tracking-wider text-slate-400;
+  @apply border-b border-slate-200/80 px-3 py-2.5 text-start text-[12px] font-semibold uppercase tracking-wider text-slate-600;
 }
 
 .dash-content table td {

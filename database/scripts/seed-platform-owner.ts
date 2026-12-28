@@ -7,6 +7,7 @@ import { hashPassword } from 'better-auth/crypto';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { closeDatabase, getDatabase } from '../src/index';
 import { ensureDefaultCommissionPolicies } from '../src/commerce';
+import { assertPlatformOwnerSeedAllowed } from '../src/platform-owner-seed-policy';
 import { account, member, organization, user } from '../src/schema';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -128,6 +129,13 @@ async function main() {
   }
 
   const { DATABASE_URL } = parseDatabaseEnvironment(process.env);
+  assertPlatformOwnerSeedAllowed({
+    nodeEnv: process.env.NODE_ENV,
+    databaseUrl: DATABASE_URL,
+    explicitEmail: Boolean((process.argv[2] || process.env.PLATFORM_OWNER_EMAIL || '').trim()),
+    explicitPassword: Boolean((process.argv[3] || process.env.PLATFORM_OWNER_PASSWORD || '').trim()),
+    password: ownerPassword
+  });
   const db = getDatabase(DATABASE_URL);
 
   try {
@@ -159,7 +167,6 @@ async function main() {
       platformOrganizationId: PLATFORM_ORG_ID,
       owner: {
         email: ownerEmail,
-        password: ownerPassword,
         name: ownerName,
         role: 'owner',
         userId: owner.id,

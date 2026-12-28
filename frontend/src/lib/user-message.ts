@@ -60,6 +60,7 @@ const arabicMessages: Record<string, string> = {
   'Could not send message.': 'تعذّر إرسال الرسالة.',
   'Could not start conversation.': 'تعذّر بدء المحادثة.',
   'Could not delete session.': 'تعذّر حذف المحادثة.',
+  'Could not confirm whether the project was created. Check your projects before trying again.': 'تعذّر التأكد من إنشاء المشروع. راجع مشاريعك قبل المحاولة مرة أخرى.',
   'Project status updated.': 'تم تحديث حالة المشروع.',
   'Analysis decision saved.': 'تم حفظ قرار المراجعة.',
   'Project submitted. Your analysis is ready for review.': 'تم إرسال المشروع. التحليل جاهز للمراجعة.',

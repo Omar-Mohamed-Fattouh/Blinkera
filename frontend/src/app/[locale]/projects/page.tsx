@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import {
   CheckCircleIcon,
@@ -117,6 +118,9 @@ export default async function ProjectsPage({
   let projects: Array<{ id: string; name: string; objective: string; status: string }> = [];
   let recommendationCount = 0;
   let unavailable = false;
+  const identityPromise = readDashboardIdentity();
+  // Observe early rejection while the project queries are still running.
+  void identityPromise.catch(() => undefined);
   try {
     if (access.status !== 'ready') {
       throw new NoCompanyYet();
@@ -178,7 +182,7 @@ export default async function ProjectsPage({
     ?? projects[0]
     ?? null;
 
-  const identity = await readDashboardIdentity();
+  const identity = await identityPromise;
   if (!identity) {
     await redirectLocalized('/login');
     throw new Error('Unauthenticated.');
@@ -424,3 +428,5 @@ export default async function ProjectsPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/projects');

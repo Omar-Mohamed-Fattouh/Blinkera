@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import {
+  attachmentContentDisposition,
+  normalizeAttachmentMime,
+  verifyMessageAttachment
+} from '@blinkera/domain/attachment-storage';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { getMessageAttachmentForDownload } from '@blinkera/database/conversations';
@@ -37,8 +42,11 @@ export async function GET(
   const store = createLocalAttachmentStore();
   const object = await store.get(result.attachment.storageKey);
   if (object.status === 'ok') {
-    const contentType = object.object.mimeType || result.attachment.mimeType;
-    const isInlineMedia = contentType.startsWith('image/') || contentType.startsWith('audio/');
+    const verified = verifyMessageAttachment(object.object.bytes, result.attachment.mimeType);
+    const storedMime = normalizeAttachmentMime(result.attachment.mimeType);
+    const contentMatches = verified.ok && verified.mimeType === storedMime;
+    const contentType = contentMatches ? storedMime : 'application/octet-stream';
+    const isInlineMedia = contentMatches && (contentType.startsWith('image/') || contentType.startsWith('audio/'));
     const disposition = isInlineMedia ? 'inline' : 'attachment';
     const bytes = Buffer.from(object.object.bytes);
     return new NextResponse(bytes, {
@@ -47,33 +55,23 @@ export async function GET(
         'Content-Type': contentType,
         'Content-Length': String(bytes.byteLength),
         'Accept-Ranges': 'bytes',
-        'Content-Disposition': `${disposition}; filename="${result.attachment.fileName.replace(/"/g, '')}"`,
+        'Content-Disposition': attachmentContentDisposition(disposition, result.attachment.fileName),
         'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
         'X-Blinkera-Attachment-Store': store.mode
       }
     });
   }
 
-  // Honest metadata fallback — never invent file bytes.
-  const body = [
-    'Blinkera attachment metadata',
-    `fileName=${result.attachment.fileName}`,
-    `mimeType=${result.attachment.mimeType}`,
-    `storageKey=${result.attachment.storageKey}`,
-    `sizeBytes=${result.attachment.sizeBytes}`,
-    `storeMode=${store.mode}`,
-    object.status === 'missing'
-      ? 'note=ACL passed but object bytes are not on the local store for this key.'
-      : `note=${object.reason}`
-  ].join('\n');
-
-  return new NextResponse(body, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${result.attachment.fileName.replace(/"/g, '')}.txt"`,
-      'Cache-Control': 'private, no-store',
-      'X-Blinkera-Attachment-Store': store.mode
+  return NextResponse.json(
+    { error: object.status === 'missing' ? 'Attachment not found.' : 'Attachment storage is unavailable.' },
+    {
+      status: object.status === 'missing' ? 404 : 503,
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff'
+      }
     }
-  });
+  );
 }

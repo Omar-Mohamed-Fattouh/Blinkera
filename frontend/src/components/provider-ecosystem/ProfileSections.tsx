@@ -953,7 +953,7 @@ function Onboarding({ editors }: { editors: Map<string, EditorHandle> }) {
     remember(next, result.data);
     setCurrent(next);
     await reload();
-    top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    top.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
 
   const later = async () => {

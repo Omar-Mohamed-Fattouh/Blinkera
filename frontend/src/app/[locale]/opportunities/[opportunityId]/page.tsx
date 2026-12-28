@@ -1,10 +1,11 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { scoreProviderMatch } from '@blinkera/domain/provider-matching';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
-import { getEmbeddingSimilarity, listAiMemoryItems } from '@blinkera/database/ai-platform';
+import { getEmbeddingSimilarity, getProviderProposalDraftContext } from '@blinkera/database/ai-platform';
 import { getMatchedOpportunityForProvider } from '@blinkera/database/opportunities';
 import { getProviderProfile } from '@blinkera/database/providers';
 import { FormMessage } from '@/components/AuthShell';
@@ -176,13 +177,12 @@ export default async function ProviderOpportunityDetailPage({
   };
   let aiDraft: AiProposalDraft | null = null;
   try {
-    const memory = await listAiMemoryItems(
+    const memory = await getProviderProposalDraftContext(
       getDatabase(parseDatabaseEnvironment(process.env).DATABASE_URL),
-      { scopeKind: 'opportunity', scopeId: opportunityId }
+      { userId: access.userId, organizationId: access.organizationId, opportunityId }
     );
-    const latest = memory.items.find((item) => item.key === 'proposal_draft_latest');
-    if (latest) {
-      aiDraft = JSON.parse(latest.valueJson) as AiProposalDraft;
+    if (memory.status === 'ok' && memory.draft) {
+      aiDraft = JSON.parse(memory.draft.valueJson) as AiProposalDraft;
     }
   } catch {
     aiDraft = null;
@@ -384,3 +384,5 @@ export default async function ProviderOpportunityDetailPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/opportunities/[opportunityId]');

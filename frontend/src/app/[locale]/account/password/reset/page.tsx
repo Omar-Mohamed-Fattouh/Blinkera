@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { OtpCodeInput } from '@/components/OtpCodeInput';
@@ -90,3 +91,5 @@ export default async function PasswordResetPage({
     </AuthShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account/password/reset');

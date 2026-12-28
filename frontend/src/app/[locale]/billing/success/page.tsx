@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { FormMessage } from '@/components/AuthShell';
@@ -56,3 +57,5 @@ export default async function BillingSuccessPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/billing/success');

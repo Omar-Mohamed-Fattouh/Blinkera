@@ -110,6 +110,9 @@ function failureMessage(error: unknown, fallback: string): string {
     if (code === 'TOO_MANY_ATTEMPTS') {
       return 'Too many attempts. Request a new code and try again.';
     }
+    if (code === 'AUTH_RATE_LIMITED' || error.statusCode === 429) {
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    }
     if (code === 'ORGANIZATION_ALREADY_EXISTS' || code === 'ORGANIZATION_EXISTS' || /slug/i.test(error.message)) {
       return 'That public slug is already taken. Choose another.';
     }

@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { setRequestLocale } from 'next-intl/server';
 import { redirectLocalized } from '@/lib/server/locale-redirect';
 
@@ -14,3 +15,5 @@ export default async function OpsPortalPage({
   setRequestLocale(locale);
   await redirectLocalized('/platform');
 }
+
+export const generateMetadata = pageMetadata('/ops');

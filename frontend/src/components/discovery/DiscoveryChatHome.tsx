@@ -31,11 +31,6 @@ import { Link } from '@/i18n/navigation';
 import { deleteDiscoverySessionAction } from '@/lib/server/discovery-actions';
 import { ToastMessage } from '@/components/ToastMessage';
 
-interface StarterSuggestion {
-  label: string;
-  prompt: string;
-}
-
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -127,50 +122,8 @@ export function DiscoveryChatHome({
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [messages.length, sending]);
-
-  const suggestions: StarterSuggestion[] = useMemo(
-    () =>
-      isAr
-        ? [
-            {
-              label: 'تصنيع منتج جديد',
-              prompt: 'عايز أصنّع أول تشغيلة لمنتج جديد ومحتاج أرتّب المواصفات والمصانع والتكلفة.'
-            },
-            {
-              label: 'تجهيز وافتتاح مكان',
-              prompt: 'عايز أفتح فرع جديد ومحتاج تشطيب داخلي ومعدات وموردين.'
-            },
-            {
-              label: 'بناء تطبيق أو منصة',
-              prompt: 'عندي فكرة تطبيق ومحتاج أرتّب المتطلبات التقنية والميزانية والجدول الزمني.'
-            },
-            {
-              label: 'توريد وتغليف',
-              prompt: 'محتاج موردين خامات وتغليف لبراند قائم بكميات منتظمة.'
-            }
-          ]
-        : [
-            {
-              label: 'Manufacture a product',
-              prompt: 'I want to manufacture a first production run of a new product and need help scoping specs, suppliers, and budget.'
-            },
-            {
-              label: 'Open a physical space',
-              prompt: 'I am planning to open a new commercial space and need fit-out, equipment, and branding.'
-            },
-            {
-              label: 'Build software or an app',
-              prompt: 'I want to build a digital platform and need to scope features, timeline, and budget.'
-            },
-            {
-              label: 'Source materials & packaging',
-              prompt: 'I need reliable suppliers for raw materials and custom packaging for my business.'
-            }
-          ],
-    [isAr]
-  );
 
   const filteredSessions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -194,17 +147,6 @@ export function DiscoveryChatHome({
     if (textareaRef.current) {
       autoResize(textareaRef.current);
     }
-  }
-
-  function handlePickSuggestion(prompt: string) {
-    setText(prompt);
-    requestAnimationFrame(() => {
-      const el = textareaRef.current;
-      if (!el) return;
-      el.focus();
-      autoResize(el);
-      el.setSelectionRange(prompt.length, prompt.length);
-    });
   }
 
   function handleResetNewChat() {
@@ -433,7 +375,7 @@ export function DiscoveryChatHome({
   function scrollToBottom() {
     const el = feedRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   useEffect(() => {
@@ -953,6 +895,7 @@ export function DiscoveryChatHome({
                 <textarea
                   ref={textareaRef}
                   name="ideaText"
+                  aria-label={isAr ? 'اكتب فكرتك أو احتياجك' : 'Describe your idea or need'}
                   rows={2}
                   dir="auto"
                   value={text}
@@ -985,28 +928,6 @@ export function DiscoveryChatHome({
                 </div>
               </div>
             </form>
-
-            <div className="dch-suggestions" aria-label={isAr ? 'أمثلة سريعة' : 'Quick starters'}>
-              {suggestions.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => handlePickSuggestion(s.prompt)}
-                  className="dch-suggestion-pill"
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <section className="dch-mobile-guide" aria-label={isAr ? 'خطوات العمل' : 'How discovery works'}>
-              <h2>{isAr ? 'من فكرتك إلى اختيار المورد' : 'From your idea to the right provider'}</h2>
-              <ol>
-                <li><span>1</span><div>{isAr ? 'صف احتياجك' : 'Describe your need'}</div></li>
-                <li><span>2</span><div>{isAr ? 'راجع تفاصيل المشروع' : 'Review your project brief'}</div></li>
-                <li><span>3</span><div>{isAr ? 'قارن عروض الموردين' : 'Compare provider proposals'}</div></li>
-              </ol>
-              <Link href="/providers">{isAr ? 'تصفح دليل الموردين' : 'Browse the supplier directory'}</Link>
-            </section>
           </div>
         ) : (
           <div className="dch-active-wrap">

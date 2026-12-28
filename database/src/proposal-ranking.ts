@@ -1,4 +1,4 @@
-import { and, avg, count, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, avg, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { rankProposalsForOpportunity } from '@blinkera/domain/proposal-ranking';
@@ -81,41 +81,87 @@ export async function rankOpportunityProposalsForOps<
 
   const peerPriceAmounts = rows.map((row) => row.priceAmount);
   const rankable = [];
+  const providerIds = Array.from(new Set(rows.map((row) => row.providerOrganizationId)));
+  const proposalIds = Array.from(new Set(rows.map((row) => row.proposalId)));
 
-  for (const row of rows) {
-    const [profile] = await db
+  const profiles = new Map<string, { status: string; verificationStatus: string }>();
+  const matchingCategories = new Set<string>();
+  const reviewsByProvider = new Map<string, { reviewCount: number; reviewAverage: string | null }>();
+  const agreementsByProvider = new Map<string, number>();
+  const evaluations = new Map<string, typeof proposalEvaluations.$inferSelect>();
+
+  if (rows.length > 0) {
+    const profileRows = await db
       .select({
+        organizationId: providerProfiles.organizationId,
         status: providerProfiles.status,
         verificationStatus: providerProfiles.verificationStatus
       })
       .from(providerProfiles)
-      .where(eq(providerProfiles.organizationId, row.providerOrganizationId))
-      .limit(1);
-    const categoryRows = await db
-      .select({ categorySlug: providerProfileCategories.categorySlug })
-      .from(providerProfileCategories)
-      .where(eq(providerProfileCategories.organizationId, row.providerOrganizationId));
-    const providerCategoryMatch = Boolean(
-      opportunity.categorySlug
-      && categoryRows.some((entry) => entry.categorySlug === opportunity.categorySlug)
-    );
+      .where(inArray(providerProfiles.organizationId, providerIds));
+    for (const profile of profileRows) {
+      profiles.set(profile.organizationId, profile);
+    }
 
-    const [reviewStats] = await db
+    const categoryRows = await db
       .select({
+        organizationId: providerProfileCategories.organizationId,
+        categorySlug: providerProfileCategories.categorySlug
+      })
+      .from(providerProfileCategories)
+      .where(inArray(providerProfileCategories.organizationId, providerIds));
+    for (const entry of categoryRows) {
+      if (opportunity.categorySlug && entry.categorySlug === opportunity.categorySlug) {
+        matchingCategories.add(entry.organizationId);
+      }
+    }
+
+    const reviewRows = await db
+      .select({
+        providerOrganizationId: providerReviews.providerOrganizationId,
         reviewCount: count(providerReviews.id),
         reviewAverage: avg(providerReviews.rating)
       })
       .from(providerReviews)
-      .where(eq(providerReviews.providerOrganizationId, row.providerOrganizationId));
+      .where(inArray(providerReviews.providerOrganizationId, providerIds))
+      .groupBy(providerReviews.providerOrganizationId);
+    for (const review of reviewRows) {
+      reviewsByProvider.set(review.providerOrganizationId, review);
+    }
 
-    const [agreementStats] = await db
-      .select({ agreementCount: count(agreements.id) })
+    const agreementRows = await db
+      .select({
+        providerOrganizationId: proposals.providerOrganizationId,
+        agreementCount: count(agreements.id)
+      })
       .from(agreements)
       .innerJoin(proposals, eq(proposals.id, agreements.proposalId))
       .where(and(
-        eq(proposals.providerOrganizationId, row.providerOrganizationId),
+        inArray(proposals.providerOrganizationId, providerIds),
         eq(agreements.status, 'recorded')
-      ));
+      ))
+      .groupBy(proposals.providerOrganizationId);
+    for (const agreement of agreementRows) {
+      agreementsByProvider.set(agreement.providerOrganizationId, Number(agreement.agreementCount));
+    }
+
+    const evaluationRows = await db
+      .selectDistinctOn([proposalEvaluations.proposalId])
+      .from(proposalEvaluations)
+      .where(inArray(proposalEvaluations.proposalId, proposalIds))
+      .orderBy(asc(proposalEvaluations.proposalId), desc(proposalEvaluations.createdAt));
+    for (const evaluation of evaluationRows) {
+      evaluations.set(evaluation.proposalId, evaluation);
+    }
+  }
+
+  for (const row of rows) {
+    const profile = profiles.get(row.providerOrganizationId);
+    const providerCategoryMatch = matchingCategories.has(row.providerOrganizationId);
+    const reviewStats = reviewsByProvider.get(row.providerOrganizationId);
+    const agreementStats = {
+      agreementCount: agreementsByProvider.get(row.providerOrganizationId) ?? 0
+    };
 
     const providerReviewCount = Number(reviewStats?.reviewCount ?? 0);
     const providerReviewAverage = reviewStats?.reviewAverage != null
@@ -124,12 +170,7 @@ export async function rankOpportunityProposalsForOps<
     const providerCompletedAgreementCount = Number(agreementStats?.agreementCount ?? 0);
     const providerVerificationStatus = profile?.verificationStatus ?? null;
 
-    const [stored] = await db
-      .select()
-      .from(proposalEvaluations)
-      .where(eq(proposalEvaluations.proposalId, row.proposalId))
-      .orderBy(desc(proposalEvaluations.createdAt))
-      .limit(1);
+    const stored = evaluations.get(row.proposalId);
 
     const score = stored
       ? {

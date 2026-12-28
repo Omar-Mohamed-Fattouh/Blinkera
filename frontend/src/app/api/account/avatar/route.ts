@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { detectRasterImageMime } from '@blinkera/domain/attachment-storage';
 import { and, eq, inArray } from 'drizzle-orm';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
@@ -118,11 +119,27 @@ export async function GET(request: Request) {
     );
   }
 
+  const detected = detectRasterImageMime(object.object.bytes);
+  if (detected !== 'image/jpeg' && detected !== 'image/png' && detected !== 'image/webp') {
+    return NextResponse.json(
+      { error: 'Avatar content is not a supported image.' },
+      {
+        status: 415,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff'
+        }
+      }
+    );
+  }
+
   return new NextResponse(Buffer.from(object.object.bytes), {
     status: 200,
     headers: {
-      'Content-Type': object.object.mimeType || 'image/jpeg',
+      'Content-Type': detected,
       'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
       'X-Blinkera-Attachment-Store': store.mode
     }
   });

@@ -1,6 +1,8 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { roleAllows } from '@blinkera/domain/authorization';
 import { authorizeOrganizationAction, authorizePlatformAction } from './access';
 import {
   aiDiscoveryDocuments,
@@ -10,7 +12,14 @@ import {
   aiResearchSources,
   aiRuns,
   aiUserFeedback,
-  projects
+  member,
+  opportunities,
+  opportunityMatches,
+  organization,
+  projects,
+  proposals,
+  proposalShortlists,
+  providerOpportunityRequirements
 } from './schema';
 
 type Database<
@@ -244,7 +253,143 @@ export async function listAiMemoryItems<
     .from(aiMemoryItems)
     .where(and(eq(aiMemoryItems.scopeKind, input.scopeKind), eq(aiMemoryItems.scopeId, input.scopeId)))
     .orderBy(desc(aiMemoryItems.updatedAt));
-  return { status: 'ok' as const, items: rows };
+  // Opportunity drafts are private to each provider; legacy shared drafts remain quarantined.
+  const items = input.scopeKind === 'opportunity'
+    ? rows.filter((row) => !row.key.startsWith('proposal_draft_'))
+    : rows;
+  return { status: 'ok' as const, items };
+}
+
+type ProviderDraftAccess = {
+  userId: string;
+  organizationId: string;
+  opportunityId: string;
+};
+
+function providerDraftKey(organizationId: string): string {
+  return `proposal_draft_org_v2:${createHash('sha256').update(organizationId).digest('hex')}`;
+}
+
+async function authorizeProviderDraft<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: ProviderDraftAccess): Promise<boolean> {
+  if (!isUuid(input.opportunityId)) return false;
+  const membership = await authorizeOrganizationAction(db, {
+    userId: input.userId,
+    organizationId: input.organizationId,
+    permission: 'opportunity:respond',
+    expectedKind: 'provider'
+  });
+  if (!membership) return false;
+  const [match] = await db
+    .select({ status: opportunityMatches.status })
+    .from(opportunityMatches)
+    .innerJoin(opportunities, eq(opportunities.id, opportunityMatches.opportunityId))
+    .where(and(
+      eq(opportunityMatches.opportunityId, input.opportunityId),
+      eq(opportunityMatches.providerOrganizationId, input.organizationId),
+      eq(opportunities.status, 'published')
+    ))
+    .limit(1);
+  return Boolean(match && match.status !== 'withdrawn');
+}
+
+async function readDisclosedBudget<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, opportunityId: string): Promise<string> {
+  const [row] = await db
+    .select({
+      budgetVisible: providerOpportunityRequirements.budgetVisible,
+      budgetMin: providerOpportunityRequirements.budgetMin,
+      budgetMax: providerOpportunityRequirements.budgetMax,
+      currency: providerOpportunityRequirements.currency
+    })
+    .from(providerOpportunityRequirements)
+    .where(eq(providerOpportunityRequirements.opportunityId, opportunityId))
+    .limit(1);
+  if (!row || row.budgetVisible !== true) return '';
+  const range = [row.budgetMin, row.budgetMax]
+    .filter((value): value is string => value !== null)
+    .filter((value, index, all) => all.indexOf(value) === index);
+  return range.length ? `${range.join(' – ')} ${row.currency}`.trim() : '';
+}
+
+export async function getProviderProposalDraftContext<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(db: Database<TQueryResult, TFullSchema, TSchema>, input: ProviderDraftAccess) {
+  if (!(await authorizeProviderDraft(db, input))) {
+    return { status: 'forbidden' as const };
+  }
+  const disclosedBudget = await readDisclosedBudget(db, input.opportunityId);
+  const [draft] = await db
+    .select()
+    .from(aiMemoryItems)
+    .where(and(
+      eq(aiMemoryItems.scopeKind, 'opportunity'),
+      eq(aiMemoryItems.scopeId, input.opportunityId),
+      eq(aiMemoryItems.organizationId, input.organizationId),
+      eq(aiMemoryItems.key, providerDraftKey(input.organizationId))
+    ))
+    .orderBy(desc(aiMemoryItems.updatedAt))
+    .limit(1);
+
+  let visibleDraft: typeof aiMemoryItems.$inferSelect | null = draft ?? null;
+  if (draft) {
+    try {
+      const value: unknown = JSON.parse(draft.valueJson);
+      const snapshot = value && typeof value === 'object' && 'disclosedBudgetSnapshot' in value
+        ? (value as { disclosedBudgetSnapshot: unknown }).disclosedBudgetSnapshot
+        : undefined;
+      // Hide drafts containing budget information that is no longer disclosed as generated.
+      if (typeof snapshot !== 'string' || (snapshot !== '' && snapshot !== disclosedBudget)) {
+        visibleDraft = null;
+      }
+    } catch {
+      visibleDraft = null;
+    }
+  }
+  return { status: 'ok' as const, disclosedBudget, draft: visibleDraft };
+}
+
+export async function saveProviderProposalDraft<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: ProviderDraftAccess & { draft: Record<string, unknown>; disclosedBudget: string }
+) {
+  return db.transaction(async (transaction) => {
+    if (!(await authorizeProviderDraft(transaction, input))) {
+      return { status: 'forbidden' as const };
+    }
+    const key = providerDraftKey(input.organizationId);
+    await transaction.execute(sql`select pg_advisory_xact_lock(hashtext(${`provider-draft:${input.opportunityId}:${key}`}))`);
+    const currentBudget = await readDisclosedBudget(transaction, input.opportunityId);
+    if (input.disclosedBudget !== '' && input.disclosedBudget !== currentBudget) {
+      return { status: 'forbidden' as const };
+    }
+    const saved = await upsertAiMemoryItem(transaction, {
+      userId: input.userId,
+      scopeKind: 'opportunity',
+      scopeId: input.opportunityId,
+      key,
+      value: { ...input.draft, disclosedBudgetSnapshot: input.disclosedBudget },
+      source: 'ai_inferred',
+      organizationId: input.organizationId
+    });
+    return saved;
+  });
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
 export async function recordAiUserFeedback<
@@ -263,6 +408,107 @@ export async function recordAiUserFeedback<
     comment?: string;
   }
 ) {
+  const comment = input.comment ?? '';
+  if (
+    !isUuid(input.targetId)
+    || comment.length > 1000
+    || (input.rating != null && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5))
+  ) {
+    return { status: 'invalid' as const };
+  }
+
+  let membership: { role: string; kind: string } | undefined;
+  if (input.organizationId) {
+    [membership] = await db
+      .select({ role: member.role, kind: organization.kind })
+      .from(member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(and(eq(member.userId, input.userId), eq(member.organizationId, input.organizationId)))
+      .limit(1);
+    if (!membership) {
+      return { status: 'forbidden' as const };
+    }
+  }
+
+  const customerOrg = membership?.kind === 'customer' && roleAllows(membership.role, 'project:read')
+    ? input.organizationId ?? null
+    : null;
+  const providerOrg = membership?.kind === 'provider' && roleAllows(membership.role, 'opportunity:respond')
+    ? input.organizationId ?? null
+    : null;
+  let allowed = false;
+
+  switch (input.targetKind) {
+    case 'buyer_recommendation': {
+      if (customerOrg) {
+        const [row] = await db
+          .select({ id: proposals.id })
+          .from(proposalShortlists)
+          .innerJoin(proposals, eq(proposals.id, proposalShortlists.proposalId))
+          .innerJoin(opportunities, eq(opportunities.id, proposals.opportunityId))
+          .innerJoin(projects, eq(projects.id, opportunities.projectId))
+          .where(and(
+            eq(proposals.id, input.targetId),
+            eq(projects.organizationId, customerOrg),
+            eq(proposals.status, 'shortlisted')
+          ))
+          .limit(1);
+        allowed = Boolean(row);
+      }
+      break;
+    }
+    case 'discovery_turn':
+    case 'discovery_session': {
+      const [row] = await db
+        .select({ id: aiDiscoverySessions.id })
+        .from(aiDiscoverySessions)
+        .where(and(eq(aiDiscoverySessions.id, input.targetId), eq(aiDiscoverySessions.userId, input.userId)))
+        .limit(1);
+      allowed = Boolean(row);
+      break;
+    }
+    case 'project': {
+      if (customerOrg) {
+        const [row] = await db.select({ id: projects.id }).from(projects)
+          .where(and(eq(projects.id, input.targetId), eq(projects.organizationId, customerOrg))).limit(1);
+        allowed = Boolean(row);
+      }
+      break;
+    }
+    case 'opportunity': {
+      if (providerOrg) {
+        allowed = await authorizeProviderDraft(db, {
+          userId: input.userId,
+          organizationId: providerOrg,
+          opportunityId: input.targetId
+        });
+      } else if (customerOrg) {
+        const [row] = await db.select({ id: opportunities.id }).from(opportunities)
+          .innerJoin(projects, eq(projects.id, opportunities.projectId))
+          .where(and(eq(opportunities.id, input.targetId), eq(projects.organizationId, customerOrg))).limit(1);
+        allowed = Boolean(row);
+      }
+      break;
+    }
+    case 'ai_run': {
+      const [row] = await db.select({ organizationId: aiRuns.organizationId, id: aiRuns.id }).from(aiRuns)
+        .where(and(eq(aiRuns.id, input.targetId), eq(aiRuns.userId, input.userId))).limit(1);
+      allowed = Boolean(row && (!row.organizationId || row.organizationId === input.organizationId));
+      break;
+    }
+    case 'research_source': {
+      const [row] = await db.select({ id: aiResearchSources.id }).from(aiResearchSources)
+        .where(and(eq(aiResearchSources.id, input.targetId), eq(aiResearchSources.createdByUserId, input.userId))).limit(1);
+      allowed = Boolean(row);
+      break;
+    }
+    default:
+      return { status: 'invalid' as const };
+  }
+  if (!allowed) {
+    return { status: 'forbidden' as const };
+  }
+
   const [inserted] = await db
     .insert(aiUserFeedback)
     .values({
@@ -272,10 +518,48 @@ export async function recordAiUserFeedback<
       targetId: input.targetId,
       rating: input.rating ?? null,
       helpful: input.helpful ?? null,
-      comment: (input.comment ?? '').slice(0, 1000)
+      comment
     })
     .returning({ id: aiUserFeedback.id });
   return { status: 'ok' as const, id: inserted!.id };
+}
+
+export const MAX_RESEARCH_QUERY_LENGTH = 500;
+
+export async function authorizeDiscoveryResearch<
+  TQueryResult extends PgQueryResultHKT,
+  TFullSchema extends Record<string, unknown>,
+  TSchema extends TablesRelationalConfig
+>(
+  db: Database<TQueryResult, TFullSchema, TSchema>,
+  input: { userId: string; sessionId: string }
+) {
+  if (!isUuid(input.sessionId)) {
+    return { status: 'forbidden' as const };
+  }
+  const [session] = await db
+    .select({
+      id: aiDiscoverySessions.id,
+      userId: aiDiscoverySessions.userId,
+      organizationId: aiDiscoverySessions.organizationId
+    })
+    .from(aiDiscoverySessions)
+    .where(eq(aiDiscoverySessions.id, input.sessionId))
+    .limit(1);
+  if (!session || session.userId !== input.userId) {
+    return { status: 'forbidden' as const };
+  }
+  if (session.organizationId) {
+    const [membership] = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(eq(member.userId, input.userId), eq(member.organizationId, session.organizationId)))
+      .limit(1);
+    if (!membership) {
+      return { status: 'forbidden' as const };
+    }
+  }
+  return { status: 'ok' as const };
 }
 
 export async function gatherAndStoreResearch<
@@ -294,12 +578,11 @@ export async function gatherAndStoreResearch<
   }
 ) {
   if (input.sessionId) {
-    const [session] = await db
-      .select({ id: aiDiscoverySessions.id, userId: aiDiscoverySessions.userId })
-      .from(aiDiscoverySessions)
-      .where(eq(aiDiscoverySessions.id, input.sessionId))
-      .limit(1);
-    if (!session || session.userId !== input.userId) {
+    const access = await authorizeDiscoveryResearch(db, {
+      userId: input.userId,
+      sessionId: input.sessionId
+    });
+    if (access.status !== 'ok') {
       return { status: 'forbidden' as const };
     }
   }
@@ -314,7 +597,18 @@ export async function gatherAndStoreResearch<
     }
   }
 
-  const research = input.research;
+  // Only the server-owned deterministic catalog may label sources as catalog entries.
+  const research: ResearchDraft = {
+    ...input.research,
+    sources: input.research.sources.map((source) => ({
+      ...source,
+      reliability: input.research.adapter === 'deterministic_dev' && source.reliability === 'catalog'
+        ? 'catalog'
+        : source.reliability === 'needs_human_review'
+          ? 'needs_human_review'
+          : 'unverified'
+    }))
+  };
   const insertedIds: string[] = [];
   for (const source of research.sources) {
     const [row] = await db

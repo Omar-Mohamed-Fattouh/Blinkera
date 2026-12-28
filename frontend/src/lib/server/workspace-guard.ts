@@ -9,6 +9,7 @@ import {
 } from '@blinkera/domain/authorization';
 import { workspaceHomeForKind } from '@/components/workspace';
 import { getAuth } from './auth';
+import { invalidateRenderCache } from './render-cache';
 import { redirectLocalized, redirectWithMessage } from './locale-redirect';
 import { readActiveOrganization, readVerifiedAccount } from './organization-session';
 import { organizationPathForIntent, readSignupIntent } from './signup-intent';
@@ -28,10 +29,14 @@ async function loadMemberships(userId: string): Promise<Membership[]> {
 }
 
 async function activateOrganization(organizationId: string) {
-  await getAuth().api.setActiveOrganization({
-    body: { organizationId },
-    headers: await headers()
-  });
+  try {
+    await getAuth().api.setActiveOrganization({
+      body: { organizationId },
+      headers: await headers()
+    });
+  } finally {
+    invalidateRenderCache();
+  }
 }
 
 export async function requireCustomerWorkspace(path: string): Promise<{

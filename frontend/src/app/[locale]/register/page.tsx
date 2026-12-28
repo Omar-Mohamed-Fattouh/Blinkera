@@ -1,6 +1,8 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { signupIntentSchema } from '@blinkera/contracts/auth';
-import { AuthShell, FormMessage } from '@/components/AuthShell';
+import { FormMessage } from '@/components/AuthShell';
+import { AuthLayout } from '@/components/AuthLayout';
 import { FormField } from '@/components/FormField';
 import { GoogleSignIn } from '@/components/GoogleSignIn';
 import { getGoogleClientId } from '@/lib/server/auth';
@@ -45,23 +47,27 @@ export default async function RegisterPage({
   const isCustomer = intent === 'customer';
 
   return (
-    <AuthShell
-      area="auth"
+    <AuthLayout
+      variant="register"
+      intent={isCustomer ? 'customer' : 'provider'}
       title={t('registerTitle')}
-      lede={isCustomer ? t('registerCustomerLede') : t('registerProviderLede')}
+      eyebrow={(
+        <span className="al-pill">
+          {isCustomer ? tJoin('customerSelected') : tJoin('providerSelected')}
+          <Link href="/join">{tJoin('changePath')}</Link>
+        </span>
+      )}
     >
       <FormMessage error={query.error} notice={query.notice} />
-      <p className="auth-notice" role="status">
-        {isCustomer ? tJoin('customerSelected') : tJoin('providerSelected')}{' '}
-        <Link href="/join" className="text-link">{tJoin('changePath')}</Link>
-      </p>
+      {getGoogleClientId() ? (
+        <GoogleSignIn locale={locale} variant="signup" intent={isCustomer ? 'customer' : 'provider'} />
+      ) : null}
       <form action={registerAction} className="auth-form">
         <input type="hidden" name="intent" value={intent} />
         <FormField
           id="name"
           label={tCommon('name')}
           required
-          hint={t('nameHint')}
           inputProps={{
             name: 'name',
             minLength: 2,
@@ -74,7 +80,6 @@ export default async function RegisterPage({
           id="email"
           label={tCommon('email')}
           required
-          hint={t('emailHint')}
           inputProps={{
             name: 'email',
             type: 'email',
@@ -89,8 +94,9 @@ export default async function RegisterPage({
           label={tCommon('password')}
           autoComplete="new-password"
           minLength={12}
-          hint={t('passwordHint')}
-          placeholder={t('newPasswordPlaceholder')}
+          textToggle
+          meter
+          placeholder={locale === 'ar' ? '12 حرفًا على الأقل' : 'At least 12 characters'}
         />
         <PasswordField
           id="confirmPassword"
@@ -98,6 +104,7 @@ export default async function RegisterPage({
           label={t('confirmPassword')}
           autoComplete="new-password"
           minLength={12}
+          textToggle
           placeholder={t('confirmPasswordPlaceholder')}
         />
         <div className="auth-actions auth-actions-stack">
@@ -109,13 +116,12 @@ export default async function RegisterPage({
           </SubmitButton>
         </div>
       </form>
-      {getGoogleClientId() ? (
-        <GoogleSignIn locale={locale} variant="signup" intent={isCustomer ? 'customer' : 'provider'} />
-      ) : null}
       <p className="auth-switch">
         {t('haveAccount')}{' '}
-        <Link href="/login" className="text-link">{tCommon('signIn')}</Link>
+        <Link href="/login">{tCommon('signIn')}</Link>
       </p>
-    </AuthShell>
+    </AuthLayout>
   );
 }
+
+export const generateMetadata = pageMetadata('/register');

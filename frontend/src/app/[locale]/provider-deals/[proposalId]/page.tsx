@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { EcoFrame } from '@/components/provider-ecosystem/EcoFrame';
@@ -24,3 +25,5 @@ export default async function ProviderDealPage({
     </EcoFrame>
   );
 }
+
+export const generateMetadata = pageMetadata('/provider-deals/[proposalId]');

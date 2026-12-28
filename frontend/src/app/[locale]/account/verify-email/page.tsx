@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { setRequestLocale } from 'next-intl/server';
 import { EmailVerification } from '@/components/EmailVerification';
 
@@ -14,3 +15,5 @@ export default async function VerifyEmailPage({
   setRequestLocale(locale);
   return <EmailVerification locale={locale} path="/account/verify-email" query={await searchParams} />;
 }
+
+export const generateMetadata = pageMetadata('/account/verify-email');

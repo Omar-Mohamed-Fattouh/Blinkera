@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { getEcoPublicProfile, ProviderEcoError } from '@blinkera/database/provider-ecosystem';
@@ -120,3 +121,5 @@ async function ProviderProfileShell({ locale, children }: { locale: 'en' | 'ar';
     </>
   );
 }
+
+export const generateMetadata = pageMetadata('/providers/[slug]');

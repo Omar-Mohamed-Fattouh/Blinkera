@@ -120,6 +120,7 @@ export async function analyzeProjectRequest(
     try {
       const response = await fetch(`${env.nlpServiceUrl.replace(/\/$/, '')}/v1/analyze/project`, {
         method: 'POST',
+        signal: AbortSignal.timeout(30_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: input.name,

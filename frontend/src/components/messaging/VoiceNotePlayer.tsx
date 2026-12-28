@@ -19,11 +19,13 @@ function formatDuration(seconds: number): string {
 export function VoiceNotePlayer({
   src,
   durationMs,
-  isMine
+  isMine,
+  isAr = false
 }: {
   src: string;
   durationMs?: number | null;
   isMine: boolean;
+  isAr?: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -96,7 +98,9 @@ export function VoiceNotePlayer({
       <button
         type="button"
         onClick={togglePlay}
-        aria-label={playing ? 'Pause voice note' : 'Play voice note'}
+        aria-label={playing
+          ? (isAr ? 'إيقاف الرسالة الصوتية مؤقتاً' : 'Pause voice note')
+          : (isAr ? 'تشغيل الرسالة الصوتية' : 'Play voice note')}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
           isMine
             ? 'bg-white text-[#18442e] hover:bg-emerald-50'
@@ -116,7 +120,9 @@ export function VoiceNotePlayer({
                 key={idx}
                 type="button"
                 onClick={() => seekToBar(idx)}
-                aria-label={`Seek ${Math.round(barProgress * 100)}%`}
+                aria-label={isAr
+                    ? `الانتقال إلى ${Math.round(barProgress * 100)}% من الرسالة الصوتية`
+                    : `Seek ${Math.round(barProgress * 100)}%`}
                 className="flex-1 h-full flex items-center justify-center p-0 bg-transparent border-0 cursor-pointer"
               >
                 <span
@@ -144,6 +150,7 @@ export function VoiceNotePlayer({
           <button
             type="button"
             onClick={cycleRate}
+            aria-label={isAr ? `سرعة التشغيل ${rate}x` : `Playback speed ${rate}x`}
             className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition ${
               isMine
                 ? 'bg-white/15 text-white hover:bg-white/25'

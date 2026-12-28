@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowRightOnRectangleIcon,
   BuildingOffice2Icon,
@@ -9,7 +9,7 @@ import {
   KeyIcon,
   UserCircleIcon
 } from '@heroicons/react/24/outline';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { signOutAction } from '@/lib/server/auth-actions';
@@ -71,7 +71,6 @@ function AccountMenuBody({
     <>
       <Link
         href="/account/profile"
-        role="menuitem"
         className="account-menu-head is-link"
         onClick={onNavigate}
       >
@@ -83,27 +82,27 @@ function AccountMenuBody({
       </Link>
 
       <div className="account-menu-list">
-        <Link href="/account/profile" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+        <Link href="/account/profile" className="account-menu-item" onClick={onNavigate}>
           <UserCircleIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navProfile')}</span>
         </Link>
         {companyProfileHref && companyProfileHref !== providerLink?.href ? (
-          <Link href={companyProfileHref} role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <Link href={companyProfileHref} className="account-menu-item" onClick={onNavigate}>
             <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
             <span>{tHub('navCompanyProfile')}</span>
           </Link>
         ) : null}
         {providerLink ? (
-          <Link href={providerLink.href} role="menuitem" className="account-menu-item" onClick={onNavigate}>
+          <Link href={providerLink.href} className="account-menu-item" onClick={onNavigate}>
             <BuildingOffice2Icon className="account-menu-item-icon" aria-hidden />
             <span>{providerLink.label}</span>
           </Link>
         ) : null}
-        <Link href="/account/preferences" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+        <Link href="/account/preferences" className="account-menu-item" onClick={onNavigate}>
           <Cog6ToothIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navSettings')}</span>
         </Link>
-        <Link href="/account/password" role="menuitem" className="account-menu-item" onClick={onNavigate}>
+        <Link href="/account/password" className="account-menu-item" onClick={onNavigate}>
           <KeyIcon className="account-menu-item-icon" aria-hidden />
           <span>{tHub('navSecurity')}</span>
         </Link>
@@ -117,7 +116,7 @@ function AccountMenuBody({
       )}
 
       <form action={signOutAction} className="account-menu-footer">
-        <button type="submit" role="menuitem" className="account-menu-item account-menu-signout">
+        <button type="submit" className="account-menu-item account-menu-signout">
           <ArrowRightOnRectangleIcon className="account-menu-item-icon" aria-hidden />
           <span>{t('signOut')}</span>
         </button>
@@ -154,9 +153,11 @@ export function AccountMenu({
   onNavigate?: () => void;
 }) {
   const t = useTranslations('Common');
+  const ar = useLocale() === 'ar';
+  const completeProfile = ar ? 'أكمل ملفك الشخصي' : 'Complete your profile';
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuId = 'blinkera-account-menu-panel';
+  const menuId = useId();
   const displayName = userName?.trim() || t('account');
   const initials = userInitials(displayName);
   const meta = organizationName?.trim() || userEmail;
@@ -178,7 +179,9 @@ export function AccountMenu({
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        event.stopPropagation();
         setOpen(false);
+        rootRef.current?.querySelector<HTMLButtonElement>('.account-menu-trigger')?.focus();
       }
     }
     document.addEventListener('mousedown', onPointerDown);
@@ -209,7 +212,7 @@ export function AccountMenu({
 
   if (isInline) {
     return (
-      <div className="account-menu is-inline" role="menu" aria-label={displayName}>
+      <div className="account-menu is-inline" role="group" aria-label={displayName}>
         {body}
       </div>
     );
@@ -220,7 +223,7 @@ export function AccountMenu({
       <button
         type="button"
         className={isRail ? 'account-menu-trigger is-rail' : 'account-menu-trigger is-avatar-only'}
-        aria-label={displayName}
+        aria-label={[displayName, isRail ? (profileIncomplete ? completeProfile : meta) : (profileIncomplete ? completeProfile : null)].filter(Boolean).join(', ')}
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
@@ -230,8 +233,8 @@ export function AccountMenu({
           {profileIncomplete ? (
             <span
               className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
-              title="Complete your profile"
-              aria-label="Complete your profile"
+              title={completeProfile}
+              aria-hidden="true"
             />
           ) : null}
         </span>
@@ -240,7 +243,7 @@ export function AccountMenu({
             <span className="account-menu-rail-copy">
               <span className="account-menu-rail-name">{displayName}</span>
               {profileIncomplete ? (
-                <span className="text-[11px] font-medium text-amber-600">Complete your profile</span>
+                <span className="text-[12px] font-medium text-amber-800">{completeProfile}</span>
               ) : meta ? (
                 <span className="account-menu-rail-meta">{meta}</span>
               ) : null}
@@ -253,7 +256,6 @@ export function AccountMenu({
         <div
           id={menuId}
           className={`account-menu-panel${isRail ? ' is-rail' : ''}`}
-          role="menu"
         >
           {body}
         </div>

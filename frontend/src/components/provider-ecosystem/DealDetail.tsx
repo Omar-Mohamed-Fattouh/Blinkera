@@ -151,7 +151,7 @@ function DealDetailContent({ proposalId }: { proposalId: string }) {
       {completed || d.reviews.length ? <Reviews deal={d} refresh={refresh} /> : null}
       <AuditTrail deal={d} onSelect={(version) => {
         setSelectedVersion(version);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }} />
     </div>
   );

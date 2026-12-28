@@ -1,4 +1,6 @@
 import { headers } from 'next/headers';
+import { readRequestSession } from '@/lib/server/organization-session';
+import { renderCached } from '@/lib/server/render-cache';
 import { parseDatabaseEnvironment, readAuthEnvironment } from '@blinkera/config/env';
 import { getDatabase } from '@blinkera/database';
 import { listUserOrganizations } from '@blinkera/database/access';
@@ -47,13 +49,20 @@ async function resolveUserImage(userId: string, sessionImage: unknown): Promise<
   return typeof sessionImage === 'string' && sessionImage.trim() ? sessionImage : null;
 }
 
-export async function readDashboardIdentity(): Promise<DashboardIdentity | null> {
+export function readDashboardIdentity(): Promise<DashboardIdentity | null> {
+  if (readAuthEnvironment(process.env).status !== 'configured') {
+    return Promise.resolve(null);
+  }
+  return renderCached('dashboard-identity', loadDashboardIdentity);
+}
+
+async function loadDashboardIdentity(): Promise<DashboardIdentity | null> {
   if (readAuthEnvironment(process.env).status !== 'configured') {
     return null;
   }
 
   try {
-    const session = await getAuth().api.getSession({ headers: await headers() });
+    const session = await readRequestSession();
     if (!session) {
       return null;
     }
@@ -96,6 +105,7 @@ export async function readDashboardIdentity(): Promise<DashboardIdentity | null>
       }
     }
 
+    const imagePromise = resolveUserImage(session.user.id, session.user.image);
     let unreadNotificationCount = 0;
     let unreadMessageCount = 0;
     try {
@@ -115,7 +125,7 @@ export async function readDashboardIdentity(): Promise<DashboardIdentity | null>
       logServerError('dashboard.unread_count_failed', 'dashboard', error);
     }
 
-    const userImage = await resolveUserImage(session.user.id, session.user.image);
+    const userImage = await imagePromise;
 
     return {
       userId: session.user.id,

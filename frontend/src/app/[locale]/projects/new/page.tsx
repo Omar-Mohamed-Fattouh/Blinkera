@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { parseDatabaseEnvironment } from '@blinkera/config/env';
@@ -131,3 +132,5 @@ export default async function NewProjectPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/projects/new');

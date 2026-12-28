@@ -151,3 +151,5 @@
   outline: 2px solid #174ea6;
   outline-offset: 2px;
 }
+
+.wrapper > .status[role='status'] { padding: 0; border: 0; background: transparent; color: #5f6368; }

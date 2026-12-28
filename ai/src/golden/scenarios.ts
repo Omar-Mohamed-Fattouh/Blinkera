@@ -5,6 +5,8 @@ import {
 } from '@blinkera/domain/business-blueprint';
 import {
   assessDiscoveryCompleteness,
+  discoveryQuestionBank,
+  listRelevantClarityQuestionIds,
   selectNextDiscoveryQuestion
 } from '@blinkera/domain/business-discovery';
 import { scoreProviderMatch } from '@blinkera/domain/provider-matching';
@@ -43,9 +45,37 @@ export const goldenScenarios: GoldenScenario[] = [
         environment: deterministicEnv,
         usage
       });
-      const complete = assessDiscoveryCompleteness({
+      const initial = assessDiscoveryCompleteness({
         idea: 'Clothing brand',
         answers: clothingDiscoveryAnswers
+      });
+      const clarifications: Record<string, string> = {
+        scope_apparel_moq: 'Need samples first, then manufacture 300 pieces.',
+        scope_factory_facility: 'An existing contract manufacturer will provide the factory space.',
+        scope_factory_equipment: 'The contract manufacturer supplies all sewing and cutting equipment.',
+        scope_factory_materials: 'Local Egyptian cotton fabric and recycled packaging.',
+        scope_factory_workforce: 'The contract manufacturer provides its own trained staff.',
+        financial_budget_split: 'Most of the budget goes to production and materials, with the rest reserved for working capital.',
+        clarity_unknowns_open: 'I want help choosing a reliable clothing manufacturer.'
+      };
+      const clarifiedAnswers = [
+        ...clothingDiscoveryAnswers,
+        ...listRelevantClarityQuestionIds('Clothing brand', clothingDiscoveryAnswers).flatMap((id) => {
+          const question = discoveryQuestionBank.find((item) => item.id === id);
+          const answer = clarifications[id];
+          return question && answer ? [{
+            dimension: question.dimension,
+            questionId: id,
+            question: question.prompt,
+            answer,
+            skipped: false,
+            source: 'customer_confirmed' as const
+          }] : [];
+        })
+      ];
+      const complete = assessDiscoveryCompleteness({
+        idea: 'Clothing brand',
+        answers: clarifiedAnswers
       });
       const blueprint = await generateBusinessBlueprint({
         idea: 'Clothing brand',
@@ -58,6 +88,7 @@ export const goldenScenarios: GoldenScenario[] = [
 
       return [
         check('asks_first_question', first.nextQuestion !== null, 'Empty discovery should ask a next question.'),
+        check('clarification_required', initial.stage === 'NEEDS_CLARIFICATION', `Stage=${initial.stage}`),
         check('blueprint_ready', complete.stage === 'BLUEPRINT_READY_FOR_REVIEW', `Stage=${complete.stage}`),
         check('prefill_name', defaults.name.toLowerCase().includes('clothing'), `name=${defaults.name}`),
         check('prefill_budget', defaults.budget.includes('300000'), `budget=${defaults.budget}`),

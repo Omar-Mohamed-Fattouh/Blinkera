@@ -1,4 +1,5 @@
 import {
+  MAX_MONEY_MINOR_UNITS,
   moneyToMinorUnits,
   minorUnitsToMoney,
   normalizeMoneyAmount
@@ -178,6 +179,7 @@ export function quotePlatformPrice(input: PlatformPricingRuleInput): PlatformPri
   ];
 
   let amountMinor = 0;
+  let cappedBeforeConversion = false;
   let baseLabel = '0.00';
 
   if (input.method === 'FIXED_AMOUNT' || input.method === 'SUBSCRIPTION' || input.method === 'PER_QUALIFIED_OPPORTUNITY' || input.method === 'PER_CONNECTION') {
@@ -205,7 +207,18 @@ export function quotePlatformPrice(input: PlatformPricingRuleInput): PlatformPri
       return { error: 'referenceAmount is invalid.' };
     }
     // ratePoints is percent * 100 (e.g. 2.50 → 250). Fee = reference * rate / 10000.
-    amountMinor = Math.floor((referenceMinor * ratePoints) / 10_000);
+    let calculated = (BigInt(referenceMinor) * BigInt(ratePoints)) / 10_000n;
+    if (calculated > BigInt(MAX_MONEY_MINOR_UNITS) && input.maximumFee) {
+      const cap = moneyToMinorUnits(input.maximumFee);
+      if (cap !== null) {
+        calculated = BigInt(cap);
+        cappedBeforeConversion = true;
+      }
+    }
+    if (calculated > BigInt(MAX_MONEY_MINOR_UNITS)) {
+      return { error: 'Quoted platform fee exceeds the supported money limit.' };
+    }
+    amountMinor = Number(calculated);
     baseLabel = minorUnitsToMoney(amountMinor);
     notes.push(`Calculated from reference ${reference} ${currency} at ${input.percentageRate}% — reference is not charged.`);
   } else {
@@ -216,12 +229,15 @@ export function quotePlatformPrice(input: PlatformPricingRuleInput): PlatformPri
   let maximumApplied = false;
   const min = input.minimumFee ? moneyToMinorUnits(normalizeMoneyAmount(input.minimumFee) ?? '') : null;
   const max = input.maximumFee ? moneyToMinorUnits(normalizeMoneyAmount(input.maximumFee) ?? '') : null;
+  if ((input.minimumFee && min === null) || (input.maximumFee && max === null)) {
+    return { error: 'Minimum or maximum platform fee is invalid.' };
+  }
   if (min !== null && amountMinor < min) {
     amountMinor = min;
     minimumApplied = true;
     notes.push('Minimum platform fee applied.');
   }
-  if (max !== null && amountMinor > max) {
+  if (max !== null && (amountMinor > max || cappedBeforeConversion)) {
     amountMinor = max;
     maximumApplied = true;
     notes.push('Maximum platform fee applied.');

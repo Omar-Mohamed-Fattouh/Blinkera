@@ -298,6 +298,7 @@ export async function DashboardShell({
       <BrandLogo
         label={tCommon('brand')}
         size="sm"
+        eager
         tone="default"
         wordmarkClassName="text-[1rem]"
       />
@@ -328,7 +329,7 @@ export async function DashboardShell({
       items={navItems}
       sidebarFooter={sidebarFooter}
     >
-      <div className={flush ? 'dash-content dash-content-flush' : 'dash-content'}>
+      <main id="workspace-main" tabIndex={-1} className={flush ? 'dash-content dash-content-flush' : 'dash-content'}>
         {hero || pageHead ? (
           <header className="dash-page-head">
             <h1 className="dash-topbar-title">{title}</h1>
@@ -336,7 +337,7 @@ export async function DashboardShell({
           </header>
         ) : null}
         {children}
-      </div>
+      </main>
     </DashboardSidebarChrome>
   );
 }

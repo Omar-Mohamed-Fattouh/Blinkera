@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BuildingOffice2Icon,
   FolderIcon,
@@ -487,3 +488,5 @@ export default async function PlatformAdminConsolePage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/platform');

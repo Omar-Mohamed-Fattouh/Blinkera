@@ -9,7 +9,8 @@ import {
   type ProjectStatus
 } from '@blinkera/domain/projects';
 import { authorizeOrganizationAction } from './access';
-import { readLatestProjectAnalysis } from './analysis';
+import { approveProjectAnalysis, readLatestProjectAnalysis } from './analysis';
+import { projectHasVerifiedBuyerServiceFee } from './platform-billing';
 import {
   opportunities,
   projectEvents,
@@ -283,6 +284,36 @@ export async function transitionProject<
     }
     if (!canTransitionProject(currentStatus, nextStatus)) {
       return { status: 'invalid_transition' as const };
+    }
+
+    if (nextStatus === 'approved' || nextStatus === 'active' || nextStatus === 'completed') {
+      const fee = await projectHasVerifiedBuyerServiceFee(transaction, project.id);
+      if (!fee.paid) {
+        return { status: 'payment_required' as const, reason: fee.reason };
+      }
+    }
+
+    if (nextStatus === 'approved') {
+      const approval = await approveProjectAnalysis(transaction, {
+        userId: input.userId,
+        organizationId: input.organizationId,
+        projectId: input.projectId
+      });
+      if (approval.status === 'payment_required') {
+        return approval;
+      }
+      if (approval.status !== 'approved') {
+        return { status: 'invalid_transition' as const };
+      }
+      const [approved] = await transaction
+        .select()
+        .from(projects)
+        .where(eq(projects.id, project.id))
+        .limit(1);
+      if (!approved) {
+        return { status: 'not_found' as const };
+      }
+      return { status: 'updated' as const, project: approved };
     }
 
     const [updated] = await transaction

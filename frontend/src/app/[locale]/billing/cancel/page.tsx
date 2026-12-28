@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { XCircleIcon } from '@heroicons/react/24/outline';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { DashboardShell } from '@/components/DashboardShell';
@@ -53,3 +54,4 @@ export default async function BillingCancelPage({
     </DashboardShell>
   );
 }
+export const generateMetadata = pageMetadata('/billing/cancel');

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { TablesRelationalConfig } from 'drizzle-orm/relations';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type { NotificationKind } from '@blinkera/domain/notifications';
@@ -193,7 +193,7 @@ export async function listUserNotifications<
     }
   })();
 
-  const [rawRows, inboxCountRow, unreadCountRow, savedCountRow, snoozedCountRow, archivedCountRow] =
+  const [rawRows, countRows] =
     await Promise.all([
       db
         .select({
@@ -223,33 +223,23 @@ export async function listUserNotifications<
         .orderBy(desc(notifications.pinnedAt), desc(notifications.createdAt))
         .limit(input.limit),
       db
-        .select({ value: count() })
+        .select({
+          inbox: sql<number>`count(*) filter (where ${and(isNull(notifications.archivedAt), notSnoozed)})`,
+          unread: sql<number>`count(*) filter (where ${and(isNull(notifications.archivedAt), isNull(notifications.readAt), notSnoozed)})`,
+          saved: sql<number>`count(*) filter (where ${isNotNull(notifications.pinnedAt)})`,
+          snoozed: sql<number>`count(*) filter (where ${gt(notifications.snoozedUntil, now)})`,
+          archived: sql<number>`count(*) filter (where ${isNotNull(notifications.archivedAt)})`
+        })
         .from(notifications)
-        .where(and(baseCondition, isNull(notifications.archivedAt), notSnoozed)),
-      db
-        .select({ value: count() })
-        .from(notifications)
-        .where(and(baseCondition, isNull(notifications.archivedAt), isNull(notifications.readAt), notSnoozed)),
-      db
-        .select({ value: count() })
-        .from(notifications)
-        .where(and(baseCondition, isNotNull(notifications.pinnedAt))),
-      db
-        .select({ value: count() })
-        .from(notifications)
-        .where(and(baseCondition, gt(notifications.snoozedUntil, now))),
-      db
-        .select({ value: count() })
-        .from(notifications)
-        .where(and(baseCondition, isNotNull(notifications.archivedAt)))
+        .where(baseCondition)
     ]);
 
   const counts: NotificationViewCounts = {
-    inbox: Number(inboxCountRow[0]?.value ?? 0),
-    unread: Number(unreadCountRow[0]?.value ?? 0),
-    saved: Number(savedCountRow[0]?.value ?? 0),
-    snoozed: Number(snoozedCountRow[0]?.value ?? 0),
-    archived: Number(archivedCountRow[0]?.value ?? 0)
+    inbox: Number(countRows[0]?.inbox ?? 0),
+    unread: Number(countRows[0]?.unread ?? 0),
+    saved: Number(countRows[0]?.saved ?? 0),
+    snoozed: Number(countRows[0]?.snoozed ?? 0),
+    archived: Number(countRows[0]?.archived ?? 0)
   };
 
   const rows: EnrichedNotificationRow[] = rawRows.map((r) => ({

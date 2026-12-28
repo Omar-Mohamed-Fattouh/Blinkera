@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { safeWorkspacePath } from '@blinkera/contracts/auth';
@@ -101,3 +102,5 @@ export default async function NewOrganizationPage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/organizations/new');

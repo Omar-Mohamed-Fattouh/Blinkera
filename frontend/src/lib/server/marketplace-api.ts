@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { z } from 'zod';
 import { readMarketplaceApiBaseUrl } from '@blinkera/config/env';
 import { isNetworkFetchFailure, logServerError, logServerFallback } from '@/lib/server/logger';
+import { isConnectionNotEstablished } from '@/lib/connection-failure';
 
 /** Nest downtime is expected in local BFF-only mode — do not surface as console.error. */
 function logMarketplaceUnreachable(event: string, requestId: string, error: unknown): void {
@@ -84,7 +85,8 @@ export async function listProjectsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/projects?limit=${limit}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -285,7 +287,8 @@ export async function getProjectViaMarketplaceApi(input: {
       {
         method: 'GET',
         headers: cookie ? { cookie } : undefined,
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000)
       }
     );
 
@@ -445,7 +448,8 @@ export async function listRecommendationsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/recommendations?${params.toString()}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -497,7 +501,8 @@ export async function listOpportunitiesViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/opportunities?limit=${limit}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -597,7 +602,8 @@ export async function getMatchedOpportunityViaMarketplaceApi(input: {
       {
         method: 'GET',
         headers: cookie ? { cookie } : undefined,
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000)
       }
     );
 
@@ -813,7 +819,8 @@ export async function getOpsOverviewViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/ops/overview?${params.toString()}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -864,7 +871,8 @@ export async function getOpsOpportunityViaMarketplaceApi(
       {
         method: 'GET',
         headers: cookie ? { cookie } : undefined,
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000)
       }
     );
 
@@ -928,7 +936,8 @@ export async function listOpsOpportunitiesViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/ops/opportunities?${params.toString()}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -1108,7 +1117,8 @@ export async function getOpsProposalViaMarketplaceApi(
     const response = await fetch(`${baseUrl}/v1/ops/proposals/${encodeURIComponent(proposalId)}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -1162,7 +1172,8 @@ export async function getOpsProposalNegotiationViaMarketplaceApi(
       {
         method: 'GET',
         headers: cookie ? { cookie } : undefined,
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000)
       }
     );
 
@@ -1226,7 +1237,8 @@ export async function listOpsProposalsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/ops/proposals?${params.toString()}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -1283,7 +1295,8 @@ export async function listProposalsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/proposals?limit=${limit}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -1965,6 +1978,7 @@ const createProjectResponseSchema = z.object({
 export type MarketplaceCreateProjectResult =
   | { status: 'created'; source: 'nest'; projectId: string }
   | { status: 'unavailable' }
+  | { status: 'uncertain' }
   | { status: 'forbidden' }
   | { status: 'invalid' }
   | { status: 'disabled' };
@@ -2019,7 +2033,7 @@ export async function createProjectViaMarketplaceApi(input: {
         'projects',
         new Error(`HTTP ${response.status}`)
       );
-      return { status: 'unavailable' };
+      return { status: 'uncertain' };
     }
 
     const parsed = createProjectResponseSchema.safeParse(await response.json());
@@ -2029,7 +2043,7 @@ export async function createProjectViaMarketplaceApi(input: {
         'projects',
         parsed.error
       );
-      return { status: 'unavailable' };
+      return { status: 'uncertain' };
     }
 
     return {
@@ -2039,7 +2053,8 @@ export async function createProjectViaMarketplaceApi(input: {
     };
   } catch (error) {
     logMarketplaceUnreachable('marketplace_api.project_create_unreachable', 'projects', error);
-    return { status: 'unavailable' };
+    // A direct write is safe only if the API never received the request.
+    return { status: isConnectionNotEstablished(error) ? 'unavailable' : 'uncertain' };
   }
 }
 
@@ -2584,7 +2599,8 @@ export async function listCustomerNegotiationsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/negotiations?limit=${limit}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -2782,7 +2798,8 @@ export async function getCustomerNegotiationViaMarketplaceApi(
     const response = await fetch(`${baseUrl}/v1/negotiations/${encodeURIComponent(id)}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {
@@ -2829,7 +2846,8 @@ export async function listCustomerAgreementsViaMarketplaceApi(input?: {
     const response = await fetch(`${baseUrl}/v1/agreements?limit=${limit}`, {
       method: 'GET',
       headers: cookie ? { cookie } : undefined,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
     });
 
     if (response.status === 401 || response.status === 403) {

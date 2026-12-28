@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BanknotesIcon,
   BuildingOffice2Icon,
@@ -255,3 +256,5 @@ export default async function AdminCommercePage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/admin/commerce');

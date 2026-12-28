@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import {
   BanknotesIcon,
   BuildingOffice2Icon,
@@ -185,3 +186,5 @@ export default async function CompanyProfilePage({
     </DashboardShell>
   );
 }
+
+export const generateMetadata = pageMetadata('/account/company-profile');

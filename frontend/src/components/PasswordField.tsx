@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useId, useState, type ReactNode } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 
 type PasswordFieldProps = {
   id?: string;
@@ -14,6 +14,9 @@ type PasswordFieldProps = {
   hint?: string;
   placeholder?: string;
   defaultValue?: string;
+  labelAction?: ReactNode;
+  textToggle?: boolean;
+  meter?: boolean;
 };
 
 export function PasswordField({
@@ -26,9 +29,17 @@ export function PasswordField({
   maxLength = 128,
   hint,
   placeholder,
-  defaultValue
+  defaultValue,
+  labelAction,
+  textToggle = false,
+  meter = false
 }: PasswordFieldProps) {
   const t = useTranslations('Auth');
+  const ar = useLocale() === 'ar';
+  const [length, setLength] = useState(defaultValue?.length ?? 0);
+  const minimum = minLength ?? 12;
+  const remaining = Math.max(0, minimum - length);
+  const filled = Math.min(4, Math.floor((length / minimum) * 4));
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const [visible, setVisible] = useState(false);
@@ -37,6 +48,7 @@ export function PasswordField({
     <div className="field password-field">
       <div className="field-label-row">
         <label htmlFor={fieldId}>{label}</label>
+        {labelAction}
       </div>
       <div className="password-input-wrap">
         <input
@@ -50,17 +62,33 @@ export function PasswordField({
           placeholder={placeholder}
           defaultValue={defaultValue}
           className="password-input field-control"
+          onChange={meter ? (event) => setLength(event.target.value.length) : undefined}
+          aria-describedby={meter ? `${fieldId}-meter` : undefined}
         />
         <button
           type="button"
-          className="password-toggle"
+          className={textToggle ? 'password-toggle is-text' : 'password-toggle'}
           onClick={() => setVisible((value) => !value)}
           aria-label={visible ? t('hidePassword') : t('showPassword')}
           aria-pressed={visible}
         >
-          {visible ? <EyeOffIcon /> : <EyeIcon />}
+          {textToggle
+            ? visible ? (ar ? 'إخفاء' : 'Hide') : (ar ? 'إظهار' : 'Show')
+            : visible ? <EyeOffIcon /> : <EyeIcon />}
         </button>
       </div>
+      {meter ? (
+        <div className="password-meter" id={`${fieldId}-meter`}>
+          <span className="password-meter-bars" aria-hidden="true">
+            {[0, 1, 2, 3].map((index) => <i key={index} className={index < filled ? 'is-on' : undefined} />)}
+          </span>
+          <span>
+            {remaining > 0
+              ? (ar ? `باقي ${remaining} حرف` : `${remaining} more character${remaining === 1 ? '' : 's'}`)
+              : (ar ? 'الطول مناسب' : 'Length looks good')}
+          </span>
+        </div>
+      ) : null}
       {hint ? <p className="field-hint">{hint}</p> : null}
     </div>
   );

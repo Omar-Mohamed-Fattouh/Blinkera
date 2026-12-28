@@ -81,6 +81,7 @@ export function DashboardNav({
               key={item.href}
               href={item.href}
               className={`dash-nav-link${active ? ' is-active' : ''}`}
+              aria-current={active ? 'page' : undefined}
               onClick={() => onNavigate?.()}
             >
               <span className="dash-nav-link-main">

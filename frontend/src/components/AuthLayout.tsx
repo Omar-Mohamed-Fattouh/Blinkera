@@ -11,6 +11,7 @@ export async function AuthLayout({
   lede,
   eyebrow,
   intent = 'customer',
+  step = 0,
   children
 }: {
   variant: 'join' | 'register' | 'login';
@@ -18,6 +19,7 @@ export async function AuthLayout({
   lede?: string;
   eyebrow?: React.ReactNode;
   intent?: 'customer' | 'provider';
+  step?: 0 | 1;
   children: React.ReactNode;
 }) {
   const [locale, tCommon, tNav, tAuth] = await Promise.all([
@@ -97,7 +99,11 @@ export async function AuthLayout({
           </p>
           <ol className="al-steps">
             {steps.map(([label, body], index) => (
-              <li key={label} aria-current={index === 0 ? 'step' : undefined}>
+              <li
+                key={label}
+                aria-current={index === step ? 'step' : undefined}
+                className={index < step ? 'is-done' : undefined}
+              >
                 <span className="al-step-num" aria-hidden="true">{index + 1}</span>
                 <span><strong>{label}</strong><small>{body}</small></span>
               </li>

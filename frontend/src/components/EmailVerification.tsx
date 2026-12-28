@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { getTranslations } from 'next-intl/server';
-import { AuthShell, FormMessage } from '@/components/AuthShell';
+import { FormMessage } from '@/components/AuthShell';
+import { AuthLayout } from '@/components/AuthLayout';
 import { EmailVerificationForm } from '@/components/EmailVerificationForm';
 import { Link } from '@/i18n/navigation';
 import { getAuth } from '@/lib/server/auth';
@@ -22,6 +23,7 @@ export async function EmailVerification({
   const pending = await readPendingVerification();
   const session = await getAuth().api.getSession({ headers: await headers() });
   const email = pending?.email ?? (session && !session.user.emailVerified ? session.user.email : '');
+  const intent = pending?.intent === 'provider' ? 'provider' : 'customer';
 
   if (!email) {
     if (session?.user.emailVerified) {
@@ -29,8 +31,10 @@ export async function EmailVerification({
       await redirectLocalized('/account');
     }
     return (
-      <AuthShell
-        area="auth"
+      <AuthLayout
+        variant="register"
+        intent={intent}
+        step={1}
         title={t('verifyEmailTitle')}
         lede={ar
           ? 'سجّل الدخول لإرسال كود التحقق إلى بريدك الإلكتروني، أو أنشئ حسابًا جديدًا.'
@@ -39,9 +43,11 @@ export async function EmailVerification({
         <FormMessage error={query.error} notice={query.notice} />
         <div className="auth-actions auth-actions-stack">
           <Link href="/login" className="button primary auth-submit">{t('returnToSignIn')}</Link>
-          <Link href="/join" className="text-link">{ar ? 'إنشاء حساب جديد' : 'Create a new account'}</Link>
         </div>
-      </AuthShell>
+        <p className="auth-switch">
+          <Link href="/join">{ar ? 'إنشاء حساب جديد' : 'Create a new account'}</Link>
+        </p>
+      </AuthLayout>
     );
   }
 
@@ -64,7 +70,7 @@ export async function EmailVerification({
           : `The code was sent to ${displayedEmail}`);
 
   return (
-    <AuthShell area="auth" title={t('verifyEmailTitle')} lede={lede}>
+    <AuthLayout variant="register" intent={intent} step={1} title={t('verifyEmailTitle')} lede={lede}>
       <FormMessage error={query.error} notice={query.notice} />
       {delivery === 'sent' ? (
         <p className="auth-notice">
@@ -91,16 +97,13 @@ export async function EmailVerification({
         }}
       />
       <p className="auth-switch">
-        <Link
-          href={pending?.intent ? `/register?intent=${pending.intent}` : '/join'}
-          className="text-link"
-        >
+        <Link href={pending?.intent ? `/register?intent=${pending.intent}` : '/join'}>
           {ar ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}
         </Link>
       </p>
       <p className="auth-switch">
-        <Link href="/login" className="text-link">{t('returnToSignIn')}</Link>
+        <Link href="/login">{t('returnToSignIn')}</Link>
       </p>
-    </AuthShell>
+    </AuthLayout>
   );
 }

@@ -19,6 +19,7 @@ Historical links inside merged sections that still point at old paths like `SYST
 - Mobile pages lock overscroll so dragging past the top or bottom no longer pulls the page and leaves a gap. The join page fills the mobile viewport, and its path cards keep a horizontal icon-and-text layout on small screens.
 - The Google sign-in button stays visible while Google Identity Services loads, without a separate loading sentence. After a Google sign-in or link succeeds, the same button shows a spinner until the next page opens, and the redirect banner is not shown. Mobile viewport height follows the visible screen, including when the keyboard opens, so pages do not leave a leftover band at the bottom or jump extra when typing.
 - Google sign-in on the production site requires `GOOGLE_CLIENT_ID` in the Vercel production environment and `https://blinkera.vercel.app` in the OAuth client's authorized JavaScript origins.
+- GitHub Quality installs Playwright Chromium with `@playwright/test` 1.66.1, which supports the Ubuntu 26.04 `ubuntu-latest` runner.
 
 ## Discovery language fixes (2026-12-28)
 

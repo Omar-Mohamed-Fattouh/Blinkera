@@ -19,7 +19,8 @@ const WebVitals = dynamic(() => import('@/components/WebVitals').then((module) =
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#ffffff'
+  themeColor: '#ffffff',
+  interactiveWidget: 'resizes-content'
 };
 
 /** Unified Arabic+Latin face — modern geometric sans matching the product UI target. */

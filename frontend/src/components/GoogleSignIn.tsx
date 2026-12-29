@@ -327,7 +327,6 @@ export function GoogleSignIn({
           </p>
         ) : null}
       </div>
-      {state === 'loading' ? <p className={styles.status} role="status">{text.loading}</p> : null}
       {error ? (
         <div className={styles.error} role="alert">
           {error.message}

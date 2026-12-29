@@ -90,6 +90,40 @@ export function MobileExperience({ locale }: { locale: string }) {
   }, []);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const syncViewport = () => {
+      const viewport = window.visualViewport;
+      const height = Math.round(viewport?.height ?? window.innerHeight);
+      root.style.setProperty('--app-height', `${height}px`);
+      const keyboard = viewport
+        ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+        : 0;
+      root.classList.toggle('kb-open', keyboard > 80);
+    };
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!target.matches('input, textarea, select, [contenteditable="true"]')) return;
+      window.setTimeout(() => {
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }, 280);
+    };
+    syncViewport();
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+      window.visualViewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      document.removeEventListener('focusin', onFocus);
+      root.classList.remove('kb-open');
+      root.style.removeProperty('--app-height');
+    };
+  }, []);
+
+  useEffect(() => {
     let tracking = false;
     let pulling = false;
     let startX = 0;
@@ -233,12 +267,15 @@ export function MobileExperience({ locale }: { locale: string }) {
     const onEdgeMove = (event: TouchEvent) => {
       if (event.touches.length !== 1 || !event.cancelable) return;
       if (window.visualViewport && window.visualViewport.scale > 1.01) return;
+      if (document.documentElement.classList.contains('kb-open')) return;
       const touch = event.touches[0]!;
       const dy = touch.clientY - edgeY;
       edgeY = touch.clientY;
       if (Math.abs(dy) < 1) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.activeElement instanceof HTMLElement
+        && document.activeElement.matches('input, textarea, select, [contenteditable="true"]')) return;
       const scroller = scrollParent(target);
       const top = scroller.scrollTop <= 0;
       const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;

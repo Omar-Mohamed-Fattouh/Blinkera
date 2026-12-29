@@ -92,7 +92,7 @@
 }
 
 .pending {
-  display: none;
+  opacity: 1;
 }
 
 .hidden {

@@ -95,6 +95,30 @@
   opacity: 1;
 }
 
+.busy {
+  pointer-events: none;
+  cursor: wait;
+  background: #f6f9f7;
+}
+
+.busy .button {
+  display: none;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid #24332c;
+  border-inline-end-color: transparent;
+  border-radius: 9999px;
+  animation: google-spin 0.65s linear infinite;
+}
+
+@keyframes google-spin {
+  to { transform: rotate(360deg); }
+}
+
 .hidden {
   display: none;
 }
@@ -116,11 +140,6 @@
   color: #a50e0e;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.success {
-  color: #137333;
-  font-weight: 600;
 }
 
 .actions {

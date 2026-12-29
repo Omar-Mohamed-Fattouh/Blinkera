@@ -27,7 +27,7 @@ export function SubmitButton({
       type="submit"
       disabled={isDisabled}
       aria-busy={pending || undefined}
-      className={className}
+      className={className ? `${className} bk-submit` : 'bk-submit'}
       {...rest}
     >
       {pending ? <span className="btn-spinner" aria-hidden="true" /> : null}

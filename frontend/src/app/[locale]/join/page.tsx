@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { signupIntentSchema } from '@blinkera/contracts/auth';
 import { AuthShell, FormMessage } from '@/components/AuthShell';
 import { AuthLayout } from '@/components/AuthLayout';
+import { SubmitButton } from '@/components/SubmitButton';
 import { Link } from '@/i18n/navigation';
 import { selectSignupIntentAction } from '@/lib/server/auth-actions';
 
@@ -33,9 +34,12 @@ export default async function JoinPage({
         <form action={selectSignupIntentAction} className="auth-form">
           <input type="hidden" name="intent" value={preset.data} />
           <div className="auth-actions auth-actions-stack">
-            <button className="primary auth-submit" type="submit">
+            <SubmitButton
+              className="primary auth-submit"
+              pendingLabel={locale === 'ar' ? 'جارٍ المتابعة…' : 'Continuing…'}
+            >
               {isCustomer ? t('customerCta') : t('providerCta')}
-            </button>
+            </SubmitButton>
             <Link href="/join" className="button ghost">
               {t('chooseOther')}
             </Link>

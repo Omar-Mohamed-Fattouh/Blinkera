@@ -10,6 +10,7 @@ import { readSiteOrigin } from '@/lib/site-url';
 import { pickClientMessages } from '@/i18n/client-messages';
 import { AppToaster } from '@/components/AppToaster';
 import { GlobalFlashToasts } from '@/components/GlobalFlashToasts';
+import { ButtonBusy } from '@/components/ButtonBusy';
 import { MobileExperience } from '@/components/MobileExperience';
 import dynamic from 'next/dynamic';
 
@@ -157,6 +158,7 @@ export default async function LocaleLayout({
       <body className={`font-sans ${locale === 'ar' ? 'font-arabic' : ''}`} suppressHydrationWarning>
         <NextIntlClientProvider messages={pickClientMessages(messages)}>
           <AppToaster dir={dir} />
+          <ButtonBusy />
           <MobileExperience locale={locale} />
           {process.env.BLINKERA_WEB_VITALS === '1' ? <WebVitals locale={locale === 'ar' ? 'ar' : 'en'} /> : null}
           {children}

@@ -5,6 +5,7 @@ import { FormField } from '@/components/FormField';
 import { GoogleSignIn } from '@/components/GoogleSignIn';
 import { getGoogleClientId } from '@/lib/server/auth';
 import { PasswordField } from '@/components/PasswordField';
+import { SubmitButton } from '@/components/SubmitButton';
 import { safePostAuthPath } from '@blinkera/contracts/auth';
 import { Link } from '@/i18n/navigation';
 import { signInAction } from '@/lib/server/auth-actions';
@@ -76,9 +77,12 @@ export default async function LoginPage({
           labelAction={<Link className="auth-forgot" href="/account/password">{t('forgotPassword')}</Link>}
         />
         <div className="auth-actions auth-actions-stack">
-          <button className="primary auth-submit" type="submit">
+          <SubmitButton
+            className="primary auth-submit"
+            pendingLabel={locale === 'ar' ? 'جارٍ تسجيل الدخول…' : 'Signing in…'}
+          >
             {tCommon('signIn')}
-          </button>
+          </SubmitButton>
         </div>
       </form>
       {isPlatformStaff ? (

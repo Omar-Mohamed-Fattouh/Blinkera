@@ -216,10 +216,41 @@ export function MobileExperience({ locale }: { locale: string }) {
       if (event.persisted) update('idle');
     };
 
+    let edgeY = 0;
+    const scrollParent = (target: Element | null) => {
+      for (let element = target; element && element !== document.body && element !== document.documentElement; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (['auto', 'scroll'].includes(style.overflowY) && element.scrollHeight > element.clientHeight + 1) {
+          return element;
+        }
+      }
+      return document.scrollingElement ?? document.documentElement;
+    };
+    const onEdgeStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) return;
+      edgeY = event.touches[0]!.clientY;
+    };
+    const onEdgeMove = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || !event.cancelable) return;
+      if (window.visualViewport && window.visualViewport.scale > 1.01) return;
+      const touch = event.touches[0]!;
+      const dy = touch.clientY - edgeY;
+      edgeY = touch.clientY;
+      if (Math.abs(dy) < 1) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const scroller = scrollParent(target);
+      const top = scroller.scrollTop <= 0;
+      const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      if ((top && dy > 0) || (bottom && dy < 0)) event.preventDefault();
+    };
+
     document.addEventListener('touchstart', onStart, { passive: true });
     document.addEventListener('touchmove', onMove, { passive: false });
     document.addEventListener('touchend', onEnd, { passive: true });
     document.addEventListener('touchcancel', onCancel, { passive: true });
+    document.addEventListener('touchstart', onEdgeStart, { passive: true });
+    document.addEventListener('touchmove', onEdgeMove, { passive: false });
     document.addEventListener('input', onInput, true);
     document.addEventListener('change', onInput, true);
     window.addEventListener(REFRESH_EVENT, refresh);
@@ -230,6 +261,8 @@ export function MobileExperience({ locale }: { locale: string }) {
       document.removeEventListener('touchmove', onMove);
       document.removeEventListener('touchend', onEnd);
       document.removeEventListener('touchcancel', onCancel);
+      document.removeEventListener('touchstart', onEdgeStart);
+      document.removeEventListener('touchmove', onEdgeMove);
       document.removeEventListener('input', onInput, true);
       document.removeEventListener('change', onInput, true);
       window.removeEventListener(REFRESH_EVENT, refresh);

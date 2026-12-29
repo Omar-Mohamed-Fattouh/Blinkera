@@ -1,20 +1,51 @@
 /* Responsive application shell and interaction states */
 html {
+  overscroll-behavior: none;
   overscroll-behavior-y: none;
   overscroll-behavior-x: none;
   -webkit-text-size-adjust: 100%;
   scroll-padding-top: 72px;
+  background: #fff;
 }
 
 html,
 body {
   overflow-x: clip;
   max-width: 100%;
+  overscroll-behavior: none;
 }
 
 body {
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+  background: #fff;
+}
+
+button[data-bk-busy],
+button[aria-busy='true'],
+.bk-submit[aria-busy='true'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: wait;
+}
+
+button[data-bk-busy]:not(:has(.btn-spinner))::before,
+button[aria-busy='true']:not(:has(.btn-spinner))::before {
+  content: '';
+  width: 0.9em;
+  height: 0.9em;
+  flex: none;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 9999px;
+  animation: btn-spin 0.65s linear infinite;
+}
+
+.al-path[data-bk-busy],
+.al-path[aria-busy='true'] {
+  display: flex;
 }
 
 body:has(.site-footer) {

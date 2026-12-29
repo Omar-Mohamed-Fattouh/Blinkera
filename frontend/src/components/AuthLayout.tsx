@@ -70,14 +70,25 @@ export async function AuthLayout({
     );
   }
 
-  if (variant === 'register') {
-    const steps = [
-      [ar ? 'أنشئ حسابك' : 'Create your account', ar ? 'اسمك وبريدك الإلكتروني وكلمة المرور.' : 'Your name, email and password.'],
-      [ar ? 'أكّد بريدك الإلكتروني' : 'Verify your email', ar ? 'هنبعتلك رمز من 6 أرقام.' : 'We’ll send you a 6-digit code.'],
-      intent === 'customer'
-        ? [ar ? 'اوصف احتياجك' : 'Describe your need', ar ? 'ابدأ تستقبل عروض من موردين مناسبين.' : 'Start receiving offers from suitable suppliers.']
-        : [ar ? 'جهّز ملف نشاطك' : 'Set up your business profile', ar ? 'ابدأ تقدّم عروض على مشاريع تناسب شغلك.' : 'Start sending offers for projects that match your work.']
-    ];
+  if (variant === 'register' || variant === 'login') {
+    const steps = variant === 'login'
+      ? [
+          [ar ? 'سجّل دخولك' : 'Sign in', ar ? 'بريدك الإلكتروني وكلمة المرور.' : 'Your email and password.'],
+          [ar ? 'افتح مساحة عملك' : 'Open your workspace', ar ? 'طلباتك وعروضك في مكان واحد.' : 'Your requests and offers in one place.'],
+          [ar ? 'كمّل صفقاتك' : 'Continue your deals', ar ? 'تابع الاتفاقات من حيث وقفت.' : 'Pick up agreements where you left off.']
+        ]
+      : [
+          [ar ? 'أنشئ حسابك' : 'Create your account', ar ? 'اسمك وبريدك الإلكتروني وكلمة المرور.' : 'Your name, email and password.'],
+          [ar ? 'أكّد بريدك الإلكتروني' : 'Verify your email', ar ? 'هنبعتلك رمز من 6 أرقام.' : 'We’ll send you a 6-digit code.'],
+          intent === 'customer'
+            ? [ar ? 'اوصف احتياجك' : 'Describe your need', ar ? 'ابدأ تستقبل عروض من موردين مناسبين.' : 'Start receiving offers from suitable suppliers.']
+            : [ar ? 'جهّز ملف نشاطك' : 'Set up your business profile', ar ? 'ابدأ تقدّم عروض على مشاريع تناسب شغلك.' : 'Start sending offers for projects that match your work.']
+        ];
+    const sideTitle = variant === 'login'
+      ? (ar ? 'ارجع لصفقاتك من هنا.' : 'Pick up your deals from here.')
+      : intent === 'customer'
+        ? (ar ? 'خطوات قليلة لأول عرض.' : 'A few steps to your first offer.')
+        : (ar ? 'خطوات قليلة لأول فرصة.' : 'A few steps to your first opportunity.');
     return (
       <div className="al al-register">
         <div className="al-register-main">
@@ -92,17 +103,13 @@ export async function AuthLayout({
         </div>
         <aside className="al-register-side">
           {nav}
-          <p className="al-side-title">
-            {intent === 'customer'
-              ? (ar ? 'خطوات قليلة لأول عرض.' : 'A few steps to your first offer.')
-              : (ar ? 'خطوات قليلة لأول فرصة.' : 'A few steps to your first opportunity.')}
-          </p>
+          <p className="al-side-title">{sideTitle}</p>
           <ol className="al-steps">
             {steps.map(([label, body], index) => (
               <li
                 key={label}
-                aria-current={index === step ? 'step' : undefined}
-                className={index < step ? 'is-done' : undefined}
+                aria-current={variant === 'register' && index === step ? 'step' : undefined}
+                className={variant === 'register' && index < step ? 'is-done' : undefined}
               >
                 <span className="al-step-num" aria-hidden="true">{index + 1}</span>
                 <span><strong>{label}</strong><small>{body}</small></span>
@@ -114,42 +121,5 @@ export async function AuthLayout({
     );
   }
 
-  const previews = [
-    [ar ? 'فرصة جديدة مناسبة' : 'New matched opportunity', ar ? 'تناسب قدراتك المسجلة' : 'Fits your listed capabilities', ar ? 'مراجعة' : 'Review', 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z'],
-    [ar ? 'طلب توضيح' : 'Clarification requested', ar ? 'رد عشان الصفقة تكمل' : 'Answer to keep the deal moving', ar ? 'رد' : 'Reply', 'M5 5h14v11H9l-4 3V5Z'],
-    [ar ? 'الاتفاق جاهز' : 'Agreement ready', ar ? 'راجع الشروط قبل التوقيع' : 'Review the terms before signing', ar ? 'فتح' : 'Open', 'M5 12.5l4.5 4.5L19 7.5']
-  ];
-  return (
-    <div className="al al-login">
-      <header className="al-top al-login-top">
-        {brand('on-dark')}
-        <div className="al-top-end">
-          {nav}
-          <LanguageSwitcher tone="dark" />
-        </div>
-      </header>
-      <main className="al-login-body">
-        <div className="al-login-intro">
-          <p className="al-login-headline">
-            {ar ? <>صفقتك الجاية <em>مستنياك.</em></> : <>Your next deal is <em>waiting for you.</em></>}
-          </p>
-          <div className="al-previews" aria-hidden="true">
-            {previews.map(([label, body, action, path]) => (
-              <div className="al-preview" key={label}>
-                <span className="al-preview-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"><path d={path} /></svg>
-                </span>
-                <span className="al-preview-copy"><strong>{label}</strong><small>{body}</small></span>
-                <span className="al-preview-action">{action}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <section className="al-login-card">
-          {head}
-          {children}
-        </section>
-      </main>
-    </div>
-  );
+  return null;
 }

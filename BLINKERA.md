@@ -12,6 +12,13 @@ This is the **only** project documentation file. All former markdown docs were m
 
 Historical links inside merged sections that still point at old paths like `SYSTEM_DESIGN.md` or `docs/...` refer to **sections in this same file** (see the table of contents below). Do not recreate those files.
 
+## Auth layout, button loading, and mobile viewport (2026-12-29)
+
+- The public login page uses the same split layout as signup, in English and Arabic. Staff login through operations links keeps the operations sign-in shell.
+- Submit buttons show a spinner while a form is pending. Join path buttons and other submit buttons that are not already handled by `SubmitButton` get the same busy state.
+- Mobile pages lock overscroll so dragging past the top or bottom no longer pulls the page and leaves a gap. The join page fits the mobile viewport height.
+- Google sign-in on the production site requires `GOOGLE_CLIENT_ID` in the Vercel production environment and `https://blinkera.vercel.app` in the OAuth client's authorized JavaScript origins.
+
 ## Discovery language fixes (2026-12-28)
 
 - AI Discovery replies in Arabic when the customer writes in Arabic, including on an English page. A later short reply with no Latin letters stays Arabic if the conversation is already Arabic.
